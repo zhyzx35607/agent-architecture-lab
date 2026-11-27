@@ -4,7 +4,7 @@
 ![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![Zero Dependencies](https://img.shields.io/badge/Dependencies-Stdlib%20Only-10B981)
 
-**目标**：在本地用 Python 3.12 和 Python 标准库，从零实现可运行、可测试的 Agent 架构样例。每个子项目都是独立目录，不复制上游仓库的源代码或文档；用确定性 mock 运行，不需要 API key、网络、容器或收费服务。
+**目标**：在本地用 Python 3.12 和 Python 标准库，实现可运行、可测试的 Agent 架构样例。每个子项目都是独立目录，用确定性 mock 运行，不需要 API key、网络、容器或收费服务。
 
 > **English Summary**: *Agent Architecture Lab* is a collection of four standalone, zero-dependency Python 3.12 prototypes built purely with the standard library. Each prototype distills a distinct AI-agent architectural pattern—**Deterministic StateGraph**, **Multi-Agent Handoff Runtime**, **Scoped Browser Research**, and **Approval-Bound Safe Coding**—with explicit state representation, security boundaries, deterministic offline demos, and full unit-test suites.
 
@@ -58,7 +58,7 @@ python demo.py
  - [19 个 GitHub 候选项目、许可证和 GitHub API 核验数据](sources/AGENT_PROJECTS.md)
 - [可供程序进一步处理的同批来源 JSON](sources/repositories.json)
 
-GitHub 搜索结果与来源清单只用于调研参考，Star 数和最近推送时间是 **2026-11-19 UTC** 的一次查询快照，并非质量评价。尚未在清单上核对的许可证标为 `NOASSERTION`，不是假设其开放许可。使用上游时须单独阅读对应仓库实际许可证和目录级声明。此处为架构启发而写的原创实现，没有复制或再发布上述仓库源码。
+GitHub 搜索结果与来源清单只用于调研参考，Star 数和最近推送时间是 **2026-11-19 UTC** 的一次查询快照，并非质量评价。尚未在清单上核对的许可证标为 `NOASSERTION`，不是假设其开放许可。使用上游时须单独阅读对应仓库实际许可证和目录级声明。本项目为架构启发而写的独立原型实现。
 
 ## License
 

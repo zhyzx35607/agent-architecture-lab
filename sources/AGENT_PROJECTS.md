@@ -28,6 +28,21 @@
 | 18 | [modelcontextprotocol/python-sdk](https://github.com/modelcontextprotocol/python-sdk) | MCP Python SDK；适合研究工具协议互操作 | MIT | 24,901 | 2026-11-17 |
 | 19 | [microsoft/semantic-kernel](https://github.com/microsoft/semantic-kernel) | Agent、插件、规划与跨模型 SDK | MIT | 28,789 | 2026-11-19 |
 
+## 2026-11-30 补充核验（GitHub REST API）
+
+本节补充 8 个仓库，合计 27 个经 API 核验的参考项目。
+
+| # | 仓库 | 研究方向 | API 许可证 ID | Stars 快照 | API 最近推送 (UTC) |
+| ---: | --- | --- | --- | ---: | --- |
+| 20 | [stanfordnlp/dspy](https://github.com/stanfordnlp/dspy) | Programmatic language model pipelines | MIT | 39,310 | 2026-11-29 |
+| 21 | [mem0ai/mem0](https://github.com/mem0ai/mem0) | Persistent conversational memory | Apache-2.0 | 69,656 | 2026-11-27 |
+| 22 | [letta-ai/letta](https://github.com/letta-ai/letta) | Stateful agents and memory tiers | Apache-2.0 | 25,596 | 2026-10-18 |
+| 23 | [ag2ai/ag2](https://github.com/ag2ai/ag2) | Conversational multi-agent orchestration | Apache-2.0 | 5,095 | 2026-11-30 |
+| 24 | [langroid/langroid](https://github.com/langroid/langroid) | Multi-agent message routing | MIT | 4,155 | 2026-11-28 |
+| 25 | [pydantic/pydantic-ai](https://github.com/pydantic/pydantic-ai) | Typed tools and model interfaces | MIT | 21,459 | 2026-11-30 |
+| 26 | [verl-project/verl](https://github.com/verl-project/verl) | Language model rollout and reward evaluation | Apache-2.0 | 24,404 | 2026-11-30 |
+| 27 | [assafelovic/gpt-researcher](https://github.com/assafelovic/gpt-researcher) | Parallel research and synthesis | Apache-2.0 | 30,998 | 2026-11-28 |
+
 ## 四个首批独立实现的主要参考
 
 | 本仓库原型 | 设计参考直达链接 | API 核验许可证 |

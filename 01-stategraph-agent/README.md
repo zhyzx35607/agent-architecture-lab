@@ -29,3 +29,17 @@ python -m unittest discover -s tests -v
 - `demo.py`：无需 API key 的离线演示。
 
 本项目是教学和架构验证原型，不是 LangGraph 的兼容实现，也不执行任意外部命令。
+
+## English
+
+This standalone Python 3.12 prototype executes state graphs with conditional routing and resumable JSON checkpoints. It is inspired by LangGraph but does not copy or claim compatibility with upstream code. Nodes run as local Python functions. The demo and tests make no model or network requests.
+
+- Register nodes and sequential or conditional edges. Graph construction rejects empty graphs, unknown nodes, cycles, and invalid routes.
+- Validate inputs, retry nodes within a finite budget, cap total steps, and preserve failure context.
+- Deep-copy JSON state to protect the caller's input. Checkpoints contain serialized state, the next node, graph fingerprint, and step count.
+- Emit ordered events for starting, resuming, running nodes, retrying, pausing, failing, and completing.
+- Inject an application-owned `ModelAdapter` when needed. The default `OfflineStub` makes no requests.
+
+Run `python demo.py` and `python -m unittest discover -s tests -v` in this directory. The demo pauses after routing, then resumes from its JSON checkpoint. The 19 tests cover routing, checkpoint round trips, retries, error propagation, input validation, and step limits.
+
+Main implementation: `src/graph.py`. Tests: `tests/`. Dependencies: Python standard library only. This is an educational prototype and does not execute external commands.

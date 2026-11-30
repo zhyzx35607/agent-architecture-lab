@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Agent Architecture Lab Replay</title>
+<style>
+*{box-sizing:border-box} body{margin:0;background:#eef2f0;color:#1b2927;font:16px system-ui}
+main{max-width:1250px;margin:auto;padding:clamp(16px,4vw,46px)} h1{margin:0 0 16px;font-size:clamp(25px,4vw,42px)}
+.controls,.panel{background:white;border:1px solid #c6d3ce;border-radius:12px;padding:16px}
+.controls{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-bottom:14px}
+select,button,input{font:inherit} select,button{color:inherit;border:1px solid #a9bcb4;background:#f8fbf9;border-radius:6px;padding:7px}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #307f6f}
+#layout{display:grid;grid-template-columns:minmax(175px,1fr) minmax(0,3fr);gap:14px}
+#events{max-height:32rem;overflow:auto;margin:0;padding-left:2rem} #events li{padding:3px}
+#events button{text-align:left;width:100%;border:0} [aria-current="step"]{background:#c6ebdc;font-weight:650}
+h2{font-size:20px;margin:0 0 12px} #figure{overflow:auto} svg{display:block}
+svg text{font:13px system-ui;fill:#1b2927} pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0;font-size:.9rem}
+#details{margin-top:18px} .added{color:#166546;background:#e1f5e8} .removed{color:#8d222e;background:#ffe6e9}
+#status:empty{display:none}
+@media(max-width:670px){#layout{grid-template-columns:1fr} #events{max-height:12rem}}
+</style>
+<main>
+<h1>Agent Architecture Lab Replay</h1>
+<div class="controls">
+<label>Trace <select id="trace"><option value="">Choose a trace</option></select></label>
+<label>Open JSON <input id="upload" type="file" accept=".json,application/json"></label>
+<button id="previous" disabled>Previous</button><button id="play" disabled>Play</button><button id="next" disabled>Next</button>
+<label>Step <input type="range" id="step" min="1" max="1" value="1" disabled></label>
+<output id="count"></output>
+</div>
+<p id="status" role="status"></p>
+<div id="layout">
+<section class="panel"><h2>Events</h2><ol id="events"></ol></section>
+<section class="panel">
+<h2 id="title">Select a trace</h2>
+<div id="figure"></div>
+<details id="details"><summary>Event data</summary><pre id="data"></pre></details>
+</section>
+</div>
+</main>
+<script>
+"use strict";
+const get = id => document.getElementById(id);
+const kinds = ["01-stategraph-agent","02-agent-handoff-runtime","03-browser-research-agent",
+  "04-safe-coding-agent","05-multi-agent-debate","06-mcts-tree-search-agent",
+  "07-hierarchical-memory-agent","08-event-driven-swarm-bus"];
+let events = [], architecture = "", index = 0, timer = null, generation = 0;
+function valid(trace) {
+  if (trace?.version !== 1 || !kinds.includes(trace.architecture) || !Array.isArray(trace.events) || !trace.events.length)
+    return false;
+  const seen = new Set();
+  return trace.events.every((item, i) => {
+    if (item?.sequence !== i + 1 || typeof item.kind !== "string" || !item.kind.trim()
+        || typeof item.label !== "string" || !item.label.trim()
+        || ("data" in item && (!item.data || Array.isArray(item.data) || typeof item.data !== "object"))) return false;
+    if (item.kind !== "tree_node") return true;
+    const {id, parent = null, visits} = item.data ?? {};
+    if (typeof id !== "string" || !id || seen.has(id) || (parent !== null && !seen.has(parent))
+        || !Number.isInteger(visits) || visits < 0) return false;
+    seen.add(id);
+    return true;
+  });
+}
+function svgElement(parent, name, attrs, label) {
+  const elem = document.createElementNS("http://www.w3.org/2000/svg", name);
+  for (const [key, val] of Object.entries(attrs)) elem.setAttribute(key, val);
+  if (label !== undefined) elem.textContent = label;
+  parent.append(elem);
+  return elem;
+}
+function canvas(width, height, title) {
+  return svgElement(get("figure"), "svg", {width,height,role:"img","aria-label":title});
+}
+function label(value, width) {
+  const text = String(value);
+  return text.length > width ? text.slice(0, width - 1) + "…" : text;
+}
+function line(svg, from, to, color = "#8ca49a") {
+  svgElement(svg, "line", {x1:from[0],y1:from[1],x2:to[0],y2:to[1],stroke:color,"stroke-width":2});
+}
+function tile(svg, x, y, text, active, width = 146) {
+  svgElement(svg, "rect", {x,y,width,height:32,rx:6,fill:active ? "#aee7d3" : "#edf3f0",stroke:"#8ca49a"});
+  svgElement(svg, "text", {x:x + 8,y:y + 21}, label(text, Math.floor(width / 8)));
+}
+function tree(visible) {
+  const nodes = visible.filter(item => item.kind === "tree_node");
+  if (!nodes.length) return timeline(visible);
+  const positions = new Map(), depths = new Map();
+  nodes.forEach(({data}, i) => {
+    const depth = (depths.get(data.parent) ?? -1) + 1;
+    depths.set(data.id, depth);
+    positions.set(data.id, [12 + 165 * depth, 10 + i * 41]);
+  });
+  const svg = canvas(Math.max(...depths.values()) * 165 + 175, nodes.length * 41 + 12, "MCTS search tree");
+  nodes.forEach(({data}) => {
+    if (!positions.has(data.parent)) return;
+    const [px, py] = positions.get(data.parent), [x, y] = positions.get(data.id);
+    line(svg, [px + 146, py + 16], [x, y + 16]);
+  });
+  nodes.forEach(({data}, i) => tile(svg, ...positions.get(data.id), data.id + " · " + data.visits, i === nodes.length - 1));
+}
+function lanes(visible) {
+  const actors = [...new Set(events.flatMap(item =>
+    [item.data?.actor ?? "Runtime", item.data?.target].filter(Boolean).map(String)))];
+  const svg = canvas(actors.length * 172 + 10, visible.length * 42 + 48, "Agent swimlanes");
+  actors.forEach((actor, i) => {
+    const x = 10 + i * 172;
+    svgElement(svg, "text", {x,y:20,"font-weight":"bold"}, label(actor, 21));
+    line(svg, [x + 72, 28], [x + 72, visible.length * 42 + 45]);
+  });
+  visible.forEach((item, i) => {
+    const x = 10 + actors.indexOf(String(item.data?.actor ?? "Runtime")) * 172, y = 36 + i * 42;
+    const target = actors.indexOf(String(item.data?.target));
+    if (item.kind === "handoff" && target >= 0) {
+      const end = 10 + target * 172 + 72;
+      const direction = Math.sign(end - x - 72);
+      line(svg, [x + 72, y + 16], [end, y + 16], "#2b7d6b");
+      svgElement(svg, "polygon", {points: end + "," + (y+16) + " " + (end-8*direction) + "," + (y+11) +
+        " " + (end-8*direction) + "," + (y+21),fill:"#2b7d6b"});
+    }
+    tile(svg, x, y, item.label, i === visible.length - 1);
+  });
+}
+function timeline(visible) {
+  const recent = visible.slice(-14);
+  const isGraph = architecture === kinds[0];
+  const svg = canvas(340, recent.length * 43 + 12, isGraph ? "State graph transitions" : "Event flow");
+  recent.forEach((item, i) => {
+    const x = isGraph && item.data?.node ? 46 : 12, y = 8 + i * 43;
+    if (i) {
+      const last = isGraph && recent[i-1].data?.node ? 46 : 12;
+      line(svg, [last + 144, y - 11], [x + 144, y]);
+      svgElement(svg, "polygon", {points:(x+144)+","+y+" "+(x+140)+","+(y-5)+" "+(x+148)+","+(y-5),fill:"#8ca49a"});
+    }
+    tile(svg, x, y, item.label, i === recent.length - 1, 280);
+  });
+}
+function show(position) {
+  index = Math.max(0, Math.min(position, events.length - 1));
+  const item = events[index];
+  get("step").value = index + 1;
+  get("count").textContent = (index + 1) + " / " + events.length;
+  get("previous").disabled = index === 0;
+  get("next").disabled = index === events.length - 1;
+  get("title").textContent = item.label;
+  get("data").textContent = JSON.stringify(item.data ?? {}, null, 2);
+  get("events").querySelector("[aria-current]")?.removeAttribute("aria-current");
+  get("events").children[index].firstChild.setAttribute("aria-current", "step");
+  get("figure").replaceChildren();
+  const visible = events.slice(0, index + 1);
+  if (typeof item.data?.diff === "string") {
+    const diff = document.createElement("pre");
+    item.data.diff.split("\n").forEach(text => {
+      const span = document.createElement("span");
+      span.className = text.startsWith("+") ? "added" : text.startsWith("-") ? "removed" : "";
+      span.textContent = text + "\n";
+      diff.append(span);
+    });
+    get("figure").append(diff);
+  } else if (architecture === kinds[5]) tree(visible);
+  else if ([kinds[1], kinds[7]].includes(architecture)) lanes(visible);
+  else timeline(visible);
+}
+function stop() {
+  clearInterval(timer);
+  timer = null;
+  get("play").textContent = "Play";
+}
+function install(trace) {
+  if (!valid(trace)) throw new Error("Invalid trace format.");
+  stop();
+  events = trace.events;
+  architecture = trace.architecture;
+  get("status").textContent = architecture;
+  get("events").replaceChildren(...events.map((item, i) => {
+    const li = document.createElement("li");
+    const button = document.createElement("button");
+    button.textContent = item.label;
+    button.onclick = () => { stop(); show(i); };
+    li.append(button);
+    return li;
+  }));
+  get("step").max = events.length;
+  get("step").disabled = get("play").disabled = false;
+  show(0);
+}
+async function select(load) {
+  const token = ++generation;
+  try {
+    const trace = await load();
+    if (token === generation) install(trace);
+  } catch {
+    if (token === generation) get("status").textContent = "Could not load a valid trace.";
+  }
+}
+get("previous").onclick = () => { stop(); show(index - 1); };
+get("next").onclick = () => { stop(); show(index + 1); };
+get("step").oninput = () => { stop(); show(Number(get("step").value) - 1); };
+get("play").onclick = () => {
+  if (timer !== null) return stop();
+  if (index === events.length - 1) show(0);
+  get("play").textContent = "Pause";
+  timer = setInterval(() => {
+    show(index + 1);
+    if (index === events.length - 1) stop();
+  }, 650);
+};
+get("trace").onchange = event => {
+  const name = event.target.value;
+  if (name) select(async () => (await fetch("/api/traces/" + encodeURIComponent(name))).json());
+};
+get("upload").onchange = event => {
+  const file = event.target.files[0];
+  if (file) select(async () => {
+    if (file.size > 4 * 1024 * 1024) throw new Error("Trace too large");
+    return JSON.parse(await file.text());
+  });
+};
+fetch("/api/traces").then(response => response.json()).then(names => {
+  for (const name of names) get("trace").append(new Option(name, name));
+}).catch(() => { get("status").textContent = "Local trace listing unavailable. Open a JSON file to continue."; });
+</script>
+</html>

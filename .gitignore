@@ -4,8 +4,9 @@ __pycache__/
 .pytest_cache/
 .coverage
 
-# Local verification sandboxes
+# Local verification sandboxes and exported traces
 .verify-temp/
+traces/
 
 # OS/editor metadata
 .DS_Store

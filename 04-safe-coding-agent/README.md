@@ -32,3 +32,17 @@ python -m unittest discover -s tests -v
 - `requirements.txt`：仅声明 Python 3.12 标准库。
 
 这不是 OpenHands 的兼容实现，也不应当被当作生产级沙盒、代码审计器或真实测试替代品。
+
+## English
+
+This original Python 3.12 prototype reviews text files and applies explicitly approved patches inside a caller-provided sandbox directory. It is inspired by OpenHands but does not copy or claim compatibility with upstream code. It does not execute a shell, run project code, contact a model, or access the network.
+
+- Search reads only files inside the selected root and returns relative paths and line numbers.
+- Patch proposals require an exact single-match anchor and record base and patch SHA-256 digests.
+- Approval verifies the displayed digest and current base. Applying a patch checks the one-time approval, file content, sensitive patterns, and Python syntax before an atomic replacement.
+- Path resolution rejects absolute paths, traversal, hidden or credential paths, symlink escapes, disallowed extensions, binary or oversized files, and content matching sensitive patterns.
+- Python validation parses an AST without executing code. An application may supply its own reviewer, while the default reviewer remains offline.
+
+Run `python demo.py` and `python -m unittest discover -s tests -v` in this directory. The demo creates a temporary local mock repository, reviews and applies a patch, validates its syntax, and removes the sandbox. Twenty tests cover path boundaries, sensitive content, stale or altered approvals, AST validation, and offline/custom reviewers.
+
+Main implementation: `safe_coding_agent.py`. Tests: `tests/test_coding_agent.py`. Dependencies: Python standard library only. This is an educational prototype, not a production sandbox or a substitute for real code review and tests.

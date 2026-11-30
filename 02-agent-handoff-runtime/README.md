@@ -30,3 +30,16 @@ python -m unittest discover -s tests -v
 - 其余小模块是对运行时公开类型的兼容转出。
 
 这是一个受控顺序的本地原型，不是 OpenAI SDK 的兼容实现；超时、真实异步调度和真实模型服务不在本示例的保证范围内。
+
+## English
+
+This original Python 3.12 standard-library runtime demonstrates multi-agent permissions, task handoffs, approved tools, and ordered audit events. It is inspired by the OpenAI Agents SDK for Python but does not copy or claim compatibility with upstream code. The default `OfflineStub` uses no network or API key.
+
+- Agents declare their roles, allowed tools, and permitted handoff targets.
+- Tools wrap Python callables and can require explicit approval. Unknown or unauthorized tools are not executed.
+- A global `max_calls` budget bounds tool loops. The event log records registrations, calls, rejections, errors, approvals, and handoffs.
+- An application may inject its own `ModelAdapter`. The demo uses only local calculation and string tools. It reads no user files and executes no shell commands.
+
+Run `python demo.py` and `python -m unittest discover -s tests -v` in this directory. The demo calculates a value, hands work to a reviewer, blocks an unapproved publishing tool, then runs it after approval. Sixteen tests cover permissions, approvals, handoffs, audit events, errors, budgets, and the offline adapter.
+
+Main implementation: `runtime.py`. Tests: `tests/test_runtime.py`. Dependencies: Python standard library only. This sequential local prototype is not a compatible SDK implementation and does not provide production scheduling or model service guarantees.

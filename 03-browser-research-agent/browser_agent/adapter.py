@@ -6,11 +6,11 @@ from typing import List, Optional, Tuple, Protocol
 import re
 from dataclasses import dataclass
 
- # 关键词同义词映射，解决中文匹配问题
- KEYWORD_SYNONYMS = {
-     "ai": ["ai", "人工智能", "智能"],
-     "科技": ["科技", "科学", "技术"],
- }
+# 关键词同义词映射，解决中文匹配问题
+KEYWORD_SYNONYMS = {
+    "ai": ["ai", "人工智能", "智能"],
+    "科技": ["科技", "科学", "技术"],
+}
 
 @dataclass
 class QueryResult:
@@ -30,7 +30,7 @@ class AdapterProtocol(Protocol):
         """从内容中提取相关查询"""
         ...
 
-    def judge_relevance(self, content: str, query: str) -> Tuple[bool, float]:
+    def judge_relevance(self, content: str, query: str) -> Tuple[bool, float, List[str]]:
         """判断内容相关性，返回(是否相关，相关度分数)"""
         ...
 
@@ -83,12 +83,12 @@ class RelevanceAdapter:
 
         return query
 
-    def judge_relevance(self, content: str, query: str) -> Tuple[bool, float]:
+    def judge_relevance(self, content: str, query: str) -> Tuple[bool, float, List[str]]:
         """
         基于关键词匹配和语义分析判断相关性
 
         Returns:
-            Tuple[bool, float]: (是否相关，相关度分数 0-1)
+            Tuple[bool, float, List[str]]: (是否相关，相关度分数 0-1)
         """
         # 将内容转换为小写
         content_lower = content.lower()
@@ -185,19 +185,15 @@ class RelevanceAdapter:
         return is_relevant, final_score, key_points
 
     def _extract_key_points(self, content: str, query: str) -> List[str]:
-         points = []
+        points = []
 
-         # 按中文句号分割句子
-         sentences = re.split(r'[。！？!]', content)
-
-         for sent in sentences[:10]:
-             sent = sent.strip()
-             if sent and not sent.startswith('#') and len(sent) > 20:
-                 points.append(sent[:200])
-
-         return points
-
-         return points
+        # 按中文句号分割句子
+        sentences = re.split(r'[。！？!]', content)
+        for sent in sentences[:10]:
+            sent = sent.strip()
+            if sent and not sent.startswith('#') and len(sent) > 20:
+                points.append(sent[:200])
+        return points
 
     def get_relevant_urls(self, results: List[QueryResult]) -> List[str]:
         """从相关结果中提取 relevant URLs"""

@@ -1,93 +1,102 @@
-from __future__ import annotations
+"""Run every offline suite and demo, calibrate the replay schema, and update the matrix."""
 
+import argparse
 import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
+
+from benchmarks.compare_all import write_matrix
+from shared_sdk.trace import ARCHITECTURES, load_trace
 
 ROOT = Path(__file__).resolve().parent
-PROJECTS = (
-    "01-stategraph-agent",
-    "02-agent-handoff-runtime",
-    "03-browser-research-agent",
-    "04-safe-coding-agent",
-)
+PROJECTS = ARCHITECTURES
+MIN_TESTS = 200
 
-def main() -> int:
-    temp_dir = ROOT / ".verify-temp"
-    if temp_dir.exists():
-        existing = tuple(temp_dir.iterdir())
-        if existing:
-            print(f"Refusing to delete pre-existing, non-empty test temp directory: {temp_dir}")
-            return 2
-    else:
-        temp_dir.mkdir()
-    env = os.environ.copy()
-    env.update({"PYTHONUTF8": "1", "TEMP": str(temp_dir), "TMP": str(temp_dir)})
-    summary = []
-    try:
-        for name in PROJECTS:
-            project = ROOT / name
-            if not project.is_dir():
-                summary.append({"project": name, "result": "missing project"})
-                continue
-            readme = project / "README.md"
-            dependencies = project / "requirements.txt"
-            if not readme.is_file() or not dependencies.is_file():
-                summary.append({"project": name, "result": "missing README.md or requirements.txt"})
-                continue
-            print(f"\n{'=' * 72}\n{name}: unit tests\n{'=' * 72}", flush=True)
-            tests = subprocess.run(
-                [sys.executable, "-X", "utf8", "-m", "unittest", "discover", "-s", "tests", "-v"],
-                cwd=project,
-                env=env,
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=180,
-            )
-            print(tests.stdout, end="")
-            print(tests.stderr, end="", file=sys.stderr)
-            match = re.search(r"Ran (\d+) tests? in", tests.stderr + tests.stdout)
-            test_count = int(match.group(1)) if match else 0
-            tests_ok = tests.returncode == 0 and test_count >= 8 and re.search(
-                r"\nOK(?: \([^\n]*\))?\s*$", tests.stderr + tests.stdout
-            ) is not None
-            print(f"\n{'=' * 72}\n{name}: offline demo\n{'=' * 72}", flush=True)
-            demo = subprocess.run(
-                [sys.executable, "-X", "utf8", "demo.py"],
-                cwd=project,
-                env=env,
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=120,
-            )
-            if demo.stdout:
-                print(demo.stdout)
-            if demo.stderr:
-                print(demo.stderr, file=sys.stderr)
-            demo_ok = demo.returncode == 0 and bool(demo.stdout.strip())
-            status = "PASS" if tests_ok and demo_ok else "FAIL"
-            summary.append({"project": name, "tests": test_count, "tests_ok": tests_ok, "demo_ok": demo_ok, "result": status})
-            print(f"{name}: {status} ({test_count} tests; demo exit {demo.returncode})", flush=True)
-        print("\nVerification summary")
-        print(json.dumps(summary, ensure_ascii=False, indent=2))
-        return 0 if len(summary) == len(PROJECTS) and all(item.get("result") == "PASS" for item in summary) else 1
-    except subprocess.TimeoutExpired as exc:
-        print(f"Verification timeout (no network was requested): {exc}", file=sys.stderr)
-        return 1
-    finally:
+
+def run(directory, env, arguments):
+    result = subprocess.run(
+        [sys.executable, "-X", "utf8", *arguments], cwd=directory, env=env,
+        capture_output=True, text=True, encoding="utf-8", timeout=180,
+    )
+    print(result.stdout, end="", flush=True)
+    print(result.stderr, end="", file=sys.stderr, flush=True)
+    return result
+
+
+def verify(scratch, report, export, env):
+    traces = scratch / "traces"
+    traces.mkdir()
+    env.update({"PYTHONUTF8": "1", "TEMP": str(scratch), "TMP": str(scratch),
+                "TMPDIR": str(scratch), "LAB_TEST_TRACES": str(traces)})
+    results = {}
+    failures = []
+    for name in PROJECTS:
+        print(f"\n{name}", flush=True)
+        project = ROOT / name
+        requirements = project / "requirements.txt"
+        if not (project / "README.md").is_file() or not requirements.is_file():
+            failures.append(f"{name} README or requirements file is missing")
+            continue
+        if any(line.strip() and not line.lstrip().startswith("#")
+               for line in requirements.read_text(encoding="utf-8").splitlines()):
+            failures.append(f"{name} declares pip dependencies")
+            continue
+        metrics = scratch / f"{name}.metrics.json"
+        trace_file = traces / f"{name}.json"
         try:
-            next(temp_dir.iterdir())
-        except StopIteration:
-            temp_dir.rmdir()
-        except OSError as exc:
-            print(f"Retaining non-empty verification directory rather than deleting contents: {exc}", file=sys.stderr)
+            project_env = {key: value for key, value in env.items() if key != "LAB_TEST_TRACES"}
+            tests = run(project, project_env, [str(ROOT / "benchmarks" / "test_metrics.py"), str(metrics)])
+            demo = run(project, env, ["demo.py", "--trace", str(trace_file)])
+            if tests.returncode or demo.returncode or not demo.stdout.strip():
+                raise ValueError("Unit tests or offline demo failed")
+            trace = load_trace(trace_file)
+            if trace["architecture"] != name:
+                raise ValueError("Trace architecture does not match its project")
+            row = json.loads(metrics.read_text(encoding="utf-8"))
+            if not row["executable_lines"]:
+                raise ValueError("Missing prototype coverage metrics")
+            results[name] = {**row, "steps": len(trace["events"])}
+        except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
+            failures.append(f"{name} · {exc}")
+    print("\nShared SDK and replay tests", flush=True)
+    shared_tests = 0
+    try:
+        shared = run(ROOT, env, ["-m", "unittest", "discover", "-s", "tests", "-v"])
+        match = re.search(r"Ran (\d+) tests? in", shared.stderr)
+        shared_tests = int(match[1]) if match else 0
+        if shared.returncode or not shared_tests or "skipped=" in shared.stderr:
+            failures.append("Shared SDK or replay tests failed")
+    except subprocess.TimeoutExpired:
+        failures.append("Shared SDK or replay tests timed out")
+    count = shared_tests + sum(result["tests"] for result in results.values())
+    print(f"\n{count} tests across {len(results)} verified prototypes and shared components", flush=True)
+    for failure in failures:
+        print(failure, file=sys.stderr)
+    if count < MIN_TESTS:
+        print(f"Expected at least {MIN_TESTS} passing tests", file=sys.stderr)
+    if failures or len(results) != len(PROJECTS) or count < MIN_TESTS:
+        return 1
+    write_matrix(report, results)
+    if export:
+        export.mkdir(parents=True, exist_ok=True)
+        for trace_file in traces.glob("*.json"):
+            shutil.copyfile(trace_file, export / trace_file.name)
+    print(f"Architecture matrix saved to {report.name}", flush=True)
+    return 0
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--traces", type=Path, help="Keep the verified demo JSON files in this directory")
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory(prefix="architecture-verify-") as directory:
+        return verify(Path(directory), ROOT / "docs" / "architecture-matrix.md", args.traces, os.environ.copy())
+
 
 if __name__ == "__main__":
     raise SystemExit(main())

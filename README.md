@@ -4,62 +4,51 @@
 ![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![Zero Dependencies](https://img.shields.io/badge/Dependencies-Stdlib%20Only-10B981)
 
-**目标**：在本地用 Python 3.12 和 Python 标准库，实现可运行、可测试的 Agent 架构样例。每个子项目都是独立目录，用确定性 mock 运行，不需要 API key、网络、容器或收费服务。
+Eight standalone Python 3.12 experiments in stateful graphs, handoffs, browser research, safe coding, debate, Monte Carlo tree search, hierarchical memory and event-driven swarms. Each project uses the standard library, deterministic offline collaborators and local tests. The optional OpenAI-compatible client is opt-in and requires no additional packages.
 
-> **English Summary**: *Agent Architecture Lab* is a collection of four standalone, zero-dependency Python 3.12 prototypes built purely with the standard library. Each prototype distills a distinct AI-agent architectural pattern—**Deterministic StateGraph**, **Multi-Agent Handoff Runtime**, **Scoped Browser Research**, and **Approval-Bound Safe Coding**—with explicit state representation, security boundaries, deterministic offline demos, and full unit-test suites.
+八个可独立运行的 Python 3.12 标准库实验，涵盖状态图、Agent 交接、浏览器研究、安全代码、辩论、蒙特卡洛树搜索、分层记忆和事件驱动协作。每个项目都提供确定性的离线演示与测试。可选的 OpenAI 兼容客户端只有显式调用时才访问服务，不需要第三方包。
 
-> 四个示例相互独立，目录本身不依赖其他本机仓库。安全代码 Agent 仅在演示用临时沙盒中工作。
+## Projects
 
-## 架构速览与安全边界对比
+| Project | Architecture | Main boundary |
+| --- | --- | --- |
+| [01 StateGraph](01-stategraph-agent/) | Conditional state transitions and resumable checkpoints | Graph validation and step limits |
+| [02 Handoff Runtime](02-agent-handoff-runtime/) | Roles, agent handoffs and tool execution | Explicit allow-lists, approval, call budgets |
+| [03 Browser Research](03-browser-research-agent/) | Bounded multi-page evidence collection | HTTPS host allow-list and page budget |
+| [04 Safe Coding](04-safe-coding-agent/) | Reviewed repository-local patches | Path confinement and single-use digest approvals |
+| [05 Multi-Agent Debate](05-multi-agent-debate/) | Proposer, critic, examination and jury rounds | Bounded rounds, provenance, confidence validation |
+| [06 MCTS Search](06-mcts-tree-search-agent/) | UCB1 selection, batched reservations and verified rewards | Search budgets and invalid branch pruning |
+| [07 Hierarchical Memory](07-hierarchical-memory-agent/) | Working, episodic, semantic and procedural stores | Tenant-scoped recall and validated fact updates |
+| [08 Event-Driven Swarm](08-event-driven-swarm-bus/) | Async subscriptions, leases and causal traces | Backpressure, lease expiry and cycle limits |
 
-```mermaid
-flowchart LR
-    SG[01 StateGraph\n状态机 / 检查点恢复] --- HR[02 Handoff Runtime\n角色交接 / 工具审批]
-    HR --- BR[03 Browser Research\n域名白名单 / 引用溯源]
-    BR --- SC[04 Safe Coding\n沙盒只读 / SHA-256 审批]
-```
+Run an individual offline demo with `python demo.py` inside its project directory. Every demo also accepts `--trace path.json`.
 
-| 子项目 | 核心架构模式 | 状态表示与持久化 | 关键安全边界 | 单测数 |
-| --- | --- | --- | --- | ---: |
-| [01-stategraph-agent](01-stategraph-agent/) | DAG 状态图、条件路由、节点重试 | 深拷贝 JSON 状态 + `Checkpoint`（下一节点、图指纹、步数）+ 顺序事件 | 构图期拒绝空图/未知节点/循环/坏路由；强制 `max_steps` 预算 | 19 |
-| [02-agent-handoff-runtime](02-agent-handoff-runtime/) | 多 Agent 协作、结构化 Handoff、工具白名单 | `Runtime` 全局调用计数 + UTC 有序 `EventLog` | Agent 工具与交接白名单；敏感工具必须审批；`max_calls` 全局防循环 | 16 |
-| [03-browser-research-agent](03-browser-research-agent/) | BFS 多跳检索、跨页证据收集与引用 | 已访问 URL 去重集合 + `Citation` 列表 + 可恢复错误表 | 强制 HTTPS、白名单主机、标准端口、无凭据；拒绝 `file://`/`javascript:`；正文仅作数据 | 17 |
-| [04-safe-coding-agent](04-safe-coding-agent/) | 只读检索、补丁提案、AST 验证与原子应用 | `Proposal`（base SHA-256 + patch SHA-256）+ 一次性 `Approval` 令牌 | `resolve()` + containment 边界；拒绝隐藏/敏感/符号链接/二进制/超大文件；防陈旧/篡改审批 | 20 |
+## Verification and replay
 
-## 四个独立项目
+Run the same command used by Windows and Linux CI:
 
-| 目录 | 架构实验 | 设计参考 | 入口 |
-| --- | --- | --- | --- |
-| [01-stategraph-agent](01-stategraph-agent/) | 有状态工作流、条件路由、检查点与恢复 | [langchain-ai/langgraph](https://github.com/langchain-ai/langgraph) | `python demo.py` |
-| [02-agent-handoff-runtime](02-agent-handoff-runtime/) | Agent 与受限工具、任务交接、审批和事件记录 | [openai/openai-agents-python](https://github.com/openai/openai-agents-python) | `python demo.py` |
-| [03-browser-research-agent](03-browser-research-agent/) | 域名白名单内的模拟浏览器、跨页收集和引用 | [browser-use/browser-use](https://github.com/browser-use/browser-use) | `python demo.py` |
-| [04-safe-coding-agent](04-safe-coding-agent/) | 边界约束、只读源码查找、补丁哈希审批和模拟验证 | [OpenHands/OpenHands](https://github.com/OpenHands/OpenHands) | `python demo.py` |
-
-## 快速运行
-
-在每个项目目录中运行 `python -m unittest discover -s tests -v` 与 `python demo.py`。全部验收（执行所需的临时文件写入仅发生在本目录之下）：
-
-```powershell
+```console
 python run_checks.py
 ```
 
-只执行某个项目时：
+It discovers each standard-library unittest suite, runs the offline demos, validates their JSON traces, checks the replay HTTP interface, measures per-project source-line coverage and writes [the architecture matrix](docs/architecture-matrix.md). The suite requires at least 200 tests. Save generated traces with `python run_checks.py --traces ./traces`.
 
-```powershell
-Set-Location .\01-stategraph-agent
-python -m unittest discover -s tests -v
-python demo.py
+Start the local replay server against a directory of JSON traces:
+
+```console
+python -m replay_viewer --traces ./traces
 ```
 
-以上项目目录的 `requirements.txt` 均注明 Python 版本并且不安装第三方依赖。**四个项目和测试均是本地原型而非生产或上游全功能兼容版本。** Agent 的回答、网页、工具和模型适配器使用明确标记的离线样例或 Protocol；测试通过不代表真实模型质量、真正访问网站、隔离容器或已证明的生产安全性。
+Open the loopback URL printed by the server. A trace can also be loaded through the file picker. The viewer includes event navigation, search-tree layout, agent lanes and sandbox patch diffs.
 
-## 上游调研
+## Optional OpenAI-compatible API
 
- - [19 个 GitHub 候选项目、许可证和 GitHub API 核验数据](sources/AGENT_PROJECTS.md)
-- [可供程序进一步处理的同批来源 JSON](sources/repositories.json)
+`shared_sdk.openai_stdlib.OpenAIClient` uses `urllib` and supports non-streaming Chat Completions, Responses and function calling. It obtains credentials from the `OPENAI_API_KEY` environment variable when no key is passed to the constructor. Calls require network access and may incur provider charges. Offline demos and tests never call the client. Streaming is currently unsupported. Token counts are provider-reported when available, with `estimate_tokens` providing a rough offline estimate.
 
-GitHub 搜索结果与来源清单只用于调研参考，Star 数和最近推送时间是 **2026-11-19 UTC** 的一次查询快照，并非质量评价。尚未在清单上核对的许可证标为 `NOASSERTION`，不是假设其开放许可。使用上游时须单独阅读对应仓库实际许可证和目录级声明。本项目为架构启发而写的独立原型实现。
+## References and limits
+
+[Source research](sources/AGENT_PROJECTS.md) lists 27 GitHub repository metadata snapshots and license identifiers. Upstream projects are architecture references. This repository does not claim compatibility with them or reproduce their implementations. These examples are educational prototypes, not claims about model quality or production isolation.
 
 ## License
 
-This repository is licensed under the [MIT License](LICENSE).
+MIT, see [LICENSE](LICENSE).

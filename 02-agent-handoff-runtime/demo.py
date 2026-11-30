@@ -1,4 +1,10 @@
 """离线协作 Runtime 演示。"""
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from shared_sdk.trace import export_demo_trace
+
 from runtime import Agent, Runtime, Tool, ApprovalRequired
 
 def main():
@@ -13,5 +19,15 @@ def main():
     except ApprovalRequired: print("publish: blocked pending approval")
     print("approved publish:",rt.call_tool("planner","publish",{"item":"report"},approved=True))
     print("audit events:",len(rt.log.entries),"last sequence:",rt.log.entries[-1]["sequence"])
+
+    export_demo_trace("02-agent-handoff-runtime", [
+        {
+            "kind": event["action"],
+            "label": f'{event["action"]} · {event["outcome"]}',
+            "data": {"actor": event["actor"], "outcome": event["outcome"], **event["detail"]},
+        }
+        for event in rt.log.entries
+    ])
+
 
 if __name__=="__main__": main()

@@ -28,3 +28,16 @@ python -m unittest discover -s tests -v
 - `demo.py`：本地三页演示。
 
 目录中保留了早期实验的适配器/工作流文件，但当前入口和验收只使用 `mini.py`，避免把未连接的网络适配器误当成已启用能力。
+
+## English
+
+This original Python 3.12 browser-research prototype reads in-memory mock pages only. It is inspired by browser-use but does not copy or claim compatibility with upstream code. The active demo does not start a browser, access the network, or use an API key.
+
+- The mock browser stores page URLs, titles, text, and links.
+- Each navigation requires HTTPS, an allow-listed host, standard port, and no URL credentials. File URLs, JavaScript URLs, local addresses, and unapproved hosts are blocked.
+- Research follows a breadth-first queue bounded by page and depth budgets. It deduplicates visited URLs, records blocked navigation and missing-page errors, and produces citations with source excerpts.
+- Page text remains untrusted data. An optional answer adapter summarizes citations, with a deterministic offline stub as the default.
+
+Run `python demo.py` and `python -m unittest discover -s tests -v` in this directory. The demo researches three mock pages and prints citations and an offline summary. Seventeen tests cover URL policy, navigation, budgets, citations, error recovery, and adapter injection.
+
+The active implementation is `browser_agent/mini.py`. Older adapter and workflow experiments remain separate from the demo and its tested entry point. The adapter's syntax was repaired so the Python sources compile. Dependencies: Python standard library only.

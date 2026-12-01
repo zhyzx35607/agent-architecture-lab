@@ -1,0 +1,11 @@
+{
+  "initial": {"facts": [{"predicate": "at", "value": "depot"}, {"predicate": "bridge_open"}, {"predicate": "tunnel_open"}], "resources": {"fuel": 3}},
+  "goal": {"all": [{"predicate": "at", "value": "clinic"}]},
+  "actions": [
+    {"name": "inspect_vehicle", "preconditions": [{"predicate": "at", "value": "depot"}], "add": [{"predicate": "inspected"}]},
+    {"name": "drive_via_bridge", "preconditions": [{"predicate": "at", "value": "depot"}, {"predicate": "bridge_open"}], "delete": [{"predicate": "at", "value": "depot"}], "add": [{"predicate": "at", "value": "clinic"}], "costs": {"fuel": 1}},
+    {"name": "drive_via_tunnel", "preconditions": [{"predicate": "at", "value": "depot"}, {"predicate": "tunnel_open"}], "delete": [{"predicate": "at", "value": "depot"}], "add": [{"predicate": "at", "value": "clinic"}], "costs": {"fuel": 2}}
+  ],
+  "previous_plan": {"actions": ["inspect_vehicle", "drive_via_bridge"], "completed": 1},
+  "observations": [{"predicate": "bridge_open", "value": false}]
+}

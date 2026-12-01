@@ -73,7 +73,17 @@ def verify(scratch, report, export, env):
             failures.append("Shared SDK or replay tests failed")
     except subprocess.TimeoutExpired:
         failures.append("Shared SDK or replay tests timed out")
-    count = shared_tests + sum(result["tests"] for result in results.values())
+    print("\nTool-plan compiler tests", flush=True)
+    tool_plan_tests = 0
+    try:
+        tool_plan = run(ROOT, env, ["-m", "unittest", "discover", "-s", "tool_plan/tests", "-v"])
+        match = re.search(r"Ran (\d+) tests? in", tool_plan.stderr)
+        tool_plan_tests = int(match[1]) if match else 0
+        if tool_plan.returncode or not tool_plan_tests or "skipped=" in tool_plan.stderr:
+            failures.append("Tool-plan compiler tests failed")
+    except subprocess.TimeoutExpired:
+        failures.append("Tool-plan compiler tests timed out")
+    count = shared_tests + tool_plan_tests + sum(result["tests"] for result in results.values())
     print(f"\n{count} tests across {len(results)} verified prototypes and shared components", flush=True)
     for failure in failures:
         print(failure, file=sys.stderr)

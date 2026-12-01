@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "tools": [
+    {
+      "id": "summarize",
+      "depends_on": ["search"],
+      "inputs": {"documents": {"type": "array", "from": "search.documents"}},
+      "outputs": {"summary": "string"}
+    },
+    {
+      "id": "search",
+      "requires": ["web.search"],
+      "outputs": {"documents": "array"}
+    },
+    {
+      "id": "record_audit",
+      "outputs": {"recorded": "boolean"}
+    }
+  ]
+}

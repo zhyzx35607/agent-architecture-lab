@@ -1,0 +1,20 @@
+{
+  "name": "research-summary",
+  "inputs": [{"name": "question", "type": "string"}],
+  "steps": [
+    {
+      "id": "summarize",
+      "inputs": [{"name": "evidence", "type": "list[string]"}],
+      "outputs": [{"name": "summary", "type": "string"}],
+      "with": {"evidence": "collect.documents"},
+      "policy": {"retries": 1, "timeout_seconds": 30}
+    },
+    {
+      "id": "collect",
+      "inputs": [{"name": "query", "type": "string"}],
+      "outputs": [{"name": "documents", "type": "list[string]"}],
+      "with": {"query": "$workflow.question"},
+      "policy": {"retries": 2}
+    }
+  ]
+}

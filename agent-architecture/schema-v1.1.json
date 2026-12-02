@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/agent-handoff/1.1",
+  "title": "Agent Handoff Envelope 1.1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "task_id", "from_agent", "to_agent", "state", "objective", "evidence", "unresolved_assumptions", "unresolved_risks", "budget", "budget_used"],
+  "properties": {
+    "schema_version": {"const": "1.1"}, "task_id": {"type": "string", "minLength": 1},
+    "parent_task_id": {"type": ["string", "null"]}, "from_agent": {"type": "string", "minLength": 1},
+    "to_agent": {"type": "string", "minLength": 1}, "state": {"enum": ["ready", "in_progress", "blocked", "completed", "cancelled"]},
+    "previous_state": {"enum": ["ready", "in_progress", "blocked", "completed", "cancelled", null]}, "objective": {"type": "string", "minLength": 1},
+    "evidence": {"type": "array", "items": {"$ref": "#/$defs/evidence"}},
+    "unresolved_assumptions": {"type": "array", "items": {"type": "string", "minLength": 1}},
+    "unresolved_risks": {"type": "array", "items": {"type": "string", "minLength": 1}},
+    "budget": {"$ref": "#/$defs/budget"}, "budget_used": {"$ref": "#/$defs/budget"},
+    "trace_id": {"type": "string", "minLength": 1}
+  },
+  "$defs": {
+    "evidence": {"type": "object", "additionalProperties": false, "required": ["kind", "uri", "description"], "properties": {"kind": {"type": "string", "minLength": 1}, "uri": {"type": "string", "minLength": 1}, "description": {"type": "string", "minLength": 1}, "required": {"type": "boolean", "default": true}}},
+    "budget": {"type": "object", "additionalProperties": false, "required": ["tokens", "tool_calls", "wall_time_seconds"], "properties": {"tokens": {"type": "integer", "minimum": 0}, "tool_calls": {"type": "integer", "minimum": 0}, "wall_time_seconds": {"type": "integer", "minimum": 0}}}
+  }
+}

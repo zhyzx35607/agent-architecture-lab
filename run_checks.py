@@ -71,6 +71,14 @@ def verify(scratch, report, export, env):
         shared_tests = int(match[1]) if match else 0
         if shared.returncode or not shared_tests or "skipped=" in shared.stderr:
             failures.append("Shared SDK or replay tests failed")
+        print("\nTool-contract analyzer tests", flush=True)
+        analyzer = run(ROOT, env, ["-m", "unittest", "discover", "-s",
+                                   "agent_architecture_lab/tests", "-v"])
+        match = re.search(r"Ran (\d+) tests? in", analyzer.stderr)
+        analyzer_tests = int(match[1]) if match else 0
+        shared_tests += analyzer_tests
+        if analyzer.returncode or not analyzer_tests or "skipped=" in analyzer.stderr:
+            failures.append("Tool-contract analyzer tests failed")
     except subprocess.TimeoutExpired:
         failures.append("Shared SDK or replay tests timed out")
     print("\nTool-plan compiler tests", flush=True)

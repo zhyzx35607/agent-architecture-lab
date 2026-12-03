@@ -1,0 +1,27 @@
+{
+  "name": "corrected-atomic-dispatch-protocol",
+  "variables": [
+    {"name": "budget", "domain": [0, 1], "initial": 1},
+    {"name": "dispatch_count", "domain": [0, 1], "initial": 0},
+    {"name": "observer_seen_dispatch", "domain": [0, 1], "initial": 0}
+  ],
+  "locks": [],
+  "agents": [
+    {
+      "name": "dispatcher",
+      "actions": [
+        {"guard": {"eq": [{"var": "budget"}, 1]}, "effects": [{"op": "set", "var": "budget", "value": 0}, {"op": "add", "var": "dispatch_count", "value": 1}]}
+      ]
+    },
+    {
+      "name": "observer",
+      "actions": [
+        {"guard": {"eq": [{"var": "dispatch_count"}, 1]}, "effects": [{"op": "set", "var": "observer_seen_dispatch", "value": 1}]}
+      ]
+    }
+  ],
+  "invariants": [
+    {"name": "tool-budget-remains-nonnegative", "expr": {"ge": [{"var": "budget"}, 0]}},
+    {"name": "external-action-dispatched-at-most-once", "expr": {"le": [{"var": "dispatch_count"}, 1]}}
+  ]
+}

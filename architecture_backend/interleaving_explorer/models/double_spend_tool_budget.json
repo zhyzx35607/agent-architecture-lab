@@ -1,0 +1,34 @@
+{
+  "name": "double-spend-tool-budget",
+  "variables": [
+    {"name": "budget", "domain": [-1, 0, 1], "initial": 1},
+    {"name": "spent", "domain": [0, 1, 2], "initial": 0},
+    {"name": "reserved_a", "domain": [0, 1], "initial": 0},
+    {"name": "reserved_b", "domain": [0, 1], "initial": 0},
+    {"name": "ready_a", "domain": [0, 1], "initial": 0},
+    {"name": "ready_b", "domain": [0, 1], "initial": 0}
+  ],
+  "locks": [],
+  "agents": [
+    {
+      "name": "agent_a",
+      "actions": [
+        {"guard": {"eq": [{"var": "budget"}, 1]}, "effects": [{"op": "set", "var": "reserved_a", "value": 1}]},
+        {"guard": {"and": [{"eq": [{"var": "reserved_a"}, 1]}, {"eq": [{"var": "reserved_b"}, 1]}]}, "effects": [{"op": "set", "var": "ready_a", "value": 1}]},
+        {"guard": {"eq": [{"var": "ready_a"}, 1]}, "effects": [{"op": "add", "var": "budget", "value": -1}, {"op": "add", "var": "spent", "value": 1}]}
+      ]
+    },
+    {
+      "name": "agent_b",
+      "actions": [
+        {"guard": {"eq": [{"var": "budget"}, 1]}, "effects": [{"op": "set", "var": "reserved_b", "value": 1}]},
+        {"guard": {"and": [{"eq": [{"var": "reserved_a"}, 1]}, {"eq": [{"var": "reserved_b"}, 1]}]}, "effects": [{"op": "set", "var": "ready_b", "value": 1}]},
+        {"guard": {"eq": [{"var": "ready_b"}, 1]}, "effects": [{"op": "add", "var": "budget", "value": -1}, {"op": "add", "var": "spent", "value": 1}]}
+      ]
+    }
+  ],
+  "invariants": [
+    {"name": "tool-budget-remains-nonnegative", "expr": {"ge": [{"var": "budget"}, 0]}},
+    {"name": "tool-spend-does-not-exceed-budget", "expr": {"le": [{"var": "spent"}, 1]}}
+  ]
+}

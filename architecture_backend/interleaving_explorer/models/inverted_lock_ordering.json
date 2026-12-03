@@ -1,0 +1,26 @@
+{
+  "name": "inverted-lock-ordering",
+  "variables": [],
+  "locks": ["account", "ledger"],
+  "agents": [
+    {
+      "name": "agent_a",
+      "actions": [
+        {"guard": true, "effects": [{"op": "acquire", "lock": "account"}]},
+        {"guard": true, "effects": [{"op": "acquire", "lock": "ledger"}]},
+        {"guard": true, "effects": [{"op": "release", "lock": "ledger"}]},
+        {"guard": true, "effects": [{"op": "release", "lock": "account"}]}
+      ]
+    },
+    {
+      "name": "agent_b",
+      "actions": [
+        {"guard": true, "effects": [{"op": "acquire", "lock": "ledger"}]},
+        {"guard": true, "effects": [{"op": "acquire", "lock": "account"}]},
+        {"guard": true, "effects": [{"op": "release", "lock": "account"}]},
+        {"guard": true, "effects": [{"op": "release", "lock": "ledger"}]}
+      ]
+    }
+  ],
+  "invariants": []
+}

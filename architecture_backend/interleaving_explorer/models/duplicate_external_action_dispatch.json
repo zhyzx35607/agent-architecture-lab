@@ -1,0 +1,28 @@
+{
+  "name": "duplicate-external-action-dispatch",
+  "variables": [
+    {"name": "dispatch_count", "domain": [0, 1, 2], "initial": 0},
+    {"name": "checked_a", "domain": [0, 1], "initial": 0},
+    {"name": "checked_b", "domain": [0, 1], "initial": 0}
+  ],
+  "locks": [],
+  "agents": [
+    {
+      "name": "agent_a",
+      "actions": [
+        {"guard": {"eq": [{"var": "dispatch_count"}, 0]}, "effects": [{"op": "set", "var": "checked_a", "value": 1}]},
+        {"guard": {"and": [{"eq": [{"var": "checked_a"}, 1]}, {"eq": [{"var": "checked_b"}, 1]}]}, "effects": [{"op": "add", "var": "dispatch_count", "value": 1}]}
+      ]
+    },
+    {
+      "name": "agent_b",
+      "actions": [
+        {"guard": {"eq": [{"var": "dispatch_count"}, 0]}, "effects": [{"op": "set", "var": "checked_b", "value": 1}]},
+        {"guard": {"and": [{"eq": [{"var": "checked_a"}, 1]}, {"eq": [{"var": "checked_b"}, 1]}]}, "effects": [{"op": "add", "var": "dispatch_count", "value": 1}]}
+      ]
+    }
+  ],
+  "invariants": [
+    {"name": "external-action-dispatched-at-most-once", "expr": {"le": [{"var": "dispatch_count"}, 1]}}
+  ]
+}

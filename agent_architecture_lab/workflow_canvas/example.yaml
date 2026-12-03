@@ -1,0 +1,58 @@
+name: Support triage
+nodes:
+  - id: prepare_ticket
+    type: prompt
+    label: Prepare ticket context
+    x: 80
+    y: 100
+    template: |-
+      Triage this support request and identify its category and urgency:
+      {{ticket}}
+  - id: classify_ticket
+    type: tool
+    label: Classify request
+    tool: classify_ticket
+    x: 340
+    y: 100
+  - id: route_ticket
+    type: router
+    label: Choose queue
+    field: priority
+    routes:
+      high: urgent
+      medium: standard
+      low: standard
+      default: standard
+    x: 600
+    y: 100
+  - id: review_triage
+    type: reviewer
+    label: Review triage
+    criteria:
+      - category
+      - priority
+      - route
+    x: 860
+    y: 100
+  - id: triage_result
+    type: output
+    label: Triage summary
+    template: |-
+      Support triage
+      ==============
+      {{review_triage}}
+    x: 1120
+    y: 100
+edges:
+  - from: prepare_ticket
+    to: classify_ticket
+    input: text
+  - from: classify_ticket
+    to: route_ticket
+    input: triage
+  - from: route_ticket
+    to: review_triage
+    input: triage
+  - from: review_triage
+    to: triage_result
+    input: review

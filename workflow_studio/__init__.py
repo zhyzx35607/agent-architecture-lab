@@ -11,8 +11,15 @@ from urllib.parse import parse_qs, unquote, urlsplit
 import yaml
 
 from shared_sdk.openai_stdlib import OpenAIClient
+from agent_architecture_lab.workflow_canvas import (
+    dump_workflow as dump_canvas_workflow,
+    load_workflow as load_canvas_workflow,
+    run_workflow as run_canvas_workflow,
+    validate_workflow as validate_canvas_workflow,
+)
 
 _HTML = Path(__file__).with_name("index.html")
+_CANVAS_HTML = Path(__file__).parents[1] / "agent_architecture_lab" / "workflow_canvas" / "index.html"
 _WORKFLOW_DIR = "workflows"
 _STEP_ID = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*$")
 _TEMPLATE = re.compile(r"\{\{\s*([A-Za-z][A-Za-z0-9_-]*)\s*\}\}")
@@ -167,6 +174,12 @@ def make_server(directory=".", port=8766):
             route = urlsplit(self.path)
             if route.path == "/":
                 self._send(200, "text/html; charset=utf-8", _HTML.read_bytes())
+            elif route.path == "/canvas":
+                self._send(200, "text/html; charset=utf-8", _CANVAS_HTML.read_bytes())
+            elif route.path == "/api/canvas/example":
+                self._json(200, load_canvas_workflow(
+                    Path(__file__).parents[1] / "agent_architecture_lab" / "workflow_canvas" / "example.yaml"
+                ))
             elif route.path == "/api/example":
                 self._json(200, load_workflow(Path(__file__).with_name("example.yaml")))
             elif route.path == "/api/files":
@@ -192,6 +205,12 @@ def make_server(directory=".", port=8766):
                     self._save_workflow(payload)
                 elif self.path == "/api/run":
                     self._run(payload)
+                elif self.path == "/api/canvas/import":
+                    self._import_canvas(payload)
+                elif self.path == "/api/canvas/export":
+                    self._export_canvas(payload)
+                elif self.path == "/api/canvas/run":
+                    self._run_canvas(payload)
                 else:
                     self._json(404, {"error": "Route not found"})
             except (ValueError, TypeError, yaml.YAMLError, UnicodeDecodeError) as exc:
@@ -275,6 +294,45 @@ def make_server(directory=".", port=8766):
 
             try:
                 execute_workflow(workflow, root, send)
+                send({"status": "finished"})
+            except (OSError, ValueError, RuntimeError, yaml.YAMLError) as exc:
+                try:
+                    send({"status": "error", "error": str(exc)})
+                except (BrokenPipeError, ConnectionResetError):
+                    pass
+            self.close_connection = True
+
+        def _import_canvas(self, payload):
+            if not isinstance(payload, dict) or not isinstance(payload.get("yaml"), str):
+                raise ValueError("Provide workflow YAML as text")
+            self._json(200, load_canvas_workflow(payload["yaml"]))
+
+        def _export_canvas(self, payload):
+            if not isinstance(payload, dict):
+                raise ValueError("Provide a workflow mapping")
+            workflow = validate_canvas_workflow(payload.get("workflow"))
+            self._json(200, {"yaml": dump_canvas_workflow(workflow)})
+
+        def _run_canvas(self, payload):
+            if not isinstance(payload, dict):
+                raise ValueError("Provide a workflow mapping")
+            workflow = validate_canvas_workflow(payload.get("workflow"))
+            inputs = payload.get("inputs", {})
+            if not isinstance(inputs, dict):
+                raise ValueError("Workflow inputs must be a JSON object")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Connection", "close")
+            self.end_headers()
+
+            def send(event):
+                self.wfile.write((json.dumps(event, ensure_ascii=False) + "\n").encode("utf-8"))
+                self.wfile.flush()
+
+            try:
+                run_canvas_workflow(workflow, inputs, send)
                 send({"status": "finished"})
             except (OSError, ValueError, RuntimeError, yaml.YAMLError) as exc:
                 try:

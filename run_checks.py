@@ -81,6 +81,19 @@ def verify(scratch, report, export, env):
             failures.append("Tool-contract analyzer tests failed")
     except subprocess.TimeoutExpired:
         failures.append("Shared SDK or replay tests timed out")
+    print("\nWorkflow canvas serialization and graph tests", flush=True)
+    try:
+        canvas_tests = run(
+            ROOT, env,
+            ["-m", "unittest", "discover", "-s", "agent_architecture_lab/workflow_canvas/tests", "-v"],
+        )
+        match = re.search(r"Ran (\d+) tests? in", canvas_tests.stderr)
+        canvas_count = int(match[1]) if match else 0
+        shared_tests += canvas_count
+        if canvas_tests.returncode or not canvas_count or "skipped=" in canvas_tests.stderr:
+            failures.append("Workflow canvas serialization or graph tests failed")
+    except subprocess.TimeoutExpired:
+        failures.append("Workflow canvas tests timed out")
     print("\nTool-plan compiler tests", flush=True)
     tool_plan_tests = 0
     try:

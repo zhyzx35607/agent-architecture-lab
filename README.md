@@ -20,7 +20,7 @@ Eight standalone Python 3.12 experiments in stateful graphs, handoffs, browser r
 | [06 MCTS Search](06-mcts-tree-search-agent/) | UCB1 selection, batched reservations and verified rewards | Search budgets and invalid branch pruning |
 | [07 Hierarchical Memory](07-hierarchical-memory-agent/) | Working, episodic, semantic and procedural stores | Tenant-scoped recall and validated fact updates |
 | [08 Event-Driven Swarm](08-event-driven-swarm-bus/) | Async subscriptions, leases and causal traces | Backpressure, lease expiry and cycle limits |
-| [Workflow Studio](workflow_studio/) | Visual file-to-briefing workflow editor | Linear read, model prompt and Markdown output |
+| [Workflow Studio](workflow_studio/) | Local visual workflow editor and runner | File-to-briefing steps plus a connected agent graph canvas |
 
 ## Compare configured agent personas
 
@@ -80,6 +80,18 @@ To use another project’s notes, pass its directory while running the command f
 Load [the example workflow](workflow_studio/example.yaml), choose a notes file from the project directory, and run it to inspect the file contents, model response and written Markdown. The example writes `release-briefing.md`. Save and reload workflows from the editor’s `workflows/` directory, then open the generated Markdown from the run output. Start the editor in a separate terminal before using the Workflow Studio link in the replay viewer.
 
 To exercise the replay viewer launch link and the serve command end to end, run `python -m workflow_studio.smoke` with `OPENAI_API_KEY` set. This live smoke makes two model requests and writes its outputs only to temporary directories.
+
+### Agent Workflow Canvas
+
+Open `http://127.0.0.1:8766/canvas` after starting Workflow Studio. The canvas edits prompt, tool, router, reviewer, and output nodes; node positions and input mappings are saved as readable YAML. Load the support-triage sample, edit the root `ticket` input, and run it to inspect each node’s output and duration. Prompt nodes can call their selected model when `OPENAI_API_KEY` is set; without a key they show the rendered prompt, so the sample still runs offline. Import and export YAML from the canvas.
+
+Run the end-to-end canvas route, sample load, and workflow check with:
+
+```console
+python -m agent_architecture_lab.workflow_canvas.smoke
+```
+
+The smoke command runs the real Workflow Studio HTTP server on a temporary local port and verifies the sample produces an output for every configured node.
 
 ## Optional OpenAI-compatible API
 

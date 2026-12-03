@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Agent Workflow Canvas</title>
+<style>
+:root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#172033;background:#f5f7fb;font-size:14px}*{box-sizing:border-box}body{margin:0;min-width:320px}button,input,select,textarea{font:inherit}button{border:1px solid #cbd3e1;background:#fff;color:#1c2a43;border-radius:7px;padding:8px 11px;cursor:pointer}button:hover{background:#edf3ff;border-color:#94a9ce}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #a9c8ff;outline-offset:1px}button.primary{background:#2458b5;color:#fff;border-color:#2458b5;font-weight:650}button.primary:hover{background:#194795}button.danger{color:#a12f36}button:disabled{opacity:.55;cursor:wait}header{height:62px;background:#fff;border-bottom:1px solid #dde3ed;display:flex;align-items:center;gap:12px;padding:0 18px;position:sticky;top:0;z-index:5}header h1{font-size:17px;margin:0 18px 0 0;white-space:nowrap}.workflow-title{display:flex;align-items:center;gap:7px}.workflow-title input{width:240px}.toolbar{display:flex;gap:7px;margin-left:auto;align-items:center}.field{border:1px solid #cbd3e1;border-radius:7px;padding:8px 9px;background:white;color:#172033;width:100%}.small{font-size:12px;color:#64718a}.layout{height:calc(100vh - 62px);min-height:600px;display:grid;grid-template-columns:minmax(490px,1fr) 360px}.main{min-width:0;display:grid;grid-template-rows:minmax(360px,1fr) auto}.canvas-wrap{overflow:auto;background-color:#f8faff;background-image:radial-gradient(#d3daea 1px,transparent 1px);background-size:22px 22px;position:relative}.canvas{width:1600px;height:960px;position:relative}.edges{position:absolute;inset:0;width:1600px;height:960px;pointer-events:none;overflow:visible}.edge{fill:none;stroke:#8394b3;stroke-width:2.5}.edge-arrow{fill:#8394b3}.node{position:absolute;width:220px;min-height:112px;background:#fff;border:1px solid #cdd6e5;border-radius:10px;box-shadow:0 4px 14px #192b4914;cursor:grab;user-select:none;z-index:1}.node:active{cursor:grabbing}.node.selected{border:2px solid #3873d4;box-shadow:0 0 0 4px #3873d420,0 4px 14px #192b4914}.node.connecting{border:2px dashed #dc8a26}.node-head{height:37px;border-bottom:1px solid #edf0f5;display:flex;align-items:center;gap:8px;padding:0 11px;font-weight:650}.node-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.node-type{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:#66748d}.node-body{padding:10px 11px;color:#66748d;font-size:12px;min-height:58px;overflow-wrap:anywhere}.node-id{font:11px ui-monospace,monospace;color:#8792a6}.kind-icon{display:inline-flex;align-items:center;justify-content:center;background:#e9effc;color:#2d5aa6;width:21px;height:21px;border-radius:6px;font-size:11px}.kind-tool .kind-icon{background:#e7f4ef;color:#247758}.kind-router .kind-icon{background:#fff1dd;color:#a66608}.kind-reviewer .kind-icon{background:#f2eafd;color:#7541a7}.kind-output .kind-icon{background:#e4f5f5;color:#187c81}.sidebar{background:#fff;border-left:1px solid #dde3ed;overflow:auto;padding:17px 16px 28px}.panel-title{margin:0 0 12px;font-size:15px}.section{border-bottom:1px solid #e9edf3;padding-bottom:15px;margin-bottom:15px}.section:last-child{border-bottom:0}.section h3{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:#61708a;margin:0 0 10px}.form-row{margin:0 0 11px}.form-row label{display:block;font-size:12px;color:#53617a;margin:0 0 5px}.form-row textarea{resize:vertical;min-height:74px;line-height:1.45}.form-row textarea.code{font:12px ui-monospace,SFMono-Regular,Consolas,monospace}.mapping{background:#f7f9fc;border:1px solid #e3e8f0;padding:8px;border-radius:7px;margin:7px 0;display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:6px;align-items:center}.mapping select,.mapping input{min-width:0;padding:6px}.mapping button{padding:5px 8px}.inline{display:flex;gap:7px;align-items:center}.inline>*{min-width:0}.message{min-height:36px;padding:9px 10px;margin:0 0 12px;border-radius:7px;background:#eef3fa;color:#425371;font-size:12px;line-height:1.4}.message.error{background:#fff0ef;color:#9c2e2b}.message.success{background:#eaf7ee;color:#21653e}.canvas-tools{padding:9px 12px;background:#fff;border-top:1px solid #e1e6ef;display:flex;gap:7px;align-items:center}.canvas-tools .spacer{flex:1}.runs{background:#fff;border-top:1px solid #dde3ed;max-height:275px;overflow:auto;padding:12px 15px}.runs-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}.runs h2{font-size:14px;margin:0}.run-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px}.run-card{border:1px solid #dfe5ee;border-radius:8px;overflow:hidden;min-width:0}.run-card-top{display:flex;align-items:center;justify-content:space-between;background:#f8f9fc;padding:7px 9px;font-size:12px}.run-card pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:110px;overflow:auto;font:12px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;padding:9px;margin:0;color:#32415c}.badge{font-size:10px;border-radius:99px;padding:3px 7px;background:#edf0f5;color:#5e6a7e}.badge.complete{background:#e5f4e9;color:#287144}.badge.running{background:#fff1d7;color:#93610d}.badge.error{background:#ffeded;color:#a12f36}.yaml-tools{display:grid;grid-template-columns:1fr;gap:7px}.yaml-tools textarea{min-height:120px;font:12px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace}.yaml-actions{display:flex;gap:7px;flex-wrap:wrap}details summary{cursor:pointer;color:#405271;font-weight:600;font-size:13px}.empty{padding:16px;color:#6e7b91;font-size:12px;line-height:1.5}.port-label{position:absolute;top:50%;transform:translateY(-50%);font-size:9px;color:#95a1b4}.port-in{left:-30px}.port-out{right:-34px}@media(max-width:960px){.layout{grid-template-columns:minmax(0,1fr) 320px}.workflow-title input{width:170px}header h1{display:none}}@media(max-width:700px){header{height:auto;min-height:58px;flex-wrap:wrap;padding:10px}.toolbar{margin-left:0;width:100%;overflow-x:auto}.layout{height:auto;min-height:0;display:flex;flex-direction:column}.main{min-height:680px}.canvas-wrap{height:480px;flex:none}.sidebar{border-left:0;border-top:1px solid #dde3ed;overflow:visible}.workflow-title{flex:1}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Agent Workflow Canvas</h1>
+  <div class="workflow-title"><label for="workflowName" class="small">Workflow</label><input class="field" id="workflowName" value="support-triage" aria-label="Workflow name"></div>
+  <div class="toolbar">
+    <select class="field" id="newNodeType" aria-label="New node type" style="width:auto">
+      <option value="prompt">Prompt</option><option value="tool">Tool</option><option value="router">Router</option><option value="reviewer">Reviewer</option><option value="output">Output</option>
+    </select>
+    <button id="addNode">Add node</button><button id="loadSample">Load sample</button><button class="primary" id="runWorkflow">Run workflow</button>
+  </div>
+</header>
+<div class="layout">
+  <main class="main">
+    <div class="canvas-wrap" id="canvasWrap" aria-label="Workflow graph canvas">
+      <div class="canvas" id="canvas">
+        <svg class="edges" id="edges" viewBox="0 0 1600 960" aria-hidden="true"></svg>
+      </div>
+    </div>
+    <div>
+      <div class="canvas-tools">
+        <button id="connectNode">Connect selected node</button><span class="small" id="connectHelp">Select a source, then click a destination.</span><span class="spacer"></span>
+        <button id="validateWorkflow">Validate</button>
+      </div>
+      <section class="runs" aria-live="polite">
+        <div class="runs-head"><h2>Run output</h2><span class="small" id="runSummary">Load or build a workflow, then run it.</span></div>
+        <div class="run-list" id="runList"><div class="empty">Each step's output and elapsed time will appear here after a run.</div></div>
+      </section>
+    </div>
+  </main>
+  <aside class="sidebar">
+    <div id="notice" class="message" role="status">Load the sample workflow or add nodes to begin.</div>
+    <section class="section">
+      <h2 class="panel-title" id="inspectorTitle">Workflow inputs</h2>
+      <div id="workflowInspector">
+        <div class="form-row"><label for="rootInputs">Root input values (JSON)</label><textarea class="field code" id="rootInputs" spellcheck="false">{"ticket":"My account was charged twice and I cannot access the receipt."}</textarea></div>
+        <p class="small">Use these values in prompt templates as <code>{{ticket}}</code>. Connect node outputs to named inputs on downstream steps.</p>
+      </div>
+      <div id="nodeInspector" hidden></div>
+    </section>
+    <details class="section" open>
+      <summary>Workflow YAML</summary>
+      <p class="small">Export readable YAML, or paste a workflow here and import it.</p>
+      <div class="yaml-tools"><textarea id="yamlText" class="field" spellcheck="false" aria-label="Workflow YAML"></textarea>
+        <div class="yaml-actions"><button id="exportYaml">Export YAML</button><button id="importYaml">Import YAML</button><button id="downloadYaml">Download</button><label class="field" style="width:auto;padding:6px 8px;font-size:12px;cursor:pointer">Open file<input type="file" id="yamlFile" accept=".yaml,.yml,text/yaml,text/plain" hidden></label></div>
+      </div>
+    </details>
+  </aside>
+</div>
+<script>
+(() => {
+  const types = ["prompt", "tool", "router", "reviewer", "output"];
+  const icons = {prompt:"✦", tool:"⌘", router:"⑂", reviewer:"✓", output:"↗"};
+  const canvas = document.getElementById("canvas");
+  const svg = document.getElementById("edges");
+  const notice = document.getElementById("notice");
+  const workflowName = document.getElementById("workflowName");
+  const nodeInspector = document.getElementById("nodeInspector");
+  const workflowInspector = document.getElementById("workflowInspector");
+  const runList = document.getElementById("runList");
+  const runSummary = document.getElementById("runSummary");
+  let workflow = {name:"support-triage", nodes:[], edges:[]};
+  let selectedId = null;
+  let connectFrom = null;
+  let statuses = {};
+  let drag = null;
+
+  function message(text, kind="") { notice.textContent = text; notice.className = "message" + (kind ? " " + kind : ""); }
+  function defaults(type, id, x, y) {
+    const base = {id, type, label:type[0].toUpperCase()+type.slice(1), x, y};
+    if (type === "prompt") return {...base, model:"gpt-4o-mini", template:"Summarize this support ticket: {{ticket}}"};
+    if (type === "tool") return {...base, tool:"classify_ticket"};
+    if (type === "router") return {...base, field:"priority", routes:{high:"urgent", normal:"standard"}};
+    if (type === "reviewer") return {...base, criteria:["category", "priority"]};
+    return {...base, template:"Triage result: {{input}}"};
+  }
+  function safeText(value) { return value == null ? "" : typeof value === "string" ? value : JSON.stringify(value, null, 2); }
+  function nodeCaption(node) {
+    const detail = node.type === "prompt" ? (node.template || "Prompt template") :
+      node.type === "tool" ? (node.tool || "Tool") :
+      node.type === "router" ? (node.field ? `Routes by ${node.field}` : "Route inputs") :
+      node.type === "reviewer" ? (node.criteria || "Review inputs") : (node.template || "Output template");
+    return String(detail).slice(0, 92);
+  }
+  function nodeById(id) { return workflow.nodes.find(node => node.id === id); }
+  function render() {
+    workflow.name = workflowName.value.trim() || "untitled-workflow";
+    canvas.querySelectorAll(".node").forEach(el => el.remove());
+    for (const node of workflow.nodes) {
+      const el = document.createElement("div");
+      el.className = `node kind-${node.type}${selectedId === node.id ? " selected" : ""}${connectFrom === node.id ? " connecting" : ""}`;
+      el.dataset.id = node.id;
+      el.style.left = `${Number(node.x)||0}px`;
+      el.style.top = `${Number(node.y)||0}px`;
+      el.setAttribute("role", "button"); el.setAttribute("tabindex", "0");
+      el.setAttribute("aria-label", `${node.type} node ${node.label || node.id}`);
+      const status = statuses[node.id];
+      el.innerHTML = `<div class="node-head"><span class="kind-icon">${icons[node.type] || "•"}</span><span class="node-title"></span></div><div class="node-body"></div><div class="node-id"></div><span class="port-label port-in">input</span><span class="port-label port-out">output</span>`;
+      el.querySelector(".node-title").textContent = node.label || node.id;
+      const body = el.querySelector(".node-body");
+      body.textContent = status ? `${status.status === "complete" ? "✓ " : status.status === "running" ? "… " : ""}${status.status === "complete" ? "Completed" : status.status === "running" ? "Running" : nodeCaption(node)}` : nodeCaption(node);
+      el.querySelector(".node-id").textContent = `${node.id}${status && status.duration_ms != null ? ` · ${status.duration_ms} ms` : ""}`;
+      canvas.appendChild(el);
+    }
+    drawEdges(); renderInspector();
+  }
+  function drawEdges() {
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    for (const edge of workflow.edges) {
+      const from = nodeById(edge.from), to = nodeById(edge.to);
+      if (!from || !to) continue;
+      const sx = (Number(from.x)||0) + 220, sy = (Number(from.y)||0) + 56;
+      const tx = Number(to.x)||0, ty = (Number(to.y)||0) + 56;
+      const curve = Math.max(44, Math.abs(tx-sx)*.45);
+      const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      path.setAttribute("d", `M ${sx} ${sy} C ${sx+curve} ${sy}, ${tx-curve} ${ty}, ${tx} ${ty}`);
+      path.setAttribute("class", "edge"); svg.appendChild(path);
+      const arrow = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      arrow.setAttribute("d", `M ${tx-8} ${ty-5} L ${tx} ${ty} L ${tx-8} ${ty+5} Z`); arrow.setAttribute("class", "edge-arrow"); svg.appendChild(arrow);
+    }
+  }
+  function refreshCard(node) {
+    const el = canvas.querySelector(`.node[data-id="${CSS.escape(node.id)}"]`);
+    if (!el) return;
+    el.querySelector(".node-title").textContent = node.label || node.id;
+    const status = statuses[node.id];
+    el.querySelector(".node-body").textContent = status && status.status === "complete" ? "✓ Completed" : status && status.status === "running" ? "… Running" : nodeCaption(node);
+    el.setAttribute("aria-label", `${node.type} node ${node.label || node.id}`);
+  }
+  function addField(label, key, value, options={}) {
+    const row = document.createElement("div"); row.className = "form-row";
+    const lab = document.createElement("label"); lab.textContent = label;
+    let control;
+    if (options.select) {
+      control = document.createElement("select"); control.className = "field";
+      for (const item of options.select) { const opt = document.createElement("option"); opt.value = item; opt.textContent = item; control.appendChild(opt); }
+      if (value && !options.select.includes(value)) { const opt = document.createElement("option"); opt.value = value; opt.textContent = value; control.appendChild(opt); }
+      control.value = value || options.select[0];
+    } else if (options.textarea) {
+      control = document.createElement("textarea"); control.className = "field" + (options.code ? " code" : ""); control.value = options.list ? (Array.isArray(value) ? value.join(", ") : value || "") : value || "";
+      if (options.rows) control.rows = options.rows;
+    } else { control = document.createElement("input"); control.className = "field"; control.value = value || ""; }
+    lab.htmlFor = `field-${key}`; control.id = `field-${key}`; row.append(lab, control); nodeInspector.appendChild(row);
+    const update = () => {
+      const node = nodeById(selectedId); if (!node || key === "id") return;
+      const value = options.json ? parseJsonField(control.value, key) : options.list ? control.value.split(",").map(item => item.trim()).filter(Boolean) : control.value;
+      if (options.json && value === undefined) return;
+      node[key] = value; refreshCard(node);
+    };
+    control.addEventListener("input", update);
+    control.addEventListener("change", update);
+    return control;
+  }
+  function parseJsonField(value, key) { try { return JSON.parse(value); } catch { message(`${key} must be valid JSON.`, "error"); return undefined; } }
+  function renderInspector() {
+    const node = nodeById(selectedId);
+    workflowInspector.hidden = !!node; nodeInspector.hidden = !node;
+    if (!node) { document.getElementById("inspectorTitle").textContent = "Workflow inputs"; return; }
+    document.getElementById("inspectorTitle").textContent = `${node.type[0].toUpperCase()}${node.type.slice(1)} node`;
+    nodeInspector.replaceChildren();
+    addField("Node ID", "id", node.id);
+    addField("Display name", "label", node.label || "");
+    if (node.type === "prompt") {
+      addField("Model", "model", node.model || "gpt-4o-mini", {select:["gpt-4o-mini","gpt-4.1-mini","gpt-4.1"]});
+      addField("Prompt template", "template", node.template, {textarea:true, rows:6});
+      const hint = document.createElement("p"); hint.className = "small"; hint.textContent = "Use {{ticket}} for a root input or {{input}} for a connected value."; nodeInspector.appendChild(hint);
+    } else if (node.type === "tool") {
+      addField("Tool", "tool", node.tool || "classify_ticket", {select:["classify_ticket"]});
+    } else if (node.type === "router") {
+      addField("Route field", "field", node.field || "priority");
+      addField("Routes (JSON)", "routes", JSON.stringify(node.routes || {}, null, 2), {textarea:true, code:true, rows:5, json:true});
+    } else if (node.type === "reviewer") {
+      addField("Required fields (comma-separated)", "criteria", node.criteria || [], {textarea:true, rows:3, list:true});
+    } else {
+      addField("Output template", "template", node.template || "{{input}}", {textarea:true, rows:5});
+    }
+    const mappings = document.createElement("div"); mappings.className = "section";
+    const title = document.createElement("h3"); title.textContent = "Input mappings"; mappings.appendChild(title);
+    const incoming = workflow.edges.filter(edge => edge.to === node.id);
+    if (!incoming.length) { const p = document.createElement("p"); p.className="small"; p.textContent="No connected inputs. This step can use workflow root inputs."; mappings.appendChild(p); }
+    incoming.forEach((edge) => {
+      const row = document.createElement("div"); row.className = "mapping";
+      const source = document.createElement("select"); source.className="field";
+      for (const candidate of workflow.nodes.filter(item => item.id !== node.id)) { const opt=document.createElement("option"); opt.value=candidate.id; opt.textContent=candidate.id; source.appendChild(opt); }
+      source.value=edge.from;
+      source.addEventListener("change", () => { edge.from=source.value; render(); });
+      const port = document.createElement("input"); port.className="field"; port.value=edge.input || "input"; port.setAttribute("aria-label","Input name");
+      port.addEventListener("change", () => { edge.input=port.value.trim() || "input"; drawEdges(); });
+      const when = document.createElement("input"); when.className="field"; when.value=edge.when || ""; when.placeholder="Any route"; when.title="Optional router output route"; when.setAttribute("aria-label","Optional router route");
+      when.addEventListener("change", () => { const value=when.value.trim(); if(value)edge.when=value; else delete edge.when; });
+      const remove=document.createElement("button"); remove.textContent="×"; remove.title="Remove mapping"; remove.setAttribute("aria-label","Remove input mapping");
+      remove.addEventListener("click",()=>{workflow.edges=workflow.edges.filter(item=>item!==edge);render();});
+      row.append(source,port,when,remove); mappings.appendChild(row);
+    });
+    const addMap=document.createElement("button"); addMap.textContent="Add input mapping";
+    addMap.addEventListener("click",()=>{const source=workflow.nodes.find(item=>item.id!==node.id);if(!source){message("Add another node before creating a mapping.","error");return;}workflow.edges.push({from:source.id,to:node.id,input:"input"});render();});
+    mappings.appendChild(addMap); nodeInspector.appendChild(mappings);
+    const actions=document.createElement("div"); actions.className="inline";
+    const remove=document.createElement("button"); remove.className="danger";remove.textContent="Delete node";remove.addEventListener("click",()=>{workflow.nodes=workflow.nodes.filter(item=>item.id!==node.id);workflow.edges=workflow.edges.filter(edge=>edge.from!==node.id&&edge.to!==node.id);selectedId=null;render();message(`Deleted ${node.id}.`);});
+    actions.appendChild(remove);nodeInspector.appendChild(actions);
+  }
+  function validateLocal() {
+    const errors=[]; const ids=new Set();
+    if(!workflow.nodes.length)errors.push("Add at least one node.");
+    for(const node of workflow.nodes){if(!/^[A-Za-z][A-Za-z0-9_-]*$/.test(node.id||""))errors.push(`Node ID “${node.id}” must start with a letter and use letters, digits, _ or -.`);if(ids.has(node.id))errors.push(`Duplicate node ID: ${node.id}.`);ids.add(node.id);if(!types.includes(node.type))errors.push(`Unsupported node type on ${node.id}.`);}
+    for(const edge of workflow.edges){if(!ids.has(edge.from)||!ids.has(edge.to))errors.push(`Mapping references a missing node (${edge.from} → ${edge.to}).`);if(edge.from===edge.to)errors.push(`Node ${edge.from} cannot map its output to itself.`);}
+    try{const parsed=JSON.parse(document.getElementById("rootInputs").value||"{}");if(!parsed||Array.isArray(parsed)||typeof parsed!=="object")errors.push("Root inputs must be a JSON object.");}catch{errors.push("Root inputs must be valid JSON.");}
+    return errors;
+  }
+  async function request(path, payload) {
+    const response=await fetch(path,{method:payload?"POST":"GET",headers:payload?{"Content-Type":"application/json"}:{},body:payload?JSON.stringify(payload):undefined});
+    const text=await response.text();
+    if(!response.ok) { let detail=text;try{detail=JSON.parse(text).error||text;}catch{}throw new Error(detail||`Request failed (${response.status})`); }
+    return text;
+  }
+  async function loadSample() {
+    try { const data=JSON.parse(await request("/api/canvas/example")); setWorkflow(data); statuses={};runList.innerHTML='<div class="empty">Run the sample to inspect every node output.</div>';runSummary.textContent="Sample loaded";message("Support triage sample loaded. Review the graph, edit inputs, or run it.","success"); }
+    catch(error){message(`Could not load sample: ${error.message}`,"error");}
+  }
+  function setWorkflow(data) {
+    workflow={name:data.name||"untitled-workflow",nodes:Array.isArray(data.nodes)?data.nodes:[],edges:Array.isArray(data.edges)?data.edges:[]};
+    workflowName.value=workflow.name;selectedId=null;connectFrom=null;render();
+  }
+  function addNode(type) {
+    const base=type.replace(/[^a-z]/g,"")||"step";let index=workflow.nodes.length+1;let id=`${base}_${index}`;
+    while(workflow.nodes.some(node=>node.id===id)){index++;id=`${base}_${index}`;}
+    const offset=(workflow.nodes.length%5)*36;workflow.nodes.push(defaults(type,id,140+offset,130+offset));selectedId=id;statuses={};render();message(`Added ${type} node. Configure it in the panel.`,"success");
+  }
+  function updateId(node, oldId, newId) {
+    newId=newId.trim(); if(!newId){message("Node ID cannot be empty.","error");return;}
+    if(workflow.nodes.some(item=>item!==node&&item.id===newId)){message(`Node ID ${newId} is already in use.`,"error");return;}
+    node.id=newId;workflow.edges.forEach(edge=>{if(edge.from===oldId)edge.from=newId;if(edge.to===oldId)edge.to=newId;});selectedId=newId;
+  }
+  // Keep the node ID field useful without losing the edge references.
+  function installIdBehavior() {
+    const idInput=nodeInspector.querySelector("#field-id");if(!idInput)return;
+    idInput.addEventListener("change",()=>{const node=nodeById(selectedId);if(!node)return;const oldId=node.id;updateId(node,oldId,idInput.value);render();});
+  }
+  const renderInspectorOriginal=renderInspector;
+  renderInspector=function(){renderInspectorOriginal();installIdBehavior();};
+  async function validateServer() {
+    const errors=validateLocal();if(errors.length){message(errors[0],"error");return false;}
+    try{await request("/api/canvas/export",{workflow});message("Workflow structure and YAML are valid.","success");return true;}
+    catch(error){message(error.message,"error");return false;}
+  }
+  function renderRuns() {
+    runList.replaceChildren();
+    if(!Object.keys(statuses).length){runList.innerHTML='<div class="empty">Each step\'s output and elapsed time will appear here after a run.</div>';return;}
+    for(const node of workflow.nodes){const status=statuses[node.id];if(!status)continue;const card=document.createElement("article");card.className="run-card";
+      const top=document.createElement("div");top.className="run-card-top";const name=document.createElement("strong");name.textContent=`${node.label||node.id} · ${node.id}`;const badge=document.createElement("span");badge.className=`badge ${status.status}`;badge.textContent=status.status;top.append(name,badge);if(status.duration_ms!=null){const time=document.createElement("span");time.className="small";time.textContent=`${status.duration_ms} ms`;top.appendChild(time);}card.appendChild(top);
+      const pre=document.createElement("pre");pre.textContent=status.status==="error"?(status.error||"Step failed"):status.status==="running"?"Running…":safeText(status.output);card.appendChild(pre);runList.appendChild(card);}
+  }
+  async function run() {
+    if(!(await validateServer()))return;
+    let inputs;try{inputs=JSON.parse(document.getElementById("rootInputs").value||"{}");}catch{message("Root inputs must be valid JSON.","error");return;}
+    statuses={};for(const node of workflow.nodes)statuses[node.id]={status:"pending"};renderRuns();render();runSummary.textContent="Running…";
+    const button=document.getElementById("runWorkflow");button.disabled=true;
+    try{
+      const response=await fetch("/api/canvas/run",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({workflow,inputs})});
+      if(!response.ok){let detail=await response.text();try{detail=JSON.parse(detail).error||detail;}catch{}throw new Error(detail||`Run failed (${response.status})`);}
+      const reader=response.body.getReader();const decoder=new TextDecoder();let buffer="";let finished=false;
+      while(true){const {value,done}=await reader.read();buffer+=decoder.decode(value||new Uint8Array(),{stream:!done});let lines=buffer.split("\n");buffer=lines.pop();for(const line of lines){if(!line.trim())continue;const event=JSON.parse(line);if(event.step){statuses[event.step]={...statuses[event.step],...event};renderRuns();render();}if(event.status==="error"){finished=false;throw new Error(event.error||"Workflow step failed");}if(event.status==="finished")finished=true;}if(done)break;}
+      if(buffer.trim()){const event=JSON.parse(buffer);if(event.step){statuses[event.step]={...statuses[event.step],...event};renderRuns();render();}if(event.status==="error")throw new Error(event.error||"Workflow step failed");if(event.status==="finished")finished=true;}
+      if(!finished)throw new Error("The run ended before the workflow reported completion.");
+      runSummary.textContent=`Completed ${Object.values(statuses).filter(item=>item.status==="complete").length} steps`;
+      message("Workflow completed. Outputs and step timings are shown below.","success");
+    }catch(error){runSummary.textContent="Run failed";message(error.message,"error");}
+    finally{button.disabled=false;}
+  }
+  canvas.addEventListener("pointerdown",event=>{
+    const el=event.target.closest(".node");
+    if(!el){if(!connectFrom&&selectedId){selectedId=null;render();}return;}
+    const node=nodeById(el.dataset.id);if(!node)return;
+    if(connectFrom){if(connectFrom===node.id){connectFrom=null;message("Connection cancelled.");render();return;}workflow.edges.push({from:connectFrom,to:node.id,input:"input"});connectFrom=null;selectedId=node.id;render();message(`Connected into ${node.id} as “input”. Edit the input name in Input mappings.`,"success");event.preventDefault();return;}
+    selectedId=node.id;drag={id:node.id,x:event.clientX,y:event.clientY,nx:Number(node.x)||0,ny:Number(node.y)||0};canvas.setPointerCapture(event.pointerId);render();event.preventDefault();
+  });
+  canvas.addEventListener("pointermove",event=>{if(!drag)return;const node=nodeById(drag.id);if(!node)return;node.x=Math.max(0,Math.round(drag.nx+event.clientX-drag.x));node.y=Math.max(0,Math.round(drag.ny+event.clientY-drag.y));const el=canvas.querySelector(`.node[data-id="${CSS.escape(node.id)}"]`);if(el){el.style.left=`${node.x}px`;el.style.top=`${node.y}px`;}drawEdges();});
+  canvas.addEventListener("pointerup",()=>{if(drag){drag=null;render();}});canvas.addEventListener("pointercancel",()=>{drag=null;});
+  canvas.addEventListener("keydown",event=>{if((event.key==="Enter"||event.key===" ")&&event.target.closest(".node")){selectedId=event.target.closest(".node").dataset.id;render();event.preventDefault();}});
+  document.getElementById("addNode").addEventListener("click",()=>addNode(document.getElementById("newNodeType").value));
+  document.getElementById("loadSample").addEventListener("click",loadSample);
+  document.getElementById("connectNode").addEventListener("click",()=>{if(!selectedId){message("Select a source node first.","error");return;}connectFrom=selectedId;message(`Choose a destination for ${connectFrom}.`);render();});
+  document.getElementById("validateWorkflow").addEventListener("click",validateServer);
+  document.getElementById("runWorkflow").addEventListener("click",run);
+  workflowName.addEventListener("input",()=>{workflow.name=workflowName.value;});
+  document.getElementById("exportYaml").addEventListener("click",async()=>{try{const result=JSON.parse(await request("/api/canvas/export",{workflow}));document.getElementById("yamlText").value=result.yaml;message("Readable workflow YAML exported below.","success");}catch(error){message(error.message,"error");}});
+  document.getElementById("importYaml").addEventListener("click",async()=>{try{const text=document.getElementById("yamlText").value;if(!text.trim())throw new Error("Paste or open a YAML workflow first.");const data=JSON.parse(await request("/api/canvas/import",{yaml:text}));setWorkflow(data);message("Workflow YAML imported and validated.","success");}catch(error){message(error.message,"error");}});
+  document.getElementById("downloadYaml").addEventListener("click",async()=>{try{const result=JSON.parse(await request("/api/canvas/export",{workflow}));document.getElementById("yamlText").value=result.yaml;const url=URL.createObjectURL(new Blob([result.yaml],{type:"text/yaml"}));const link=document.createElement("a");link.href=url;link.download=`${workflow.name||"workflow"}.yaml`;link.click();URL.revokeObjectURL(url);message("Workflow YAML downloaded.","success");}catch(error){message(error.message,"error");}});
+  document.getElementById("yamlFile").addEventListener("change",async event=>{const file=event.target.files&&event.target.files[0];if(!file)return;document.getElementById("yamlText").value=await file.text();message(`${file.name} loaded into the YAML editor. Choose Import YAML to open it.`);event.target.value="";});
+  loadSample();
+})();
+</script>
+</body>
+</html>

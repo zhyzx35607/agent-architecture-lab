@@ -94,3 +94,36 @@ class WorkflowStudioHttpTests(TestCase):
         self.assertEqual(status, 200)
         self.assertIn("text/markdown", headers["Content-Type"])
         self.assertEqual(markdown.decode(), "# Release briefing\n\n" + self.notes)
+
+    def test_canvas_load_export_import_and_run_reports_every_node(self):
+        status, _, page = self.request("GET", "/canvas")
+        self.assertEqual(status, 200)
+        self.assertIn(b"Workflow Canvas", page)
+        self.assertIn(b"Run output", page)
+        self.assertIn(b'id="runList"', page)
+
+        status, _, body = self.request("GET", "/api/canvas/example")
+        self.assertEqual(status, 200)
+        workflow = json.loads(body)
+        self.assertEqual({node["type"] for node in workflow["nodes"]},
+                         {"prompt", "tool", "router", "reviewer", "output"})
+
+        status, _, body = self.request("POST", "/api/canvas/export", {"workflow": workflow})
+        self.assertEqual(status, 200)
+        yaml_text = json.loads(body)["yaml"]
+        status, _, body = self.request("POST", "/api/canvas/import", {"yaml": yaml_text})
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body), workflow)
+
+        status, _, body = self.request("POST", "/api/canvas/run", {
+            "workflow": workflow,
+            "inputs": {"ticket": "The customer cannot sign in after a password reset."},
+        })
+        self.assertEqual(status, 200)
+        events = [json.loads(line) for line in body.decode().splitlines()]
+        completed = {event["step"]: event for event in events if event.get("status") == "complete"}
+        self.assertEqual(set(completed), {node["id"] for node in workflow["nodes"]})
+        self.assertTrue(all(str(event.get("output", "")).strip() for event in completed.values()))
+        self.assertTrue(all(isinstance(event.get("duration_ms"), (float, int))
+                            for event in completed.values()))
+        self.assertEqual(events[-1]["status"], "finished")

@@ -1,0 +1,8 @@
+{
+  "name": "architecture_mapper",
+  "description": "Maps public entry points and repository-wide verification from the README and runner.",
+  "command": [
+    "{python}",
+    "{root}/agent_architecture_lab/agent_comparison/personas/architecture_mapper.py"
+  ]
+}

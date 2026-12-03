@@ -22,6 +22,28 @@ Eight standalone Python 3.12 experiments in stateful graphs, handoffs, browser r
 | [08 Event-Driven Swarm](08-event-driven-swarm-bus/) | Async subscriptions, leases and causal traces | Backpressure, lease expiry and cycle limits |
 | [Workflow Studio](workflow_studio/) | Visual file-to-briefing workflow editor | Linear read, model prompt and Markdown output |
 
+## Compare configured agent personas
+
+Run two or more local adapters against the same task and shared context. The comparison CLI records each persona's answer, separate event trace, tool activity, elapsed time and generated files, then writes JSON and Markdown reports. The browser workspace is available from the local replay server.
+
+```console
+python -m agent_architecture_lab.agent_comparison personas
+python -m agent_architecture_lab.agent_comparison run \
+  --task "Inspect this repository and summarize its entry points." \
+  --personas architecture_mapper code_scout \
+  --context "Focus on evidence for maintainers." \
+  --workspace . --timeout 30 --max-tool-calls 10
+```
+
+Start the browser workspace separately:
+
+```console
+mkdir -p traces
+python -m replay_viewer --traces ./traces
+```
+
+Open `http://127.0.0.1:8765/` for the comparison workspace and `http://127.0.0.1:8765/replay` for trace replay. The deterministic adapters and a repository-inspection walkthrough are in [agent_comparison](agent_architecture_lab/agent_comparison/WALKTHROUGH.md).
+
 Run an individual offline demo with `python demo.py` inside its project directory. Every demo also accepts `--trace path.json`.
 
 ## Verification and replay

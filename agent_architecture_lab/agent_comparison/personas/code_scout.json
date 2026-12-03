@@ -1,0 +1,8 @@
+{
+  "name": "code_scout",
+  "description": "Searches implementation definitions and inspects the shared trace schema.",
+  "command": [
+    "{python}",
+    "{root}/agent_architecture_lab/agent_comparison/personas/code_scout.py"
+  ]
+}

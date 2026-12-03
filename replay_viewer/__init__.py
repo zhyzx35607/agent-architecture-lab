@@ -1,4 +1,4 @@
-"""Loopback replay server for an explicitly selected directory of trace files."""
+"""Loopback comparison workspace and replay server for local agent runs."""
 
 import ipaddress
 import json
@@ -9,11 +9,30 @@ from urllib.parse import unquote, urlsplit
 from shared_sdk.trace import load_trace
 
 _HTML = Path(__file__).with_name("index.html")
+_WORKSPACE = Path(__file__).resolve().parents[1] / "agent_architecture_lab" / "agent_comparison" / "workspace.html"
+_MAX_REQUEST_BYTES = 1024 * 1024
 
 
 def _traces(directory):
-    return {file.name: file for file in sorted(directory.glob("*.json"))
-            if file.is_file() and not file.is_symlink() and file.resolve().parent == directory}
+    traces = {}
+    for file in sorted(directory.glob("*.json")):
+        if not file.is_file() or file.is_symlink() or file.resolve().parent != directory:
+            continue
+        try:
+            load_trace(file)
+        except (OSError, ValueError, RecursionError):
+            continue
+        traces[file.name] = file
+    return traces
+
+
+def _trace_file(directory, filename):
+    if Path(filename).name != filename or not filename.endswith(".json"):
+        return None
+    file = directory / filename
+    if not file.is_file() or file.is_symlink() or file.resolve().parent != directory:
+        return None
+    return file
 
 
 def make_server(directory, port=8765):
@@ -31,12 +50,26 @@ def make_server(directory, port=8765):
                 return
             route = urlsplit(self.path).path
             if route == "/":
+                self._send(200, "text/html; charset=utf-8", _comparison_page())
+            elif route == "/comparison":
+                self._send(200, "text/html; charset=utf-8", _comparison_page())
+            elif route == "/replay":
                 self._send(200, "text/html; charset=utf-8", _HTML.read_bytes())
+            elif route == "/api/comparison/personas":
+                try:
+                    from agent_architecture_lab.agent_comparison.core import load_personas
+
+                    personas = [{"name": persona["name"], "description": persona["description"]}
+                                for persona in load_personas()]
+                except (ImportError, OSError, ValueError) as exc:
+                    self._json(500, {"error": f"Could not load personas: {exc}"})
+                else:
+                    self._json(200, personas)
             elif route == "/api/traces":
                 self._json(200, list(_traces(directory)))
             elif route.startswith("/api/traces/"):
                 filename = unquote(route.removeprefix("/api/traces/"))
-                file = _traces(directory).get(filename)
+                file = _trace_file(directory, filename)
                 if file is None:
                     self._json(404, {"error": "Trace not found"})
                     return
@@ -48,6 +81,56 @@ def make_server(directory, port=8765):
                     self._json(200, trace)
             else:
                 self._json(404, {"error": "Route not found"})
+
+        def do_POST(self):
+            if self.headers.get("Host") not in {
+                f"{host}:{self.server.server_port}", f"localhost:{self.server.server_port}"
+            }:
+                self._send(403, "text/plain", b"Invalid Host")
+                return
+            route = urlsplit(self.path).path
+            if route not in {"/api/comparison/run", "/api/comparison/export/markdown"}:
+                self._json(404, {"error": "Route not found"})
+                return
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if length < 1 or length > _MAX_REQUEST_BYTES:
+                    raise ValueError("Request body must be between 1 byte and 1 MiB")
+                payload = json.loads(self.rfile.read(length))
+                if not isinstance(payload, dict):
+                    raise ValueError("Expected a JSON object")
+            except (ValueError, json.JSONDecodeError):
+                self._json(400, {"error": "Invalid JSON request"})
+                return
+            if route == "/api/comparison/run":
+                try:
+                    from agent_architecture_lab.agent_comparison.core import run_comparison, write_report
+
+                    report = run_comparison(
+                        payload.get("task"), payload.get("persona_names"),
+                        context=payload.get("context"), timeout=payload.get("timeout", 30),
+                        max_tool_calls=payload.get("max_tool_calls", 10),
+                        workspace=Path(__file__).resolve().parents[1],
+                        output_dir=directory / "comparisons",
+                    )
+                    write_report(report, directory / "comparisons")
+                except (ImportError, OSError, ValueError, TypeError) as exc:
+                    self._json(400, {"error": str(exc)})
+                else:
+                    self._json(200, report)
+            else:
+                try:
+                    from agent_architecture_lab.agent_comparison.core import export_markdown, write_report
+
+                    report = payload.get("report")
+                    if not isinstance(report, dict):
+                        raise ValueError("Expected a comparison report")
+                    markdown = export_markdown(report)
+                    write_report(report, directory / "comparisons")
+                except (ImportError, ValueError, TypeError) as exc:
+                    self._json(400, {"error": str(exc)})
+                else:
+                    self._send(200, "text/markdown; charset=utf-8", markdown.encode("utf-8"))
 
         def _json(self, status, payload):
             self._send(status, "application/json", json.dumps(payload).encode("ascii"))
@@ -65,3 +148,11 @@ def make_server(directory, port=8765):
             self.wfile.write(body)
 
     return ThreadingHTTPServer((host, port), Handler)
+
+
+def _comparison_page():
+    page = _WORKSPACE.read_text(encoding="utf-8")
+    return page.replace(
+        '<a href="/replay">Open trace replay</a>',
+        '<a href="/replay">Agent Architecture Lab Replay</a>',
+    ).encode("utf-8")

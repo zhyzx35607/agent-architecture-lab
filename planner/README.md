@@ -17,4 +17,6 @@ Example action and budget fields:
 {"budget":{"tokens":1000,"tool_calls":3,"latency":2.5},"actions":[{"name":"search","preconditions":[{"predicate":"query_ready"}],"add":[{"predicate":"found"}],"tokens":120,"tool_calls":1,"latency":0.8}]}
 ```
 
+Budget-aware execution is available in `execution`. JSONL scenarios can be replayed with `python -m execution.cli planner/examples/execution.jsonl`. Each input line defines initial facts and budget, a goal, actions, optional dependencies, parallelism, and observed outcomes. Output lines record readiness, dispatch, success, failure, blocked dependencies, replanning, and final budget.
+
 The repository-wide documented CI command remains `python run_checks.py`.

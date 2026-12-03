@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Workflow Studio · Agent Architecture Lab</title>
+<style>
+:root{color-scheme:light;--ink:#172521;--muted:#61716b;--line:#d7e1dc;--paper:#fff;--canvas:#f3f6f4;--green:#166b54;--mint:#e2f3ec;--red:#a33e43;--gold:#8a5b13}
+*{box-sizing:border-box}body{margin:0;background:var(--canvas);color:var(--ink);font:15px/1.45 "DM Sans",system-ui,sans-serif}button,input,select,textarea{font:inherit;color:inherit}button{border:1px solid var(--line);background:var(--paper);border-radius:7px;padding:8px 12px;cursor:pointer}button:hover{border-color:#9ab6a9}button:disabled{opacity:.55;cursor:wait}button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid #8dcab2;outline-offset:1px}header{background:#132c25;color:white;padding:18px clamp(18px,4vw,50px);display:flex;align-items:center;justify-content:space-between;gap:20px}header h1{font-size:22px;margin:0;font-weight:650;letter-spacing:-.02em}header p{color:#bdcec6;margin:3px 0 0;font-size:13px}header a{color:#d2f0e1;text-decoration:none;border-bottom:1px solid #769d8c;font-size:13px;white-space:nowrap}main{max-width:1440px;margin:auto;padding:22px clamp(14px,3vw,38px) 40px}.toolbar,.settings,.panel{background:var(--paper);border:1px solid var(--line);border-radius:11px}.toolbar{padding:12px;display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-bottom:14px}.toolbar select{min-width:180px}.toolbar input{width:180px}.toolbar .spacer{flex:1}input,select,textarea{border:1px solid var(--line);background:#fff;border-radius:6px;padding:8px 10px}label{display:grid;gap:5px;font-size:12px;color:var(--muted);font-weight:650;letter-spacing:.02em}.settings{padding:12px 14px;display:flex;gap:16px;align-items:end;margin-bottom:14px}.settings label:first-child{flex:1}.settings input{width:100%}.settings label:last-child{width:min(220px,40%)}.primary{background:var(--green);color:white;border-color:var(--green);font-weight:650}.run{padding-inline:20px}.layout{display:grid;grid-template-columns:minmax(320px,1.05fr) minmax(320px,.95fr);gap:14px;align-items:start}.panel{padding:16px}.panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}.panel h2{font-size:17px;margin:0}.panel-head p{font-size:12px;color:var(--muted);margin:4px 0 0}.steps{display:grid;gap:10px}.step{border:1px solid var(--line);border-radius:9px;padding:12px;background:#fcfdfc}.step-head{display:flex;align-items:center;gap:8px;margin-bottom:10px}.step-num{width:25px;height:25px;border-radius:50%;background:var(--mint);color:var(--green);display:grid;place-items:center;font-weight:700;font-size:12px}.step-name{font-weight:650;flex:1}.step-type{font-size:11px;color:var(--muted);background:#f0f3f1;border-radius:99px;padding:3px 8px}.move{padding:4px 8px;font-size:13px}.remove{padding:4px 8px;color:var(--red)}.step-fields{display:grid;gap:9px}.step-fields input,.step-fields textarea{width:100%}.step-fields textarea{min-height:84px;resize:vertical}.add-row{display:flex;gap:8px;margin-top:11px}.add-row select{flex:1}.muted{color:var(--muted);font-size:13px}.outputs{display:grid;gap:10px}.empty{border:1px dashed #bdcbc3;border-radius:8px;padding:20px;color:var(--muted);text-align:center}.output{border:1px solid var(--line);border-radius:8px;overflow:hidden}.output-head{display:flex;align-items:center;gap:9px;padding:9px 11px;background:#f7faf8;border-bottom:1px solid var(--line)}.output-head strong{flex:1;font-size:13px}.badge{font-size:11px;color:var(--muted)}.badge.running{color:var(--gold)}.badge.complete{color:var(--green)}.badge.error{color:var(--red)}.output pre{margin:0;padding:12px;max-height:340px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.55 "IBM Plex Mono",ui-monospace,monospace}.output a{color:var(--green);font-size:12px}.status{min-height:20px;color:var(--muted);font-size:13px;margin:0 0 12px}.status.error{color:var(--red)}.status.success{color:var(--green)}@media(max-width:850px){.layout{grid-template-columns:1fr}.settings{align-items:stretch;flex-direction:column}.settings label:last-child{width:100%}}@media(max-width:540px){header{align-items:flex-start;flex-direction:column;gap:7px}.toolbar .spacer{display:none}.toolbar>*{flex:1}.toolbar input,.toolbar select{width:100%;min-width:0}.step-head{flex-wrap:wrap}.step-name{min-width:100px}}
+</style>
+<header>
+  <div><h1>Workflow Studio</h1><p>Arrange project files, a model prompt, and a Markdown output.</p></div>
+  <a href="https://github.com/zhyzx35607/agent-architecture-lab#workflow-studio">Setup and model requirements</a>
+</header>
+<main>
+  <div class="toolbar">
+    <label>Saved workflow <select id="saved"><option value="">Load a saved workflow</option></select></label>
+    <button id="load">Load</button>
+    <button id="example">Load example</button>
+    <span class="spacer"></span>
+    <label>Save as <input id="save-name" autocomplete="off" value="release-briefing"></label>
+    <button id="save">Save workflow</button>
+    <button id="run" class="primary run">Run workflow</button>
+  </div>
+  <p id="status" class="status" role="status" aria-live="polite"></p>
+  <div class="settings">
+    <label>Workflow name<input id="workflow-name" autocomplete="off"></label>
+    <label>Model<input id="model" autocomplete="off" value="gpt-4o-mini"></label>
+  </div>
+  <div class="layout">
+    <section class="panel">
+      <div class="panel-head"><div><h2>Steps</h2><p class="muted">Each step receives outputs from earlier steps as <code>{{step_id}}</code>.</p></div></div>
+      <div id="steps" class="steps"></div>
+      <div class="add-row"><select id="new-type" aria-label="Step type"><option value="read_file">Read file</option><option value="prompt_model">Prompt model</option><option value="write_markdown">Write Markdown</option></select><button id="add">Add step</button></div>
+    </section>
+    <section class="panel">
+      <div class="panel-head"><div><h2>Step outputs</h2><p class="muted">Live status and actual output from this run.</p></div></div>
+      <div id="outputs" class="outputs"><div class="empty">Run the workflow to inspect each step’s output.</div></div>
+    </section>
+  </div>
+  <datalist id="files"></datalist>
+</main>
+<script>
+"use strict";
+const byId = id => document.getElementById(id);
+let workflow = null;
+let running = false;
+
+function setStatus(message, kind = "") {
+  const status = byId("status");
+  status.textContent = message;
+  status.className = "status" + (kind ? " " + kind : "");
+}
+function field(labelText, value, onInput, options = {}) {
+  const label = document.createElement("label");
+  label.textContent = labelText;
+  const control = options.multiline ? document.createElement("textarea") : document.createElement("input");
+  control.value = value ?? "";
+  if (options.list) control.setAttribute("list", options.list);
+  control.oninput = () => onInput(control.value);
+  label.append(control);
+  return label;
+}
+function slug(value) {
+  return value.toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-|-$/g, "").slice(0, 64) || "workflow";
+}
+function freshId(type) {
+  const base = type === "read_file" ? "read_file" : type === "prompt_model" ? "prompt_model" : "write_markdown";
+  let id = base, suffix = 2;
+  while (workflow.steps.some(step => step.id === id)) id = base + "_" + suffix++;
+  return id;
+}
+function render() {
+  byId("workflow-name").value = workflow.name;
+  byId("model").value = workflow.model || "gpt-4o-mini";
+  byId("steps").replaceChildren(...workflow.steps.map((step, index) => {
+    const card = document.createElement("article");
+    card.className = "step";
+    const head = document.createElement("div");
+    head.className = "step-head";
+    const number = document.createElement("span");
+    number.className = "step-num";
+    number.textContent = index + 1;
+    const name = document.createElement("span");
+    name.className = "step-name";
+    name.textContent = step.id;
+    const type = document.createElement("span");
+    type.className = "step-type";
+    type.textContent = step.type === "read_file" ? "Read file" : step.type === "prompt_model" ? "Prompt model" : "Write Markdown";
+    const up = document.createElement("button");
+    up.className = "move";
+    up.textContent = "↑";
+    up.title = "Move step up";
+    up.disabled = index === 0;
+    up.onclick = () => move(index, -1);
+    const down = document.createElement("button");
+    down.className = "move";
+    down.textContent = "↓";
+    down.title = "Move step down";
+    down.disabled = index === workflow.steps.length - 1;
+    down.onclick = () => move(index, 1);
+    const remove = document.createElement("button");
+    remove.className = "remove";
+    remove.textContent = "Remove";
+    remove.onclick = () => { workflow.steps.splice(index, 1); render(); };
+    head.append(number, name, type, up, down, remove);
+    const fields = document.createElement("div");
+    fields.className = "step-fields";
+    fields.append(field("Step id", step.id, value => { step.id = value; name.textContent = value; }));
+    if (step.type === "read_file") {
+      fields.append(field("Project file", step.path, value => { step.path = value; }, {list: "files"}));
+    } else if (step.type === "prompt_model") {
+      fields.append(field("Prompt", step.prompt, value => { step.prompt = value; }, {multiline: true}));
+    } else {
+      fields.append(field("Output Markdown path", step.path, value => { step.path = value; }));
+      fields.append(field("Markdown content", step.content, value => { step.content = value; }, {multiline: true}));
+    }
+    card.append(head, fields);
+    return card;
+  }));
+}
+function move(index, amount) {
+  const next = index + amount;
+  [workflow.steps[index], workflow.steps[next]] = [workflow.steps[next], workflow.steps[index]];
+  render();
+}
+function install(value) {
+  if (!value || typeof value !== "object" || !Array.isArray(value.steps)) throw new Error("Invalid workflow format");
+  workflow = value;
+  byId("save-name").value = slug(workflow.name);
+  render();
+  clearOutputs();
+  setStatus("Workflow loaded.", "success");
+}
+function clearOutputs() {
+  const empty = document.createElement("div");
+  empty.className = "empty";
+  empty.textContent = "Run the workflow to inspect each step’s output.";
+  byId("outputs").replaceChildren(empty);
+}
+function outputCard(event) {
+  let card = [...byId("outputs").children].find(item => item.dataset.step === event.step);
+  if (!card) {
+    card = document.createElement("article");
+    card.className = "output";
+    card.dataset.step = event.step;
+    const head = document.createElement("div");
+    head.className = "output-head";
+    const title = document.createElement("strong");
+    title.textContent = event.step;
+    const badge = document.createElement("span");
+    badge.className = "badge";
+    const link = document.createElement("a");
+    link.hidden = true;
+    link.target = "_blank";
+    link.rel = "noopener";
+    link.textContent = "Open Markdown ↗";
+    head.append(title, badge, link);
+    const pre = document.createElement("pre");
+    card.append(head, pre);
+    byId("outputs").replaceChildren(...(byId("outputs").querySelector(".empty") ? [] : byId("outputs").children), card);
+  }
+  const badge = card.querySelector(".badge");
+  badge.textContent = event.status === "running" ? "Running" : event.status === "complete" ? "Complete" : "Error";
+  badge.className = "badge " + event.status;
+  if (event.output !== undefined) card.querySelector("pre").textContent = event.output;
+  if (event.file) {
+    const link = card.querySelector("a");
+    link.href = "/api/open?path=" + encodeURIComponent(event.file);
+    link.hidden = false;
+  }
+}
+async function refreshWorkflows(selected = "") {
+  const response = await fetch("/api/workflows");
+  const names = await response.json();
+  const select = byId("saved");
+  select.replaceChildren(new Option("Load a saved workflow", ""), ...names.map(name => new Option(name, name)));
+  select.value = selected;
+}
+async function loadExample() {
+  setStatus("Loading example…");
+  const response = await fetch("/api/example");
+  if (!response.ok) throw new Error("Could not load the example workflow");
+  install(await response.json());
+}
+byId("workflow-name").oninput = event => { workflow.name = event.target.value; byId("save-name").value = slug(workflow.name); };
+byId("model").oninput = event => { workflow.model = event.target.value; };
+byId("add").onclick = () => {
+  const type = byId("new-type").value;
+  const id = freshId(type);
+  const step = type === "read_file" ? {id, type, path: ""}
+    : type === "prompt_model" ? {id, type, prompt: "Summarize {{read_file}} as concise Markdown."}
+    : {id, type, path: "release-briefing.md", content: "{{prompt_model}}"};
+  workflow.steps.push(step);
+  render();
+};
+byId("example").onclick = () => loadExample().catch(error => setStatus(error.message, "error"));
+byId("load").onclick = async () => {
+  const name = byId("saved").value;
+  if (!name) return setStatus("Choose a saved workflow first.", "error");
+  try {
+    const response = await fetch("/api/workflows/" + encodeURIComponent(name));
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "Could not load workflow");
+    install(result);
+    byId("save-name").value = name;
+  } catch (error) { setStatus(error.message, "error"); }
+};
+byId("save").onclick = async () => {
+  try {
+    const response = await fetch("/api/workflows", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({name: byId("save-name").value, workflow})});
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "Could not save workflow");
+    await refreshWorkflows(result.name);
+    setStatus("Saved workflows/" + result.name + ".yaml", "success");
+  } catch (error) { setStatus(error.message, "error"); }
+};
+byId("run").onclick = async () => {
+  if (running) return;
+  running = true;
+  byId("run").disabled = true;
+  clearOutputs();
+  setStatus("Running workflow…");
+  try {
+    const response = await fetch("/api/run", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({workflow})});
+    if (!response.ok || !response.body) throw new Error("Could not start workflow");
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "", failed = false;
+    while (true) {
+      const {value, done} = await reader.read();
+      buffer += decoder.decode(value || new Uint8Array(), {stream: !done});
+      const lines = buffer.split("\n");
+      buffer = lines.pop();
+      for (const line of lines) {
+        if (!line) continue;
+        const event = JSON.parse(line);
+        if (event.step) outputCard(event);
+        if (event.status === "error") { failed = true; setStatus(event.error, "error"); }
+        if (event.status === "finished") setStatus("Workflow finished. Open the Markdown file from its output step.", "success");
+      }
+      if (done) break;
+    }
+    if (buffer) {
+      const event = JSON.parse(buffer);
+      if (event.status === "error") { failed = true; setStatus(event.error, "error"); }
+    }
+    if (!failed && !byId("status").textContent.startsWith("Workflow finished")) setStatus("Workflow ended without a completion event.", "error");
+  } catch (error) { setStatus(error.message, "error"); }
+  finally { running = false; byId("run").disabled = false; }
+};
+Promise.all([fetch("/api/files").then(response => response.json()), refreshWorkflows()])
+  .then(([files]) => byId("files").replaceChildren(...files.map(file => new Option(file, file))))
+  .then(loadExample)
+  .catch(error => setStatus(error.message, "error"));
+</script>
+</html>

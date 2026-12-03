@@ -1,0 +1,322 @@
+"""A small local editor and runner for file-to-briefing workflows."""
+
+import ipaddress
+import json
+import os
+import re
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, unquote, urlsplit
+
+import yaml
+
+from shared_sdk.openai_stdlib import OpenAIClient
+
+_HTML = Path(__file__).with_name("index.html")
+_WORKFLOW_DIR = "workflows"
+_STEP_ID = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*$")
+_TEMPLATE = re.compile(r"\{\{\s*([A-Za-z][A-Za-z0-9_-]*)\s*\}\}")
+_WORKFLOW_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
+_TEXT_SUFFIXES = {"", ".cfg", ".csv", ".ini", ".json", ".md", ".py", ".rst",
+                  ".toml", ".txt", ".yaml", ".yml"}
+_IGNORED_DIRS = {".git", ".pytest_cache", "__pycache__", "node_modules", "target",
+                 ".venv", "venv"}
+
+
+def validate_workflow(workflow):
+    """Validate the deliberately small YAML workflow format."""
+    if not isinstance(workflow, dict):
+        raise ValueError("Workflow must be a YAML mapping")
+    if not isinstance(workflow.get("name"), str) or not workflow["name"].strip():
+        raise ValueError("Workflow needs a name")
+    if not isinstance(workflow.get("model", "gpt-4o-mini"), str) or not workflow.get("model", "gpt-4o-mini").strip():
+        raise ValueError("Workflow needs a model name")
+    steps = workflow.get("steps")
+    if not isinstance(steps, list) or not steps:
+        raise ValueError("Workflow needs at least one step")
+
+    seen = set()
+    for step in steps:
+        if not isinstance(step, dict):
+            raise ValueError("Each step must be a YAML mapping")
+        identifier = step.get("id")
+        if not isinstance(identifier, str) or not _STEP_ID.fullmatch(identifier):
+            raise ValueError("Step ids must start with a letter and contain only letters, digits, _ or -")
+        if identifier in seen:
+            raise ValueError(f"Duplicate step id: {identifier}")
+        seen.add(identifier)
+        kind = step.get("type")
+        if kind == "read_file":
+            field = "path"
+        elif kind == "prompt_model":
+            field = "prompt"
+        elif kind == "write_markdown":
+            field = "path"
+            if not isinstance(step.get("content"), str):
+                raise ValueError(f"Step {identifier} needs Markdown content")
+        else:
+            raise ValueError(f"Step {identifier} has an unsupported type")
+        if not isinstance(step.get(field), str) or not step[field].strip():
+            raise ValueError(f"Step {identifier} needs {field}")
+    return workflow
+
+
+def load_workflow(path):
+    """Load and validate a YAML workflow from a file."""
+    with Path(path).open(encoding="utf-8") as stream:
+        workflow = yaml.safe_load(stream)
+    return validate_workflow(workflow)
+
+
+def dump_workflow(workflow):
+    """Serialize a validated workflow as readable YAML."""
+    validate_workflow(workflow)
+    return yaml.safe_dump(workflow, sort_keys=False, allow_unicode=True, default_flow_style=False)
+
+
+def _confined_path(root, value, *, must_exist=False):
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("Choose a file path")
+    relative = Path(value)
+    if relative.is_absolute() or ".." in relative.parts:
+        raise ValueError("File paths must stay inside the selected project directory")
+    candidate = root / relative
+    resolved = candidate.resolve(strict=must_exist)
+    try:
+        resolved.relative_to(root)
+    except ValueError:
+        raise ValueError("File paths must stay inside the selected project directory") from None
+    current = root
+    for part in relative.parts:
+        current /= part
+        if current.is_symlink():
+            raise ValueError("Symbolic links are not available in the editor")
+    return resolved
+
+
+def _render(template, outputs):
+    def replace(match):
+        key = match.group(1)
+        if key not in outputs:
+            raise ValueError(f"Step references an output that is not available yet: {key}")
+        return outputs[key]
+
+    return _TEMPLATE.sub(replace, template)
+
+
+def execute_workflow(workflow, directory, on_event=lambda event: None):
+    """Run workflow steps in order and report each real output to the callback."""
+    validate_workflow(workflow)
+    root = Path(directory).resolve(strict=True)
+    outputs = {}
+    client = None
+    for step in workflow["steps"]:
+        identifier = step["id"]
+        kind = step["type"]
+        on_event({"step": identifier, "type": kind, "status": "running"})
+        if kind == "read_file":
+            path = _confined_path(root, step["path"], must_exist=True)
+            if not path.is_file():
+                raise ValueError(f"Step {identifier} must point to a file")
+            output = path.read_text(encoding="utf-8")
+            event = {"step": identifier, "type": kind, "status": "complete", "output": output}
+        elif kind == "prompt_model":
+            prompt = _render(step["prompt"], outputs)
+            if client is None:
+                client = OpenAIClient(base_url=os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1"))
+            result = client.chat_completions(
+                workflow.get("model", "gpt-4o-mini"), [{"role": "user", "content": prompt}]
+            )
+            output = result.text
+            event = {"step": identifier, "type": kind, "status": "complete", "output": output}
+        else:
+            content = _render(step["content"], outputs)
+            path = _confined_path(root, step["path"])
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path = _confined_path(root, step["path"])
+            path.write_text(content, encoding="utf-8")
+            output = content
+            event = {"step": identifier, "type": kind, "status": "complete", "output": output,
+                     "file": path.relative_to(root).as_posix()}
+        outputs[identifier] = output
+        on_event(event)
+    return outputs
+
+
+def _read_json(handler):
+    length = int(handler.headers.get("Content-Length", "0"))
+    if length < 1 or length > 1024 * 1024:
+        raise ValueError("Request body must be between 1 byte and 1 MB")
+    return json.loads(handler.rfile.read(length))
+
+
+def make_server(directory=".", port=8766):
+    """Create the loopback-only Workflow Studio server."""
+    root = Path(directory).resolve(strict=True)
+    if not root.is_dir():
+        raise ValueError("Expected a project directory")
+    host = str(ipaddress.IPv4Address(0x7F000001))
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.headers.get("Host") not in {
+                f"{host}:{self.server.server_port}", f"localhost:{self.server.server_port}"
+            }:
+                self._send(403, "text/plain; charset=utf-8", b"Invalid Host")
+                return
+            route = urlsplit(self.path)
+            if route.path == "/":
+                self._send(200, "text/html; charset=utf-8", _HTML.read_bytes())
+            elif route.path == "/api/example":
+                self._json(200, load_workflow(Path(__file__).with_name("example.yaml")))
+            elif route.path == "/api/files":
+                self._json(200, self._files())
+            elif route.path == "/api/workflows":
+                self._json(200, self._workflows())
+            elif route.path.startswith("/api/workflows/"):
+                self._get_workflow(unquote(route.path.removeprefix("/api/workflows/")))
+            elif route.path == "/api/open":
+                self._open(parse_qs(route.query).get("path", [""])[0])
+            else:
+                self._json(404, {"error": "Route not found"})
+
+        def do_POST(self):
+            if self.headers.get("Host") not in {
+                f"{host}:{self.server.server_port}", f"localhost:{self.server.server_port}"
+            }:
+                self._send(403, "text/plain; charset=utf-8", b"Invalid Host")
+                return
+            try:
+                payload = _read_json(self)
+                if self.path == "/api/workflows":
+                    self._save_workflow(payload)
+                elif self.path == "/api/run":
+                    self._run(payload)
+                else:
+                    self._json(404, {"error": "Route not found"})
+            except (ValueError, TypeError, yaml.YAMLError, UnicodeDecodeError) as exc:
+                self._json(400, {"error": str(exc)})
+
+        def _files(self):
+            names = []
+            for current, dirs, files in os.walk(root, followlinks=False):
+                current_path = Path(current)
+                dirs[:] = sorted(name for name in dirs
+                                 if name not in _IGNORED_DIRS and not name.startswith(".")
+                                 and not (current_path / name).is_symlink())
+                for filename in sorted(files):
+                    path = current_path / filename
+                    if path.suffix.lower() in _TEXT_SUFFIXES and not path.is_symlink():
+                        names.append(path.relative_to(root).as_posix())
+                        if len(names) == 500:
+                            return names
+            return names
+
+        def _workflows(self):
+            folder = root / _WORKFLOW_DIR
+            if folder.is_symlink() or not folder.is_dir():
+                return []
+            return sorted(path.stem for path in folder.iterdir()
+                          if path.is_file() and not path.is_symlink() and path.suffix in {".yaml", ".yml"})
+
+        def _get_workflow(self, name):
+            if not _WORKFLOW_NAME.fullmatch(name):
+                self._json(400, {"error": "Invalid workflow name"})
+                return
+            folder = root / _WORKFLOW_DIR
+            if folder.is_symlink():
+                self._json(404, {"error": "Workflow not found"})
+                return
+            path = folder / f"{name}.yaml"
+            if not path.is_file() and (folder / f"{name}.yml").is_file():
+                path = folder / f"{name}.yml"
+            if not path.is_file() or path.is_symlink():
+                self._json(404, {"error": "Workflow not found"})
+                return
+            try:
+                self._json(200, load_workflow(path))
+            except (OSError, ValueError, yaml.YAMLError, RecursionError):
+                self._json(422, {"error": "Workflow YAML is invalid"})
+
+        def _save_workflow(self, payload):
+            if not isinstance(payload, dict):
+                raise ValueError("Expected a workflow and file name")
+            name = payload.get("name")
+            workflow = validate_workflow(payload.get("workflow"))
+            if not isinstance(name, str) or not _WORKFLOW_NAME.fullmatch(name):
+                raise ValueError("Choose a file name using letters, digits, _ or -")
+            folder = root / _WORKFLOW_DIR
+            if folder.is_symlink():
+                raise ValueError("Workflow directory cannot be a symbolic link")
+            folder.mkdir(exist_ok=True)
+            path = folder / f"{name}.yaml"
+            if path.is_symlink():
+                raise ValueError("Cannot overwrite a symbolic link")
+            path.write_text(dump_workflow(workflow), encoding="utf-8")
+            self._json(200, {"name": name})
+
+        def _run(self, payload):
+            if not isinstance(payload, dict):
+                raise ValueError("Expected a workflow mapping")
+            workflow = validate_workflow(payload.get("workflow"))
+            self.send_response(200)
+            self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Connection", "close")
+            self.end_headers()
+
+            def send(event):
+                try:
+                    self.wfile.write((json.dumps(event, ensure_ascii=False) + "\n").encode("utf-8"))
+                    self.wfile.flush()
+                except (BrokenPipeError, ConnectionResetError):
+                    raise
+
+            try:
+                execute_workflow(workflow, root, send)
+                send({"status": "finished"})
+            except (OSError, ValueError, RuntimeError, yaml.YAMLError) as exc:
+                try:
+                    send({"status": "error", "error": str(exc)})
+                except (BrokenPipeError, ConnectionResetError):
+                    pass
+            self.close_connection = True
+
+        def _open(self, value):
+            try:
+                path = _confined_path(root, value, must_exist=True)
+                if not path.is_file() or path.suffix.lower() != ".md":
+                    raise ValueError("Markdown output not found")
+                content = path.read_bytes()
+            except (OSError, ValueError):
+                self._json(404, {"error": "Markdown output not found"})
+                return
+            self._send(200, "text/markdown; charset=utf-8", content,
+                       extra={"Content-Disposition": f'inline; filename="{path.name}"'})
+
+        def _json(self, status, payload):
+            self._send(status, "application/json; charset=utf-8",
+                       json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+
+        def _send(self, status, content_type, body, extra=None):
+            self.send_response(status)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Content-Security-Policy",
+                             "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
+                             "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")
+            for name, value in (extra or {}).items():
+                self.send_header(name, value)
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, format, *args):
+            return
+
+    return ThreadingHTTPServer((host, port), Handler)
+
+
+__all__ = ["dump_workflow", "execute_workflow", "load_workflow", "make_server", "validate_workflow"]

@@ -2,9 +2,9 @@
 
 [![CI](https://github.com/zhyzx35607/agent-architecture-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/zhyzx35607/agent-architecture-lab/actions/workflows/ci.yml)
 ![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
-![Zero Dependencies](https://img.shields.io/badge/Dependencies-Stdlib%20Only-10B981)
+![Core experiments use the standard library](https://img.shields.io/badge/Core%20Experiments-Stdlib%20Only-10B981)
 
-Eight standalone Python 3.12 experiments in stateful graphs, handoffs, browser research, safe coding, debate, Monte Carlo tree search, hierarchical memory and event-driven swarms. Each project uses the standard library, deterministic offline collaborators and local tests. The optional OpenAI-compatible client is opt-in and requires no additional packages.
+Eight standalone Python 3.12 experiments in stateful graphs, handoffs, browser research, safe coding, debate, Monte Carlo tree search, hierarchical memory and event-driven swarms. Each project uses the standard library, deterministic offline collaborators and local tests. The optional OpenAI-compatible client is opt-in and requires no additional packages. Workflow Studio adds a local visual editor for file-to-briefing workflows.
 
 八个可独立运行的 Python 3.12 标准库实验，涵盖状态图、Agent 交接、浏览器研究、安全代码、辩论、蒙特卡洛树搜索、分层记忆和事件驱动协作。每个项目都提供确定性的离线演示与测试。可选的 OpenAI 兼容客户端只有显式调用时才访问服务，不需要第三方包。
 
@@ -20,6 +20,7 @@ Eight standalone Python 3.12 experiments in stateful graphs, handoffs, browser r
 | [06 MCTS Search](06-mcts-tree-search-agent/) | UCB1 selection, batched reservations and verified rewards | Search budgets and invalid branch pruning |
 | [07 Hierarchical Memory](07-hierarchical-memory-agent/) | Working, episodic, semantic and procedural stores | Tenant-scoped recall and validated fact updates |
 | [08 Event-Driven Swarm](08-event-driven-swarm-bus/) | Async subscriptions, leases and causal traces | Backpressure, lease expiry and cycle limits |
+| [Workflow Studio](workflow_studio/) | Visual file-to-briefing workflow editor | Linear read, model prompt and Markdown output |
 
 Run an individual offline demo with `python demo.py` inside its project directory. Every demo also accepts `--trace path.json`.
 
@@ -39,7 +40,22 @@ Start the local replay server against a directory of JSON traces:
 python -m replay_viewer --traces ./traces
 ```
 
-Open the loopback URL printed by the server. A trace can also be loaded through the file picker. The viewer includes event navigation, search-tree layout, agent lanes and sandbox patch diffs.
+Open the loopback URL printed by the server. A trace can also be loaded through the file picker. The viewer includes event navigation, search-tree layout, agent lanes and sandbox patch diffs. Its Workflow Studio panel opens the editor after you start it in another terminal.
+
+## Workflow Studio
+
+Install the editor’s YAML dependency, set `OPENAI_API_KEY`, then start it from the repository root. The current directory is the files root by default.
+
+```console
+python -m pip install -r workflow_studio/requirements.txt
+python -m workflow_studio serve
+```
+
+To use another project’s notes, pass its directory while running the command from the repository root with `python -m workflow_studio serve --directory /path/to/project`. The editor opens at `http://127.0.0.1:8766/`. It uses `gpt-4o-mini` by default. Set `OPENAI_BASE_URL` to an HTTPS OpenAI-compatible API base when needed, and change the model in the workflow YAML. The model call uses the repository’s `OpenAIClient` and may incur provider charges.
+
+Load [the example workflow](workflow_studio/example.yaml), choose a notes file from the project directory, and run it to inspect the file contents, model response and written Markdown. The example writes `release-briefing.md`. Save and reload workflows from the editor’s `workflows/` directory, then open the generated Markdown from the run output. Start the editor in a separate terminal before using the Workflow Studio link in the replay viewer.
+
+To exercise the replay viewer launch link and the serve command end to end, run `python -m workflow_studio.smoke` with `OPENAI_API_KEY` set. This live smoke makes two model requests and writes its outputs only to temporary directories.
 
 ## Optional OpenAI-compatible API
 

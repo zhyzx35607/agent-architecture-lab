@@ -17,10 +17,23 @@ h2{font-size:20px;margin:0 0 12px} #figure{overflow:auto} svg{display:block}
 svg text{font:13px system-ui;fill:#1b2927} pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0;font-size:.9rem}
 #details{margin-top:18px} .added{color:#166546;background:#e1f5e8} .removed{color:#8d222e;background:#ffe6e9}
 #status:empty{display:none}
+#studio-launch{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:14px;padding:16px;background:#dcefe8;border:1px solid #9abdaf;border-radius:12px}
+#studio-launch h2{margin:0 0 6px} #studio-launch p{margin:0 0 8px} #studio-launch code{font:13px ui-monospace,monospace}
+#studio-launch a{flex:none;color:white;background:#1c6454;text-decoration:none;border-radius:6px;padding:10px 14px;font-weight:650}
+#studio-launch a:focus-visible{outline:3px solid #307f6f;outline-offset:2px}
 @media(max-width:670px){#layout{grid-template-columns:1fr} #events{max-height:12rem}}
+@media(max-width:520px){#studio-launch{align-items:flex-start;flex-direction:column}}
 </style>
 <main>
 <h1>Agent Architecture Lab Replay</h1>
+<section id="studio-launch" aria-labelledby="studio-title">
+<div>
+<h2 id="studio-title">Workflow Studio</h2>
+<p>Build a notes-to-briefing workflow and inspect each step’s output.</p>
+<code>python -m workflow_studio serve</code>
+</div>
+<a href="http://127.0.0.1:8766/">Open Workflow Studio</a>
+</section>
 <div class="controls">
 <label>Trace <select id="trace"><option value="">Choose a trace</option></select></label>
 <label>Open JSON <input id="upload" type="file" accept=".json,application/json"></label>

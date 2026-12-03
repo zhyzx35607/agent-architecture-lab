@@ -3,6 +3,8 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 .coverage
+.ci-bin/
+.workflow-smoke/
 
 # Local verification sandboxes and exported traces
 .verify-temp/

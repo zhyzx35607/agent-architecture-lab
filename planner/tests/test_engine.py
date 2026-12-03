@@ -3,12 +3,14 @@ import unittest
 from planner.engine import (
     Action,
     Atom,
+    Budget,
     Goal,
     Plan,
     Planner,
     PlanningError,
     State,
     replan,
+    verify_plan,
 )
 
 
@@ -50,6 +52,25 @@ class PlannerTests(unittest.TestCase):
         revised = replan(Planner((*self.actions, recover)), State.create([self.ready], {"energy": 2}),
                          Goal(frozenset([self.done])), previous, 1, [Atom("loaded", False)])
         self.assertEqual([action.name for action in revised.actions], ["prepare", "recover", "finish"])
+
+    def test_multidimensional_budget_and_replay(self):
+        action = Action.create("call", [self.ready], [self.done], tokens=12, tool_calls=1, latency=0.4)
+        planner = Planner([action], budget=Budget(tokens=12, tool_calls=1, latency=0.5))
+        initial = State.create([self.ready])
+        goal = Goal(frozenset([self.done]))
+        plan = planner.plan(initial, goal)
+        self.assertEqual(plan.consumption, Budget(12, 1, 0.4))
+        self.assertTrue(verify_plan(initial, goal, plan.actions)["valid"])
+        with self.assertRaises(PlanningError) as caught:
+            Planner([action], budget=Budget(tokens=11, tool_calls=1, latency=1)).plan(initial, goal)
+        self.assertEqual(caught.exception.diagnostics["code"], "budget_exhausted")
+        self.assertIn("tokens", caught.exception.diagnostics["blocked_budgets"])
+
+    def test_verifier_reports_first_invalid_transition(self):
+        invalid = Action.create("bad", [self.loaded], [self.done])
+        result = verify_plan(State.create([self.ready]), Goal(frozenset([self.done])), [invalid])
+        self.assertEqual((result["valid"], result["step"], result["reason"]),
+                         (False, 0, "preconditions"))
 
 
 if __name__ == "__main__":

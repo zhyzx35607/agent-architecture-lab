@@ -1,3 +1,5 @@
+import os
+import subprocess
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -42,11 +44,31 @@ class CodingAgentTests(unittest.TestCase):
     def test_hidden_and_env_paths_rejected(self):
         (self.root/'.env').write_text('TOKEN=placeholder',encoding='utf-8')
         with self.assertRaises(Rejected):self.agent.propose_patch('.env','TOKEN','SAFE')
-    def test_symlink_escape_rejected(self):
-        outside=self.root.parent/'outside-target.py'
-        try:(self.root/'link.py').symlink_to(outside)
-        except (OSError,NotImplementedError):self.skipTest('symlinks unavailable on this host')
-        with self.assertRaises(Rejected):self.agent.propose_patch('link.py','x','y')
+    def test_link_escape_rejected(self):
+        outside = TemporaryDirectory(prefix="safe-coding-outside-")
+        self.addCleanup(outside.cleanup)
+        target = Path(outside.name) / "target.py"
+        target.write_text("value = 1\n", encoding="utf-8")
+
+        if os.name == "nt":
+            link = self.root / "link"
+            command = f'mklink /J "{link}" "{outside.name}"'
+            result = subprocess.run(
+                [os.environ.get("COMSPEC", "cmd.exe"), "/d", "/c", command],
+                capture_output=True,
+            )
+            if result.returncode == 0:
+                self.addCleanup(link.rmdir)
+            self.assertEqual(result.returncode, 0, result.stderr or result.stdout)
+            relative = "link/target.py"
+        else:
+            link = self.root / "link.py"
+            link.symlink_to(target)
+            relative = link.name
+
+        with self.assertRaises(Rejected):
+            self.agent.propose_patch(relative, "value = 1", "value = 2")
+
     def test_python_syntax_checked_before_apply(self):
         proposal=self.agent.propose_patch('app.py','return sum(items)','if:')
         receipt=self.agent.approve(proposal,proposal.patch_sha)

@@ -1,8 +1,9 @@
-from http.client import HTTPConnection
 import json
-from pathlib import Path
 import tempfile
+from http.client import HTTPConnection
+from pathlib import Path
 from threading import Thread
+from time import sleep
 from unittest import TestCase
 
 import yaml
@@ -127,3 +128,39 @@ class WorkflowStudioHttpTests(TestCase):
         self.assertTrue(all(isinstance(event.get("duration_ms"), (float, int))
                             for event in completed.values()))
         self.assertEqual(events[-1]["status"], "finished")
+
+    def test_publish_invoke_poll_and_list_run_history(self):
+        workflow = {
+            "name": "Published message",
+            "parameters": {"message": {"type": "string", "required": True}},
+            "steps": [{"id": "write_message", "type": "write_markdown",
+                       "path": "published.md", "content": "{{input.message}}"}],
+        }
+        status, _, body = self.request(
+            "POST", "/api/published-workflows",
+            {"name": "published-message", "workflowName": "message-workflow", "workflow": workflow},
+        )
+        self.assertEqual(status, 200, body.decode())
+        record = json.loads(body)
+        self.assertEqual(record["schema"]["required"], ["message"])
+
+        status, _, body = self.request(
+            "POST", "/api/published-workflows/published-message/runs",
+            {"inputs": {"message": "Run 42 completed."}},
+        )
+        self.assertEqual(status, 202)
+        run_id = json.loads(body)["run_id"]
+        for _ in range(100):
+            status, _, body = self.request("GET", f"/api/runs/{run_id}")
+            run = json.loads(body)
+            if run["status"] != "running":
+                break
+            sleep(0.01)
+        self.assertEqual(status, 200)
+        self.assertEqual(run["status"], "finished")
+        self.assertEqual(run["outputs"]["write_message"], "Run 42 completed.")
+        self.assertEqual(run["source_workflow"], "message-workflow")
+
+        status, _, body = self.request("GET", "/api/published-workflows/published-message/runs")
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body)[0]["run_id"], run_id)

@@ -17,12 +17,13 @@ from agent_architecture_lab.workflow_canvas import (
     run_workflow as run_canvas_workflow,
     validate_workflow as validate_canvas_workflow,
 )
+from agent_architecture_lab.published_workflows.store import PublishedWorkflowStore, openapi_document
 
 _HTML = Path(__file__).with_name("index.html")
 _CANVAS_HTML = Path(__file__).parents[1] / "agent_architecture_lab" / "workflow_canvas" / "index.html"
 _WORKFLOW_DIR = "workflows"
 _STEP_ID = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*$")
-_TEMPLATE = re.compile(r"\{\{\s*([A-Za-z][A-Za-z0-9_-]*)\s*\}\}")
+_TEMPLATE = re.compile(r"\{\{\s*((?:input\.)?[A-Za-z][A-Za-z0-9_-]*)\s*\}\}")
 _WORKFLOW_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 _TEXT_SUFFIXES = {"", ".cfg", ".csv", ".ini", ".json", ".md", ".py", ".rst",
                   ".toml", ".txt", ".yaml", ".yml"}
@@ -101,9 +102,14 @@ def _confined_path(root, value, *, must_exist=False):
     return resolved
 
 
-def _render(template, outputs):
+def _render(template, outputs, input_values=None):
     def replace(match):
         key = match.group(1)
+        if key.startswith("input."):
+            name = key.removeprefix("input.")
+            if input_values is None or name not in input_values:
+                raise ValueError(f"Step references an input that is not available: {name}")
+            return input_values[name]
         if key not in outputs:
             raise ValueError(f"Step references an output that is not available yet: {key}")
         return outputs[key]
@@ -111,7 +117,7 @@ def _render(template, outputs):
     return _TEMPLATE.sub(replace, template)
 
 
-def execute_workflow(workflow, directory, on_event=lambda event: None):
+def execute_workflow(workflow, directory, on_event=lambda event: None, input_values=None):
     """Run workflow steps in order and report each real output to the callback."""
     validate_workflow(workflow)
     root = Path(directory).resolve(strict=True)
@@ -122,13 +128,13 @@ def execute_workflow(workflow, directory, on_event=lambda event: None):
         kind = step["type"]
         on_event({"step": identifier, "type": kind, "status": "running"})
         if kind == "read_file":
-            path = _confined_path(root, step["path"], must_exist=True)
+            path = _confined_path(root, _render(step["path"], outputs, input_values), must_exist=True)
             if not path.is_file():
                 raise ValueError(f"Step {identifier} must point to a file")
             output = path.read_text(encoding="utf-8")
             event = {"step": identifier, "type": kind, "status": "complete", "output": output}
         elif kind == "prompt_model":
-            prompt = _render(step["prompt"], outputs)
+            prompt = _render(step["prompt"], outputs, input_values)
             if client is None:
                 client = OpenAIClient(base_url=os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1"))
             result = client.chat_completions(
@@ -137,10 +143,11 @@ def execute_workflow(workflow, directory, on_event=lambda event: None):
             output = result.text
             event = {"step": identifier, "type": kind, "status": "complete", "output": output}
         else:
-            content = _render(step["content"], outputs)
-            path = _confined_path(root, step["path"])
+            content = _render(step["content"], outputs, input_values)
+            output_path = _render(step["path"], outputs, input_values)
+            path = _confined_path(root, output_path)
             path.parent.mkdir(parents=True, exist_ok=True)
-            path = _confined_path(root, step["path"])
+            path = _confined_path(root, output_path)
             path.write_text(content, encoding="utf-8")
             output = content
             event = {"step": identifier, "type": kind, "status": "complete", "output": output,
@@ -163,6 +170,7 @@ def make_server(directory=".", port=8766):
     if not root.is_dir():
         raise ValueError("Expected a project directory")
     host = str(ipaddress.IPv4Address(0x7F000001))
+    published = PublishedWorkflowStore(root, execute_workflow)
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
@@ -188,6 +196,12 @@ def make_server(directory=".", port=8766):
                 self._json(200, self._workflows())
             elif route.path.startswith("/api/workflows/"):
                 self._get_workflow(unquote(route.path.removeprefix("/api/workflows/")))
+            elif route.path == "/api/published-workflows":
+                self._json(200, [record["name"] for record in published.list()])
+            elif route.path.startswith("/api/published-workflows/"):
+                self._get_published(route.path.removeprefix("/api/published-workflows/"), route.query)
+            elif route.path.startswith("/api/runs/"):
+                self._get_run(unquote(route.path.removeprefix("/api/runs/")))
             elif route.path == "/api/open":
                 self._open(parse_qs(route.query).get("path", [""])[0])
             else:
@@ -201,9 +215,10 @@ def make_server(directory=".", port=8766):
                 return
             try:
                 payload = _read_json(self)
-                if self.path == "/api/workflows":
+                route = urlsplit(self.path)
+                if route.path == "/api/workflows":
                     self._save_workflow(payload)
-                elif self.path == "/api/run":
+                elif route.path == "/api/run":
                     self._run(payload)
                 elif self.path == "/api/canvas/import":
                     self._import_canvas(payload)
@@ -211,6 +226,10 @@ def make_server(directory=".", port=8766):
                     self._export_canvas(payload)
                 elif self.path == "/api/canvas/run":
                     self._run_canvas(payload)
+                elif route.path == "/api/published-workflows":
+                    self._publish_workflow(payload)
+                elif route.path.startswith("/api/published-workflows/") and route.path.endswith("/runs"):
+                    self._start_published_run(route.path.removeprefix("/api/published-workflows/").removesuffix("/runs").rstrip("/"), payload)
                 else:
                     self._json(404, {"error": "Route not found"})
             except (ValueError, TypeError, yaml.YAMLError, UnicodeDecodeError) as exc:
@@ -273,6 +292,70 @@ def make_server(directory=".", port=8766):
                 raise ValueError("Cannot overwrite a symbolic link")
             path.write_text(dump_workflow(workflow), encoding="utf-8")
             self._json(200, {"name": name})
+
+        def _publish_workflow(self, payload):
+            if not isinstance(payload, dict):
+                raise ValueError("Expected an endpoint name and workflow")
+            workflow_name = payload.get("workflowName", payload.get("source_workflow"))
+            workflow = payload.get("workflow")
+            if workflow is None:
+                if not isinstance(workflow_name, str) or not _WORKFLOW_NAME.fullmatch(workflow_name):
+                    raise ValueError("Choose a saved workflow or provide a workflow definition")
+                folder = root / _WORKFLOW_DIR
+                if folder.is_symlink():
+                    raise ValueError("Workflow directory cannot be a symbolic link")
+                path = folder / f"{workflow_name}.yaml"
+                if not path.is_file() and (folder / f"{workflow_name}.yml").is_file():
+                    path = folder / f"{workflow_name}.yml"
+                if not path.is_file() or path.is_symlink():
+                    raise ValueError("Workflow not found")
+                workflow = load_workflow(path)
+            else:
+                workflow = validate_workflow(workflow)
+                if workflow_name is not None and (not isinstance(workflow_name, str)
+                                                   or not _WORKFLOW_NAME.fullmatch(workflow_name)):
+                    raise ValueError("Invalid source workflow name")
+            record = published.publish(payload.get("name"), workflow, workflow_name)
+            self._json(200, record)
+
+        def _get_published(self, route, query):
+            parts = [unquote(part) for part in route.split("/") if part]
+            if not parts:
+                self._json(404, {"error": "Published workflow not found"})
+                return
+            record = published.get(parts[0])
+            if record is None:
+                self._json(404, {"error": "Published workflow not found"})
+                return
+            if len(parts) == 1:
+                self._json(200, record)
+            elif len(parts) == 2 and parts[1] == "runs":
+                try:
+                    limit = max(1, min(100, int(parse_qs(query).get("limit", ["20"])[0])))
+                except ValueError:
+                    limit = 20
+                self._json(200, published.history(record["name"], limit))
+            elif len(parts) == 2 and parts[1] == "openapi.json":
+                self._json(200, openapi_document(record, f"http://127.0.0.1:{self.server.server_port}"))
+            else:
+                self._json(404, {"error": "Route not found"})
+
+        def _get_run(self, run_id):
+            record = published.get_run(run_id)
+            if record is None:
+                self._json(404, {"error": "Run not found"})
+            else:
+                self._json(200, record)
+
+        def _start_published_run(self, name, payload):
+            if not isinstance(payload, dict):
+                raise ValueError("Expected an inputs object")
+            record = published.start_run(unquote(name), payload.get("inputs", {}))
+            if record is None:
+                self._json(404, {"error": "Published workflow not found"})
+                return
+            self._json(202, {"run_id": record["run_id"], "status": record["status"],
+                             "result_url": f"/api/runs/{record['run_id']}"})
 
         def _run(self, payload):
             if not isinstance(payload, dict):

@@ -79,6 +79,8 @@ To use another project’s notes, pass its directory while running the command f
 
 Load [the example workflow](workflow_studio/example.yaml), choose a notes file from the project directory, and run it to inspect the file contents, model response and written Markdown. The example writes `release-briefing.md`. Save and reload workflows from the editor’s `workflows/` directory, then open the generated Markdown from the run output. Start the editor in a separate terminal before using the Workflow Studio link in the replay viewer.
 
+You can publish a saved workflow as a local API from the workspace or command line. Add `parameters` to its YAML and reference them with `{{input.name}}`; see the [published workflow guide](agent_architecture_lab/published_workflows/README.md) for the invocation form, OpenAPI URL, run history, and deterministic curl smoke. From the repository root, run `./agent-lab publish workflow workflows/release-briefing-from-project-notes --name release-briefing-api` while Workflow Studio is running.
+
 To exercise the replay viewer launch link and the serve command end to end, run `python -m workflow_studio.smoke` with `OPENAI_API_KEY` set. This live smoke makes two model requests and writes its outputs only to temporary directories.
 
 ### Agent Workflow Canvas

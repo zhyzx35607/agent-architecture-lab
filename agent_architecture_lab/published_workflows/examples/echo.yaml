@@ -1,0 +1,12 @@
+name: Published message example
+parameters:
+  message:
+    type: string
+    description: Text to include in the generated Markdown file.
+    required: true
+steps:
+  - id: write_message
+    type: write_markdown
+    path: published-message.md
+    content: |-
+      Published input: {{input.message}}

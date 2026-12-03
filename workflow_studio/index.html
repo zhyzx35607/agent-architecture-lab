@@ -6,6 +6,7 @@
 <style>
 :root{color-scheme:light;--ink:#172521;--muted:#61716b;--line:#d7e1dc;--paper:#fff;--canvas:#f3f6f4;--green:#166b54;--mint:#e2f3ec;--red:#a33e43;--gold:#8a5b13}
 *{box-sizing:border-box}body{margin:0;background:var(--canvas);color:var(--ink);font:15px/1.45 "DM Sans",system-ui,sans-serif}button,input,select,textarea{font:inherit;color:inherit}button{border:1px solid var(--line);background:var(--paper);border-radius:7px;padding:8px 12px;cursor:pointer}button:hover{border-color:#9ab6a9}button:disabled{opacity:.55;cursor:wait}button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid #8dcab2;outline-offset:1px}header{background:#132c25;color:white;padding:18px clamp(18px,4vw,50px);display:flex;align-items:center;justify-content:space-between;gap:20px}header h1{font-size:22px;margin:0;font-weight:650;letter-spacing:-.02em}header p{color:#bdcec6;margin:3px 0 0;font-size:13px}header a{color:#d2f0e1;text-decoration:none;border-bottom:1px solid #769d8c;font-size:13px;white-space:nowrap}main{max-width:1440px;margin:auto;padding:22px clamp(14px,3vw,38px) 40px}.toolbar,.settings,.panel{background:var(--paper);border:1px solid var(--line);border-radius:11px}.toolbar{padding:12px;display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-bottom:14px}.toolbar select{min-width:180px}.toolbar input{width:180px}.toolbar .spacer{flex:1}input,select,textarea{border:1px solid var(--line);background:#fff;border-radius:6px;padding:8px 10px}label{display:grid;gap:5px;font-size:12px;color:var(--muted);font-weight:650;letter-spacing:.02em}.settings{padding:12px 14px;display:flex;gap:16px;align-items:end;margin-bottom:14px}.settings label:first-child{flex:1}.settings input{width:100%}.settings label:last-child{width:min(220px,40%)}.primary{background:var(--green);color:white;border-color:var(--green);font-weight:650}.run{padding-inline:20px}.layout{display:grid;grid-template-columns:minmax(320px,1.05fr) minmax(320px,.95fr);gap:14px;align-items:start}.panel{padding:16px}.panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}.panel h2{font-size:17px;margin:0}.panel-head p{font-size:12px;color:var(--muted);margin:4px 0 0}.steps{display:grid;gap:10px}.step{border:1px solid var(--line);border-radius:9px;padding:12px;background:#fcfdfc}.step-head{display:flex;align-items:center;gap:8px;margin-bottom:10px}.step-num{width:25px;height:25px;border-radius:50%;background:var(--mint);color:var(--green);display:grid;place-items:center;font-weight:700;font-size:12px}.step-name{font-weight:650;flex:1}.step-type{font-size:11px;color:var(--muted);background:#f0f3f1;border-radius:99px;padding:3px 8px}.move{padding:4px 8px;font-size:13px}.remove{padding:4px 8px;color:var(--red)}.step-fields{display:grid;gap:9px}.step-fields input,.step-fields textarea{width:100%}.step-fields textarea{min-height:84px;resize:vertical}.add-row{display:flex;gap:8px;margin-top:11px}.add-row select{flex:1}.muted{color:var(--muted);font-size:13px}.outputs{display:grid;gap:10px}.empty{border:1px dashed #bdcbc3;border-radius:8px;padding:20px;color:var(--muted);text-align:center}.output{border:1px solid var(--line);border-radius:8px;overflow:hidden}.output-head{display:flex;align-items:center;gap:9px;padding:9px 11px;background:#f7faf8;border-bottom:1px solid var(--line)}.output-head strong{flex:1;font-size:13px}.badge{font-size:11px;color:var(--muted)}.badge.running{color:var(--gold)}.badge.complete{color:var(--green)}.badge.error{color:var(--red)}.output pre{margin:0;padding:12px;max-height:340px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.55 "IBM Plex Mono",ui-monospace,monospace}.output a{color:var(--green);font-size:12px}.status{min-height:20px;color:var(--muted);font-size:13px;margin:0 0 12px}.status.error{color:var(--red)}.status.success{color:var(--green)}@media(max-width:850px){.layout{grid-template-columns:1fr}.settings{align-items:stretch;flex-direction:column}.settings label:last-child{width:100%}}@media(max-width:540px){header{align-items:flex-start;flex-direction:column;gap:7px}.toolbar .spacer{display:none}.toolbar>*{flex:1}.toolbar input,.toolbar select{width:100%;min-width:0}.step-head{flex-wrap:wrap}.step-name{min-width:100px}}
+.parameters-panel,.published-panel{margin-bottom:14px}.parameter-list{display:grid;gap:9px}.parameter-row{display:grid;grid-template-columns:minmax(110px,1fr) 110px auto minmax(120px,1fr) minmax(150px,2fr) auto;gap:8px;align-items:end;border:1px solid var(--line);border-radius:8px;padding:10px}.parameter-row input,.parameter-row select{width:100%;min-width:0}.parameter-row .required-field{display:flex;align-items:center;gap:6px;padding:8px 0;white-space:nowrap}.parameter-row .required-field input{width:auto}.parameter-row button{color:var(--red)}.publish-controls{display:flex;gap:9px;align-items:end;flex-wrap:wrap}.publish-controls label{min-width:220px;flex:1}.published-tools{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:14px 0}.published-tools a{color:var(--green)}.curl-example{display:flex;gap:8px;align-items:start;margin-bottom:15px}.curl-example pre{flex:1;overflow:auto;margin:0;padding:11px;border-radius:7px;background:#f5f8f6;font:12px/1.5 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}.invoke-layout{display:grid;grid-template-columns:minmax(260px,.8fr) minmax(300px,1.2fr);gap:14px}.invoke-form{display:grid;gap:10px}.invoke-form input,.invoke-form textarea{width:100%}.invoke-form textarea{min-height:76px}.invoke-form label{color:var(--muted)}.invoke-result{min-height:100px;border:1px solid var(--line);border-radius:8px;padding:12px;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.55 ui-monospace,monospace}.history{display:grid;gap:7px;margin:0;padding:0;list-style:none}.history li{border:1px solid var(--line);border-radius:7px;padding:8px 10px;font-size:12px}.history li strong{margin-right:8px}.history li a{color:var(--green);margin-left:8px}@media(max-width:850px){.parameter-row{grid-template-columns:1fr 1fr}.parameter-row .description-field{grid-column:1/-1}.invoke-layout{grid-template-columns:1fr}}@media(max-width:540px){.parameter-row{grid-template-columns:1fr}.parameter-row .description-field{grid-column:auto}.curl-example{flex-direction:column}}
 </style>
 <header>
   <div><h1>Workflow Studio</h1><p>Arrange project files, a model prompt, and a Markdown output.</p></div>
@@ -29,6 +30,10 @@
     <label>Workflow name<input id="workflow-name" autocomplete="off"></label>
     <label>Model<input id="model" autocomplete="off" value="gpt-4o-mini"></label>
   </div>
+  <section class="panel parameters-panel">
+    <div class="panel-head"><div><h2>Invocation parameters</h2><p class="muted">Add values callers can supply as <code>{{input.name}}</code> in step paths, prompts, or content.</p></div><button id="add-parameter" type="button">Add parameter</button></div>
+    <div id="parameters" class="parameter-list"></div>
+  </section>
   <div class="layout">
     <section class="panel">
       <div class="panel-head"><div><h2>Steps</h2><p class="muted">Each step receives outputs from earlier steps as <code>{{step_id}}</code>.</p></div></div>
@@ -40,6 +45,24 @@
       <div id="outputs" class="outputs"><div class="empty">Run the workflow to inspect each step’s output.</div></div>
     </section>
   </div>
+  <section class="panel published-panel">
+    <div class="panel-head"><div><h2>Publish as a local endpoint</h2><p class="muted">Turn this workflow into a reusable API with an invocation form and run history.</p></div></div>
+    <div class="publish-controls">
+      <label>Endpoint name<input id="publish-name" autocomplete="off" value="release-briefing"></label>
+      <button id="publish" class="primary" type="button">Publish workflow</button>
+      <label>Published endpoint<select id="published-select"><option value="">Choose an endpoint</option></select></label>
+      <button id="load-published" type="button">Open</button>
+    </div>
+    <p id="publish-status" class="status" role="status" aria-live="polite"></p>
+    <div id="published-detail" hidden>
+      <div class="published-tools"><strong id="endpoint-title"></strong><a id="openapi-link" target="_blank" rel="noopener">OpenAPI JSON ↗</a><span id="source-workflow" class="muted"></span><a id="source-workflow-link" target="_blank" rel="noopener" hidden>Original workflow ↗</a></div>
+      <div class="curl-example"><pre id="curl-command"></pre><button id="copy-curl" type="button">Copy curl</button></div>
+      <div class="invoke-layout">
+        <section><h3>Invoke endpoint</h3><form id="invoke-form" class="invoke-form"></form></section>
+        <section><h3>Latest result</h3><div id="invoke-result" class="invoke-result" role="status" aria-live="polite">Submit the form to start a run.</div><h3>Recent runs</h3><ul id="run-history" class="history"></ul></section>
+      </div>
+    </div>
+  </section>
   <datalist id="files"></datalist>
 </main>
 <script>
@@ -47,9 +70,16 @@
 const byId = id => document.getElementById(id);
 let workflow = null;
 let running = false;
+let activePublished = null;
+let sourceWorkflow = "";
 
 function setStatus(message, kind = "") {
   const status = byId("status");
+  status.textContent = message;
+  status.className = "status" + (kind ? " " + kind : "");
+}
+function setPublishStatus(message, kind = "") {
+  const status = byId("publish-status");
   status.textContent = message;
   status.className = "status" + (kind ? " " + kind : "");
 }
@@ -75,6 +105,7 @@ function freshId(type) {
 function render() {
   byId("workflow-name").value = workflow.name;
   byId("model").value = workflow.model || "gpt-4o-mini";
+  renderParameters();
   byId("steps").replaceChildren(...workflow.steps.map((step, index) => {
     const card = document.createElement("article");
     card.className = "step";
@@ -121,15 +152,88 @@ function render() {
     return card;
   }));
 }
+function renderParameters() {
+  workflow.parameters ||= {};
+  byId("parameters").replaceChildren(...Object.entries(workflow.parameters).map(([name, parameter]) => {
+    const row = document.createElement("div");
+    row.className = "parameter-row";
+    const nameField = document.createElement("label");
+    nameField.textContent = "Name";
+    const nameInput = document.createElement("input");
+    nameInput.value = name;
+    nameInput.pattern = "[A-Za-z][A-Za-z0-9_]*";
+    nameInput.title = "Start with a letter; use letters, digits, or underscores";
+    nameInput.onchange = () => {
+      const next = nameInput.value.trim();
+      if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(next) || (next !== name && workflow.parameters[next])) return;
+      const fields = Object.entries(workflow.parameters).filter(([key]) => key !== name);
+      fields.push([next, parameter]);
+      workflow.parameters = Object.fromEntries(fields);
+      renderParameters();
+    };
+    nameField.append(nameInput);
+    const typeField = document.createElement("label");
+    typeField.textContent = "Type";
+    const typeSelect = document.createElement("select");
+    for (const type of ["string", "number", "integer", "boolean"]) typeSelect.add(new Option(type, type));
+    typeSelect.value = parameter.type || "string";
+    typeSelect.onchange = () => { parameter.type = typeSelect.value; delete parameter.default; renderParameters(); };
+    typeField.append(typeSelect);
+    const requiredLabel = document.createElement("label");
+    requiredLabel.className = "required-field";
+    const required = document.createElement("input");
+    required.type = "checkbox";
+    required.checked = parameter.required !== false;
+    required.onchange = () => { parameter.required = required.checked; };
+    requiredLabel.append(required, document.createTextNode("Required"));
+    const defaultField = document.createElement("label");
+    defaultField.textContent = "Default";
+    const defaultInput = document.createElement(parameter.type === "boolean" ? "select" : "input");
+    if (parameter.type === "boolean") {
+      defaultInput.add(new Option("No default", ""));
+      defaultInput.add(new Option("true", "true"));
+      defaultInput.add(new Option("false", "false"));
+    } else if (parameter.type === "number" || parameter.type === "integer") {
+      defaultInput.type = "number";
+      defaultInput.step = parameter.type === "integer" ? "1" : "any";
+    }
+    defaultInput.value = parameter.default ?? "";
+    defaultInput.placeholder = "Optional";
+    defaultInput.onchange = () => {
+      if (defaultInput.value === "") delete parameter.default;
+      else parameter.default = parameter.type === "boolean" ? defaultInput.value === "true"
+        : parameter.type === "number" || parameter.type === "integer" ? Number(defaultInput.value) : defaultInput.value;
+    };
+    defaultField.append(defaultInput);
+    const descriptionField = document.createElement("label");
+    descriptionField.className = "description-field";
+    descriptionField.textContent = "Description";
+    const description = document.createElement("input");
+    description.value = parameter.description || "";
+    description.placeholder = "What this value is for";
+    description.oninput = () => { parameter.description = description.value; };
+    descriptionField.append(description);
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.textContent = "Remove";
+    remove.onclick = () => { delete workflow.parameters[name]; renderParameters(); };
+    row.append(nameField, typeField, requiredLabel, defaultField, descriptionField, remove);
+    return row;
+  }));
+}
 function move(index, amount) {
   const next = index + amount;
   [workflow.steps[index], workflow.steps[next]] = [workflow.steps[next], workflow.steps[index]];
   render();
 }
-function install(value) {
+function install(value, sourceName = "") {
   if (!value || typeof value !== "object" || !Array.isArray(value.steps)) throw new Error("Invalid workflow format");
+  if (!value.parameters || typeof value.parameters !== "object" || Array.isArray(value.parameters)) value.parameters = {};
   workflow = value;
+  sourceWorkflow = sourceName;
+  byId("saved").value = sourceName;
   byId("save-name").value = slug(workflow.name);
+  byId("publish-name").value = slug(workflow.name);
   render();
   clearOutputs();
   setStatus("Workflow loaded.", "success");
@@ -179,14 +283,209 @@ async function refreshWorkflows(selected = "") {
   select.replaceChildren(new Option("Load a saved workflow", ""), ...names.map(name => new Option(name, name)));
   select.value = selected;
 }
+async function refreshPublished(selected = "") {
+  const response = await fetch("/api/published-workflows");
+  const names = await response.json();
+  const select = byId("published-select");
+  select.replaceChildren(new Option("Choose an endpoint", ""), ...names.map(item => {
+    const name = typeof item === "string" ? item : item.name;
+    return new Option(name, name);
+  }));
+  select.value = selected;
+}
+function schemaFor(detail) {
+  if (detail.schema?.properties) return detail.schema;
+  const properties = {};
+  const required = [];
+  for (const [name, parameter] of Object.entries(detail.workflow?.parameters || {})) {
+    properties[name] = {...parameter};
+    if (parameter.required !== false) required.push(name);
+  }
+  return {type: "object", properties, required};
+}
+function renderPublished(detail) {
+  activePublished = detail;
+  const name = detail.name;
+  const schema = schemaFor(detail);
+  const parameters = detail.workflow?.parameters || {};
+  const required = new Set(schema.required || []);
+  byId("published-detail").hidden = false;
+  byId("endpoint-title").textContent = name;
+  byId("source-workflow").textContent = "From workflow: " + (detail.source_workflow || detail.workflow?.name || "workflow");
+  const sourceLink = byId("source-workflow-link");
+  sourceLink.hidden = !detail.source_workflow;
+  if (detail.source_workflow) sourceLink.href = "/api/workflows/" + encodeURIComponent(detail.source_workflow);
+  const endpoint = "/api/published-workflows/" + encodeURIComponent(name);
+  const openapi = endpoint + "/openapi.json";
+  byId("openapi-link").href = openapi;
+  const sample = {};
+  for (const [key, property] of Object.entries(schema.properties || {})) {
+    if (Object.prototype.hasOwnProperty.call(property, "default")) sample[key] = property.default;
+    else if (property.type === "boolean") sample[key] = false;
+    else if (property.type === "number" || property.type === "integer") sample[key] = 1;
+    else sample[key] = "example";
+  }
+  const url = window.location.origin + endpoint + "/runs";
+  const body = JSON.stringify({inputs: sample});
+  const shellQuote = value => "'" + value.replace(/'/g, "'\\''") + "'";
+  byId("curl-command").textContent = "curl -X POST " + shellQuote(url) + " -H 'Content-Type: application/json' -d " + shellQuote(body);
+  const form = byId("invoke-form");
+  form.replaceChildren();
+  for (const [key, property] of Object.entries(schema.properties || {})) {
+    const metadata = parameters[key] || property;
+    const label = document.createElement("label");
+    label.textContent = (metadata.description || property.description || key) + (required.has(key) ? " *" : "");
+    let control;
+    if (property.type === "boolean") {
+      control = document.createElement("input");
+      control.type = "checkbox";
+      control.checked = property.default === true;
+      label.append(control);
+    } else {
+      control = document.createElement(property.type === "string" && metadata.multiline ? "textarea" : "input");
+      control.type = property.type === "integer" || property.type === "number" ? "number" : "text";
+      if (property.type === "integer") control.step = "1";
+      if (property.type === "number") control.step = "any";
+      if (required.has(key)) control.required = true;
+      control.value = property.default ?? "";
+      label.append(control);
+    }
+    control.name = key;
+    control.dataset.type = property.type || "string";
+    form.append(label);
+  }
+  const submit = document.createElement("button");
+  submit.type = "submit";
+  submit.className = "primary";
+  submit.textContent = "Run endpoint";
+  form.append(submit);
+  byId("invoke-result").textContent = "Submit the form to start a run.";
+  refreshHistory(name).catch(error => setPublishStatus(error.message, "error"));
+}
+async function openPublished(name) {
+  if (!name) return;
+  const response = await fetch("/api/published-workflows/" + encodeURIComponent(name));
+  const detail = await response.json();
+  if (!response.ok) throw new Error(detail.error || "Could not load published endpoint");
+  byId("published-select").value = name;
+  renderPublished(detail);
+}
+async function refreshHistory(name) {
+  const response = await fetch("/api/published-workflows/" + encodeURIComponent(name) + "/runs?limit=20");
+  const runs = await response.json();
+  if (!response.ok) throw new Error(runs.error || "Could not load run history");
+  const list = byId("run-history");
+  if (!Array.isArray(runs) || !runs.length) {
+    const empty = document.createElement("li");
+    empty.textContent = "No runs yet.";
+    list.replaceChildren(empty);
+    return;
+  }
+  list.replaceChildren(...runs.map(run => {
+    const item = document.createElement("li");
+    const status = document.createElement("strong");
+    status.textContent = run.status || "unknown";
+    const when = document.createTextNode(run.finished_at || run.created_at || run.started_at || "Recent run");
+    const link = document.createElement("a");
+    link.href = "/api/runs/" + encodeURIComponent(run.run_id || run.id);
+    link.target = "_blank";
+    link.rel = "noopener";
+    link.textContent = "Run result ↗";
+    item.append(status, when, link);
+    const source = run.source_workflow || activePublished?.source_workflow;
+    if (source) {
+      const workflowLink = document.createElement("a");
+      workflowLink.href = "/api/workflows/" + encodeURIComponent(slug(source));
+      workflowLink.target = "_blank";
+      workflowLink.rel = "noopener";
+      workflowLink.textContent = "Original workflow ↗";
+      item.append(workflowLink);
+    }
+    return item;
+  }));
+}
 async function loadExample() {
   setStatus("Loading example…");
   const response = await fetch("/api/example");
   if (!response.ok) throw new Error("Could not load the example workflow");
   install(await response.json());
 }
-byId("workflow-name").oninput = event => { workflow.name = event.target.value; byId("save-name").value = slug(workflow.name); };
+byId("workflow-name").oninput = event => { workflow.name = event.target.value; byId("save-name").value = slug(workflow.name); byId("publish-name").value = slug(workflow.name); };
 byId("model").oninput = event => { workflow.model = event.target.value; };
+byId("add-parameter").onclick = () => {
+  let name = "input", suffix = 2;
+  while (workflow.parameters[name]) name = "input_" + suffix++;
+  workflow.parameters[name] = {type: "string", required: true, description: ""};
+  renderParameters();
+};
+byId("publish").onclick = async () => {
+  try {
+    const name = byId("publish-name").value.trim();
+    const response = await fetch("/api/published-workflows", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({name, workflowName: sourceWorkflow || undefined, workflow})});
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "Could not publish workflow");
+    await refreshPublished(result.name || name);
+    await openPublished(result.name || name);
+    setPublishStatus("Published /api/published-workflows/" + (result.name || name) + "/runs", "success");
+  } catch (error) { setPublishStatus(error.message, "error"); }
+};
+byId("load-published").onclick = () => openPublished(byId("published-select").value)
+  .catch(error => setPublishStatus(error.message, "error"));
+byId("copy-curl").onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(byId("curl-command").textContent);
+    setPublishStatus("curl example copied.", "success");
+  } catch (error) { setPublishStatus("Select and copy the curl example above.", "error"); }
+};
+byId("invoke-form").onsubmit = async event => {
+  event.preventDefault();
+  if (!activePublished) return;
+  const values = {};
+  for (const control of byId("invoke-form").elements) {
+    if (!control.name) continue;
+    const type = control.dataset.type;
+    if (type === "boolean") values[control.name] = control.checked;
+    else if (control.value !== "") values[control.name] = type === "integer" || type === "number" ? Number(control.value) : control.value;
+  }
+  const name = activePublished.name;
+  const resultPanel = byId("invoke-result");
+  resultPanel.textContent = "Starting run…";
+  setPublishStatus("Invoking " + name + "…");
+  try {
+    const response = await fetch("/api/published-workflows/" + encodeURIComponent(name) + "/runs", {
+      method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({inputs: values})
+    });
+    const started = await response.json();
+    if (!response.ok) throw new Error(started.error || "Could not start endpoint run");
+    const resultUrl = started.result_url || "/api/runs/" + encodeURIComponent(started.run_id);
+    resultPanel.textContent = "Run " + started.run_id + " is running…";
+    for (let attempt = 0; attempt < 600; attempt++) {
+      await new Promise(resolve => setTimeout(resolve, 300));
+      const poll = await fetch(resultUrl, {cache: "no-store"});
+      const result = await poll.json();
+      if (!poll.ok) throw new Error(result.error || "Could not retrieve endpoint result");
+      if (result.status === "error") {
+        resultPanel.textContent = result.error || JSON.stringify(result, null, 2);
+        setPublishStatus("Run failed.", "error");
+        await refreshHistory(name);
+        return;
+      }
+      if (result.status === "finished") {
+        resultPanel.textContent = JSON.stringify(result.outputs ?? result.result ?? result, null, 2);
+        setPublishStatus("Run finished.", "success");
+        await refreshHistory(name);
+        return;
+      }
+      resultPanel.textContent = "Run " + started.run_id + " is " + (result.status || "running") + "…";
+    }
+    throw new Error("Run is still in progress; reload this endpoint to check its history.");
+  } catch (error) {
+    resultPanel.textContent = error.message;
+    setPublishStatus(error.message, "error");
+    await refreshHistory(name).catch(() => {});
+  }
+};
 byId("add").onclick = () => {
   const type = byId("new-type").value;
   const id = freshId(type);
@@ -204,7 +503,7 @@ byId("load").onclick = async () => {
     const response = await fetch("/api/workflows/" + encodeURIComponent(name));
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || "Could not load workflow");
-    install(result);
+    install(result, name);
     byId("save-name").value = name;
   } catch (error) { setStatus(error.message, "error"); }
 };
@@ -215,6 +514,7 @@ byId("save").onclick = async () => {
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || "Could not save workflow");
     await refreshWorkflows(result.name);
+    sourceWorkflow = result.name;
     setStatus("Saved workflows/" + result.name + ".yaml", "success");
   } catch (error) { setStatus(error.message, "error"); }
 };
@@ -253,7 +553,7 @@ byId("run").onclick = async () => {
   } catch (error) { setStatus(error.message, "error"); }
   finally { running = false; byId("run").disabled = false; }
 };
-Promise.all([fetch("/api/files").then(response => response.json()), refreshWorkflows()])
+Promise.all([fetch("/api/files").then(response => response.json()), refreshWorkflows(), refreshPublished()])
   .then(([files]) => byId("files").replaceChildren(...files.map(file => new Option(file, file))))
   .then(loadExample)
   .catch(error => setStatus(error.message, "error"));

@@ -87,7 +87,7 @@ def _check_app_launch_action():
         studio_thread, replay_thread = _serve(studio), _serve(replay)
         try:
             replay_url = f"http://127.0.0.1:{replay.server_port}/"
-            status, page = _request(replay_url)
+            status, page = _request(replay_url, path="/replay")
             launch_url = b'href="http://127.0.0.1:8766/">Open Workflow Studio</a>'
             if status != 200 or launch_url not in page:
                 raise RuntimeError("Workflow Studio launch action is missing")

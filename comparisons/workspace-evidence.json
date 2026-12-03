@@ -1,0 +1,95 @@
+{
+  "workspace_url": "http://127.0.0.1:8766/comparison",
+  "personas": [
+    "architecture_mapper",
+    "code_scout"
+  ],
+  "shared_task": "Inspect this repository and explain its entry points, verification flow, and trace format.",
+  "shared_context": "Focus on useful evidence for someone extending the local agent tooling.",
+  "limits": {
+    "timeout_seconds": 30,
+    "max_tool_calls_per_agent": 10
+  },
+  "runs": [
+    {
+      "id": "fd45b3133f71",
+      "agents": [
+        {
+          "name": "architecture_mapper",
+          "status": "complete",
+          "elapsed_seconds": 2.211,
+          "tool_calls": 3,
+          "artifacts": [
+            "fd45b3133f71/architecture_mapper/repository-map.md"
+          ]
+        },
+        {
+          "name": "code_scout",
+          "status": "complete",
+          "elapsed_seconds": 1.904,
+          "tool_calls": 4,
+          "artifacts": [
+            "fd45b3133f71/code_scout/implementation-signals.md"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "aafd37980486",
+      "agents": [
+        {
+          "name": "architecture_mapper",
+          "status": "complete",
+          "elapsed_seconds": 1.32,
+          "tool_calls": 3,
+          "artifacts": [
+            "aafd37980486/architecture_mapper/repository-map.md"
+          ]
+        },
+        {
+          "name": "code_scout",
+          "status": "complete",
+          "elapsed_seconds": 1.299,
+          "tool_calls": 4,
+          "artifacts": [
+            "aafd37980486/code_scout/implementation-signals.md"
+          ]
+        }
+      ]
+    }
+  ],
+  "displayed_first_run": [
+    {
+      "name": "architecture_mapper",
+      "status": "complete",
+      "elapsed": "2.21 s",
+      "answerVisible": true,
+      "events": 7,
+      "artifacts": [
+        "repository-map.md"
+      ]
+    },
+    {
+      "name": "code_scout",
+      "status": "complete",
+      "elapsed": "1.90 s",
+      "answerVisible": true,
+      "events": 8,
+      "artifacts": [
+        "implementation-signals.md"
+      ]
+    }
+  ],
+  "winner_note_saved": "After rerun: code_scout is stronger on trace contract detail; architecture_mapper gives the clearest verification overview.",
+  "annotations_saved": {
+    "architecture_mapper": "Rerun: the evidence trail links README to run_checks.py.",
+    "code_scout": "Rerun: the trace contract explanation includes sequence, label, data, and tree checks."
+  },
+  "exports": [
+    "browser-export.json",
+    "browser-export.md"
+  ],
+  "persisted_report": "comparisons/aafd37980486.json",
+  "markdown_bytes": 26926,
+  "browser_page_errors": []
+}

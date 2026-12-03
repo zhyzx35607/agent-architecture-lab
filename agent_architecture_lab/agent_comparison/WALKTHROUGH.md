@@ -2,14 +2,14 @@
 
 The local personas run through configured Python command adapters. Each adapter first requests repository tools, then receives the tool results and writes an answer plus a Markdown artifact. The comparison keeps each persona's tool events and elapsed time in its own result row.
 
-List the available adapter configurations with `python -m agent_architecture_lab.agent_comparison personas`.
+List the available adapter configurations with `python3 -m agent_architecture_lab.agent_comparison personas`.
 
 ## Run from the CLI
 
 From the repository root, run both personas against the same task and shared context:
 
 ```console
-python -m agent_architecture_lab.agent_comparison run \
+python3 -m agent_architecture_lab.agent_comparison run \
   --task "Inspect this repository and explain its entry points, verification flow, and trace format." \
   --personas architecture_mapper code_scout \
   --context "Focus on useful evidence for someone extending the local agent tooling." \
@@ -29,10 +29,10 @@ Start the local replay server with a directory for saved comparisons:
 
 ```console
 mkdir -p comparisons
-python -m replay_viewer --traces comparisons --port 8765
+python3 -m replay_viewer --traces comparisons --port 8765
 ```
 
-Open `http://127.0.0.1:8765/comparison`, select `architecture_mapper` and `code_scout`, and submit the task and context from the CLI example. The workspace runs both configured adapters, shows their answers, tool events, elapsed time, and files side by side, then lets you add a winner note and per-agent annotations. Use Rerun to repeat the task with the selected personas, or export the current comparison as JSON or Markdown.
+Open `http://127.0.0.1:8765/comparison`, select `architecture_mapper` and `code_scout`, and submit the task and context from the CLI example. If port 8765 is occupied, pass an available port with `--port` and use that port in the URL. The workspace runs both configured adapters, shows their answers, tool events, elapsed time, and files side by side, then lets you add a winner note and per-agent annotations. Use Rerun to repeat the task with the selected personas, or export the current comparison as JSON or Markdown.
 
 The browser server saves report files under `comparisons/` inside the trace directory. With the command above, JSON and Markdown reports are saved to `comparisons/comparisons/<id>.json` and `comparisons/comparisons/<id>.md`. Each persona's generated files are kept in `comparisons/comparisons/<id>/<persona>/`.
 

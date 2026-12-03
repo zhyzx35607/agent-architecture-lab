@@ -41,6 +41,7 @@
 "use strict";
 const el = id => document.getElementById(id);
 let report = null;
+let lastRequest = null;
 
 async function requestJson(url, options) {
   const response = await fetch(url, options);
@@ -85,13 +86,14 @@ function renderAgent(agent, index) {
   addText(headingText, "h3", agent.name);
   addText(headingText, "div", `${Number(agent.elapsed_seconds || 0).toFixed(2)} s`, "meta");
   heading.append(headingText);
-  const pill = addText(heading, "span", agent.status || "complete", "status-pill" + (agent.status === "error" ? " error" : ""));
+  const status = agent.status || "complete";
+  addText(heading, "span", status, "status-pill" + (status === "complete" ? "" : " error"));
   card.append(heading);
 
   const answer = section("Final answer", card);
   addText(answer, "p", agent.answer || "No final answer returned.", "answer");
 
-  const activity = section("Tool activity", card);
+  const activity = section("Run trace", card);
   const events = Array.isArray(agent.events) ? agent.events : [];
   if (!events.length) addText(activity, "p", "No tool activity recorded.", "empty");
   else {
@@ -100,6 +102,7 @@ function renderAgent(agent, index) {
     for (const event of events) {
       const row = document.createElement("li");
       addText(row, "strong", event.label || event.name || event.kind || "Activity");
+      if (event.kind) addText(row, "span", event.kind.replaceAll("_", " "), "meta");
       const detail = event.data ?? event.result ?? event.arguments;
       if (detail !== undefined) addText(row, "pre", typeof detail === "string" ? detail : JSON.stringify(detail, null, 2));
       list.append(row);
@@ -114,12 +117,21 @@ function renderAgent(agent, index) {
     const item = document.createElement("div");
     item.className = "artifact";
     addText(item, "strong", artifact && typeof artifact === "object" ? artifact.name || artifact.path || "Artifact" : "Artifact");
+    if (artifact && typeof artifact === "object" && artifact.path) {
+      addText(item, "div", artifact.path, "meta");
+    }
     const details = document.createElement("details");
     const summary = document.createElement("summary");
-    summary.textContent = "Open file";
+    summary.textContent = "Preview file";
     details.append(summary);
     addText(details, "pre", artifactText(artifact));
     item.append(details);
+    const downloadButton = addText(item, "button", "Download", "secondary");
+    downloadButton.type = "button";
+    downloadButton.addEventListener("click", () => {
+      const name = artifact && typeof artifact === "object" ? artifact.name || "artifact.txt" : "artifact.txt";
+      download(name, "text/plain;charset=utf-8", artifactText(artifact));
+    });
     files.append(item);
   }
 
@@ -173,19 +185,17 @@ function reportForExport() {
   return report;
 }
 
-el("compare-form").addEventListener("submit", async event => {
-  event.preventDefault();
-  const selected = [...el("personas").querySelectorAll("input:checked")].map(input => input.value);
-  if (selected.length < 2) return setStatus("Select at least two personas.", "error");
+async function runComparison(request) {
   const button = el("run");
+  const rerunButton = el("rerun");
   button.disabled = true;
+  rerunButton.disabled = true;
   button.textContent = "Running comparison…";
   setStatus("Running each configured adapter with the shared task…");
   try {
     const value = await requestJson("/api/comparison/run", {
       method: "POST", headers: {"Content-Type":"application/json"},
-      body: JSON.stringify({task: el("task").value, context: el("context").value || null,
-        persona_names: selected, timeout: Number(el("timeout").value), max_tool_calls: Number(el("tool-limit").value)})
+      body: JSON.stringify(request)
     });
     render(value);
     setStatus("Comparison complete. Add notes and export the report.", "ok");
@@ -193,11 +203,28 @@ el("compare-form").addEventListener("submit", async event => {
     setStatus(error.message, "error");
   } finally {
     button.disabled = false;
+    rerunButton.disabled = false;
     button.textContent = "Run comparison";
   }
+}
+
+el("compare-form").addEventListener("submit", event => {
+  event.preventDefault();
+  const selected = [...el("personas").querySelectorAll("input:checked")].map(input => input.value);
+  if (selected.length < 2) return setStatus("Select at least two personas.", "error");
+  lastRequest = {
+    task: el("task").value,
+    context: el("context").value || null,
+    persona_names: selected,
+    timeout: Number(el("timeout").value),
+    max_tool_calls: Number(el("tool-limit").value),
+  };
+  runComparison(lastRequest);
 });
 
-el("rerun").addEventListener("click", () => el("compare-form").requestSubmit());
+el("rerun").addEventListener("click", () => {
+  if (lastRequest) runComparison(lastRequest);
+});
 el("export-json").addEventListener("click", () => {
   if (!report) return;
   download("agent-comparison.json", "application/json", JSON.stringify(reportForExport(), null, 2) + "\n");

@@ -3,7 +3,6 @@
 import concurrent.futures
 import fnmatch
 import json
-import math
 import os
 from pathlib import Path
 import re
@@ -249,13 +248,16 @@ def run_comparison(task, persona_names, context=None, timeout=30, max_tool_calls
         raise ValueError("task is required")
     if not isinstance(persona_names, (list, tuple)) or len(persona_names) < 2:
         raise ValueError("select at least two personas")
-    if not math.isfinite(timeout) or not 0 < timeout <= 300:
+    if any(not isinstance(name, str) for name in persona_names):
+        raise ValueError("persona selections must be names")
+    if len(set(persona_names)) != len(persona_names):
+        raise ValueError("persona selections must be unique")
+    if (not isinstance(timeout, (int, float)) or isinstance(timeout, bool)
+            or not 0 < timeout <= 300):
         raise ValueError("timeout must be between 0 and 300 seconds")
     if type(max_tool_calls) is not int or max_tool_calls < 1:
         raise ValueError("max_tool_calls must be a positive integer")
     personas = {persona["name"]: persona for persona in load_personas()}
-    if len(set(persona_names)) != len(persona_names):
-        raise ValueError("persona selections must be unique")
     unknown = [name for name in persona_names if name not in personas]
     if unknown:
         raise ValueError(f"unknown persona: {', '.join(unknown)}")
@@ -264,10 +266,6 @@ def run_comparison(task, persona_names, context=None, timeout=30, max_tool_calls
         raise ValueError("workspace must be a directory")
     if context is not None and not isinstance(context, str):
         raise ValueError("context must be a string")
-    if not isinstance(timeout, (int, float)) or isinstance(timeout, bool) or not math.isfinite(timeout):
-        raise ValueError("timeout must be a finite number")
-    if any(not isinstance(name, str) for name in persona_names):
-        raise ValueError("persona selections must be names")
     identifier = uuid.uuid4().hex[:12]
     output_root = Path(output_dir or ROOT / "comparison-runs").resolve()
     artifact_root = output_root / identifier
@@ -309,6 +307,10 @@ def export_markdown(report):
             for event in tool_events:
                 data = event.get("data", {})
                 lines.append(f"- `{data.get('name', 'tool')}` — {event['label']}")
+                details = {key: data[key] for key in ("arguments", "result") if key in data}
+                if details:
+                    lines.extend(["", "```json",
+                                  json.dumps(details, ensure_ascii=False, indent=2), "```"])
         else:
             lines.append("No tool calls.")
         lines.extend(["", "### Produced files", ""])

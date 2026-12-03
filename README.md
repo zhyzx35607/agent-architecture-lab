@@ -32,8 +32,10 @@ python -m agent_architecture_lab.agent_comparison run \
   --task "Inspect this repository and summarize its entry points." \
   --personas architecture_mapper code_scout \
   --context "Focus on evidence for maintainers." \
-  --workspace . --timeout 30 --max-tool-calls 10
+  --workspace . --timeout 30 --max-tool-calls 10 --output-dir comparisons
 ```
+
+The command writes `comparisons/<id>.json` and `comparisons/<id>.md`, with each persona's generated files under `comparisons/<id>/<persona>/`. Add `--json` to print the full report to stdout.
 
 Start the browser workspace separately:
 
@@ -42,7 +44,7 @@ mkdir -p traces
 python -m replay_viewer --traces ./traces
 ```
 
-Open `http://127.0.0.1:8765/` for the comparison workspace and `http://127.0.0.1:8765/replay` for trace replay. The deterministic adapters and a repository-inspection walkthrough are in [agent_comparison](agent_architecture_lab/agent_comparison/WALKTHROUGH.md).
+Open `http://127.0.0.1:8765/` for the comparison workspace and `http://127.0.0.1:8765/replay` for trace replay. Browser reports and generated persona files are saved under `traces/comparisons/`. The deterministic adapters and a repository-inspection walkthrough are in [agent_comparison](agent_architecture_lab/agent_comparison/WALKTHROUGH.md).
 
 Run an individual offline demo with `python demo.py` inside its project directory. Every demo also accepts `--trace path.json`.
 

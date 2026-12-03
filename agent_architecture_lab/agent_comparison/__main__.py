@@ -51,6 +51,24 @@ def main(argv=None):
         for agent in report["agents"]:
             print(f"\n{agent['name']} · {agent['status']} · {agent['elapsed_seconds']:.3f}s")
             print(agent["answer"] or agent.get("error", "No answer"))
+            tool_events = [event for event in agent["events"] if event["kind"] == "tool_call"]
+            print("Tool activity:")
+            if tool_events:
+                for event in tool_events:
+                    data = event["data"]
+                    print(f"  {data.get('name', 'tool')} · {event['label']}")
+                    print("  " + json.dumps(
+                        {key: data[key] for key in ("arguments", "result") if key in data},
+                        ensure_ascii=False,
+                    ))
+            else:
+                print("  No tool calls.")
+            print("Produced files:")
+            if agent["artifacts"]:
+                for artifact in agent["artifacts"]:
+                    print(f"  {artifact['path']}")
+            else:
+                print("  No files produced.")
         print(f"\nJSON report: {json_path}")
         print(f"Markdown report: {markdown_path}")
     return 0 if all(agent["status"] == "complete" for agent in report["agents"]) else 1

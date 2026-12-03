@@ -35,6 +35,10 @@ class AgentComparisonTests(unittest.TestCase):
             self.assertTrue(any(event["kind"] == "tool_call" for event in second["events"]))
             self.assertNotEqual(first["answer"], second["answer"])
             self.assertTrue(first["artifacts"] and second["artifacts"])
+            scout_answer = next(agent["answer"] for agent in report["agents"]
+                                if agent["name"] == "code_scout")
+            self.assertIn("replay_viewer/__init__.py", scout_answer)
+            self.assertIn("shared_sdk/trace.py", scout_answer)
             for agent in report["agents"]:
                 artifact = agent["artifacts"][0]
                 self.assertTrue((Path(directory) / "artifacts" / report["id"]

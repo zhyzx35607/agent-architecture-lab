@@ -8,9 +8,9 @@ def main():
     request = json.load(sys.stdin)
     if request.get("phase") == "plan":
         json.dump({"tool_calls": [
-            {"name": "search_text", "arguments": {"query": "def call_tool(", "pattern": "*.py", "limit": 1}},
-            {"name": "search_text", "arguments": {"query": "def make_server(", "pattern": "*.py", "limit": 1}},
-            {"name": "search_text", "arguments": {"query": "def write_trace(", "pattern": "*.py", "limit": 1}},
+            {"name": "search_text", "arguments": {"query": "def call_tool(", "pattern": "02-agent-handoff-runtime/*.py", "limit": 1}},
+            {"name": "search_text", "arguments": {"query": "def make_server(", "pattern": "replay_viewer/*.py", "limit": 1}},
+            {"name": "search_text", "arguments": {"query": "def write_trace(", "pattern": "shared_sdk/*.py", "limit": 1}},
             {"name": "read_file", "arguments": {"path": "shared_sdk/trace.py"}},
         ]}, sys.stdout)
         return

@@ -1,0 +1,20 @@
+name: Support triage with review brief
+model: offline
+parameters:
+  ticket:
+    type: string
+    required: true
+    description: Support ticket text to triage
+steps:
+  - id: triage_ticket
+    type: offline_triage
+    ticket: "{{input.ticket}}"
+  - id: write_review
+    type: write_markdown
+    path: support-review.md
+    content: |
+      # Support review
+
+      Ticket: {{input.ticket}}
+
+      Automated triage: {{triage_ticket}}

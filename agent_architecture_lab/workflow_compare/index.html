@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Compare Workflows · Agent Architecture Lab</title>
+<style>
+:root{color-scheme:light;--ink:#172521;--muted:#61716b;--line:#d7e1dc;--paper:#fff;--canvas:#f3f6f4;--green:#166b54;--mint:#e2f3ec;--red:#a33e43;--gold:#8a5b13}
+*{box-sizing:border-box}body{margin:0;background:var(--canvas);color:var(--ink);font:15px/1.5 system-ui,sans-serif}button,input,select,textarea{font:inherit;color:inherit}button{border:1px solid var(--line);background:var(--paper);border-radius:7px;padding:8px 12px;cursor:pointer}button:hover{border-color:#9ab6a9}button:disabled{opacity:.55;cursor:wait}button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid #8dcab2;outline-offset:1px}header{background:#132c25;color:white;padding:18px clamp(18px,4vw,50px);display:flex;align-items:center;justify-content:space-between;gap:20px}header h1{font-size:22px;margin:0;font-weight:650;letter-spacing:-.02em}header p{color:#bdcec6;margin:3px 0 0;font-size:13px}header nav{display:flex;gap:16px;flex-wrap:wrap}header a{color:#d2f0e1;text-decoration:none;border-bottom:1px solid #769d8c;font-size:13px;white-space:nowrap}main{max-width:1240px;margin:auto;padding:22px clamp(14px,3vw,38px) 40px}.panel{background:var(--paper);border:1px solid var(--line);border-radius:11px;padding:16px;margin-bottom:14px}.panel h2{font-size:17px;margin:0}.muted{font-size:13px;color:var(--muted)}.panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:13px}.panel-head p{margin:4px 0 0}.controls{display:grid;grid-template-columns:1fr 1fr;gap:12px}.controls label,.save-controls label{display:grid;gap:5px;color:var(--muted);font-size:12px;font-weight:650}.controls select,.save-controls input,.save-controls select,textarea{width:100%;border:1px solid var(--line);background:#fff;border-radius:6px;padding:9px 10px}.input-grid{display:grid;grid-template-columns:minmax(280px,1fr) minmax(260px,1fr);gap:14px;align-items:start}.input-grid textarea{min-height:144px;resize:vertical;font:13px/1.5 ui-monospace,monospace}.previews{display:grid;grid-template-columns:1fr 1fr;gap:10px}.preview{border:1px solid var(--line);border-radius:8px;overflow:hidden}.preview h3{margin:0;padding:9px 11px;background:#f7faf8;font-size:13px;border-bottom:1px solid var(--line)}.preview pre,.output pre,.diff pre{margin:0;padding:12px;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.55 ui-monospace,monospace}.preview pre{min-height:95px}.warning{display:none;color:var(--red);font-size:12px;margin:8px 0 0}.actions,.save-controls{display:flex;align-items:end;gap:9px;flex-wrap:wrap}.actions{margin-top:14px}.actions .spacer{flex:1}.save-controls label{min-width:210px;flex:1}.primary{background:var(--green);color:#fff;border-color:var(--green);font-weight:650}.status{min-height:20px;color:var(--muted);font-size:13px;margin:0 0 12px}.status.error{color:var(--red)}.status.success{color:var(--green)}.results{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}.result-card{min-width:0;background:var(--paper);border:1px solid var(--line);border-radius:11px;overflow:hidden}.result-head{padding:14px 16px;background:#f7faf8;border-bottom:1px solid var(--line);display:flex;align-items:start;justify-content:space-between;gap:10px}.result-head h2{font-size:16px;margin:0}.result-head a{color:var(--green);font-size:12px;white-space:nowrap}.result-body{padding:14px 16px}.metric-row{display:flex;flex-wrap:wrap;gap:7px;margin:0 0 12px}.metric{font-size:11px;padding:4px 8px;background:var(--mint);color:var(--green);border-radius:99px}.output{border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-bottom:12px}.output h3,.steps h3{font-size:13px;margin:0;padding:9px 11px;background:#fafcfa;border-bottom:1px solid var(--line)}.steps{border:1px solid var(--line);border-radius:8px;overflow:hidden}.step{padding:9px 11px;border-bottom:1px solid var(--line)}.step:last-child{border-bottom:0}.step-title{display:flex;gap:8px;align-items:center;font-size:12px;font-weight:650}.step-title span:first-child{flex:1}.badge{font-size:10px;color:var(--muted);background:#eef2ef;padding:2px 7px;border-radius:99px;font-weight:500}.badge.complete{color:var(--green);background:var(--mint)}.badge.error{color:var(--red);background:#fbebeb}.step pre{margin:7px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;color:#50625b;font:11px/1.5 ui-monospace,monospace;max-height:130px;overflow:auto}.diff{border:1px solid var(--line);border-radius:8px;overflow:auto;max-height:480px}.diff-line{display:block;padding:1px 10px;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.55 ui-monospace,monospace}.diff-line.same{color:#61716b}.diff-line.add{background:#e6f5ec;color:#135b3e}.diff-line.remove{background:#fff0ef;color:#8f3035}.empty{border:1px dashed #bdcbc3;border-radius:8px;padding:20px;color:var(--muted);text-align:center}.hidden{display:none!important}@media(max-width:800px){.input-grid,.results{grid-template-columns:1fr}}@media(max-width:600px){header{align-items:flex-start;flex-direction:column;gap:8px}.controls,.previews{grid-template-columns:1fr}.panel-head{align-items:flex-start;flex-direction:column}}
+</style>
+<header>
+  <div><h1>Compare workflows</h1><p>Run two saved designs against the same input and inspect their real outputs.</p></div>
+  <nav aria-label="Workflow tools"><a href="/">Workflow Studio</a><a href="/canvas">Agent Workflow Canvas</a></nav>
+</header>
+<main>
+  <section class="panel" aria-labelledby="setup-heading">
+    <div class="panel-head"><div><h2 id="setup-heading">Set up a comparison</h2><p class="muted">Choose saved workflows, then supply the same text input for both runs.</p></div></div>
+    <div class="controls">
+      <label>First workflow<select id="left-workflow"><option value="">Choose a saved workflow</option></select></label>
+      <label>Second workflow<select id="right-workflow"><option value="">Choose a saved workflow</option></select></label>
+    </div>
+    <div class="input-grid" style="margin-top:14px">
+      <label class="muted" for="shared-input">Shared input<textarea id="shared-input" spellcheck="false" aria-describedby="input-help" placeholder="Paste or type the input both workflows should receive."></textarea><span id="input-help" class="muted">The same text is mapped to every input declared by each workflow.</span></label>
+      <div><div class="previews">
+        <section class="preview"><h3 id="left-preview-title">First mapped input</h3><pre id="left-preview">Choose a workflow to preview its mapped input.</pre></section>
+        <section class="preview"><h3 id="right-preview-title">Second mapped input</h3><pre id="right-preview">Choose a workflow to preview its mapped input.</pre></section>
+      </div><p id="input-warning" class="warning" role="status"></p></div>
+    </div>
+    <div class="actions"><button id="compare" class="primary">Run comparison</button><span class="spacer"></span><span class="muted">Runs are saved to the normal run history.</span></div>
+  </section>
+  <p id="status" class="status" role="status" aria-live="polite"></p>
+  <section class="panel" aria-labelledby="saved-heading">
+    <div class="panel-head"><div><h2 id="saved-heading">Saved comparisons</h2><p class="muted">Name a result to come back to it later.</p></div></div>
+    <div class="save-controls"><label>Saved comparison<select id="saved-comparison"><option value="">Choose a saved comparison</option></select></label><button id="load-comparison">Load</button><label>Comparison name<input id="comparison-name" autocomplete="off" placeholder="e.g. ticket triage approaches"></label><button id="save-comparison">Save comparison</button><a id="export-comparison" class="hidden" download>Export Markdown</a></div>
+  </section>
+  <section id="results-section" class="hidden" aria-label="Comparison results">
+    <div class="panel"><div class="panel-head"><div><h2>Output diff</h2><p class="muted">Lines shared by both outputs stay neutral; removed and added lines are highlighted.</p></div></div><div id="diff" class="diff"></div></div>
+    <div id="results" class="results"></div>
+  </section>
+</main>
+<script>
+"use strict";
+const byId = id => document.getElementById(id);
+const workflowCache = new Map();
+let currentComparison = null;
+let workflowNames = [];
+
+function status(message, kind = "") {
+  const node = byId("status");
+  node.textContent = message;
+  node.className = "status" + (kind ? " " + kind : "");
+}
+function format(value) {
+  if (typeof value === "string") return value;
+  if (value === undefined) return "";
+  return JSON.stringify(value, null, 2);
+}
+function inputsFor(workflow) {
+  if (!workflow) return [];
+  if (workflow.parameters && Object.keys(workflow.parameters).length) return Object.keys(workflow.parameters);
+  const found = [];
+  const scan = value => {
+    if (typeof value === "string") {
+      for (const match of value.matchAll(/\{\{\s*input\.([A-Za-z][A-Za-z0-9_-]*)\s*\}\}/g)) found.push(match[1]);
+    } else if (Array.isArray(value)) value.forEach(scan);
+    else if (value && typeof value === "object") Object.values(value).forEach(scan);
+  };
+  scan(workflow.steps);
+  return [...new Set(found)];
+}
+async function loadWorkflow(name) {
+  if (!name) return null;
+  if (workflowCache.has(name)) return workflowCache.get(name);
+  const response = await fetch("/api/workflows/" + encodeURIComponent(name));
+  const value = await response.json();
+  if (!response.ok) throw new Error(value.error || "Could not load workflow " + name);
+  workflowCache.set(name, value);
+  return value;
+}
+function sharedInput() { return byId("shared-input").value; }
+async function renderPreviews() {
+  const warning = byId("input-warning");
+  warning.style.display = "none";
+  try {
+    const input = sharedInput();
+    const [left, right] = await Promise.all([loadWorkflow(byId("left-workflow").value), loadWorkflow(byId("right-workflow").value)]);
+    for (const [side, workflow] of [["left", left], ["right", right]]) {
+      const name = byId(side + "-workflow").value;
+      byId(side + "-preview-title").textContent = (name || (side === "left" ? "First" : "Second")) + " mapped input";
+      const names = inputsFor(workflow);
+      const mapped = Object.fromEntries(names.map(key => [key, input]));
+      byId(side + "-preview").textContent = workflow ? format(mapped) || "{}" : "Choose a workflow to preview its mapped input.";
+    }
+  } catch (error) {
+    warning.textContent = error.message;
+    warning.style.display = "block";
+    byId("left-preview").textContent = byId("right-preview").textContent = "Could not load workflow input preview.";
+  }
+}
+function appendMetric(container, label, value) {
+  if (value === undefined || value === null || value === "") return;
+  const chip = document.createElement("span");
+  chip.className = "metric";
+  chip.textContent = label + " " + value;
+  container.append(chip);
+}
+function runMetrics(run) {
+  const row = document.createElement("div");
+  row.className = "metric-row";
+  appendMetric(row, "Duration", run.duration_ms === undefined ? undefined : run.duration_ms + " ms");
+  const usage = run.usage;
+  if (usage && typeof usage === "object") {
+    const records = Array.isArray(usage) ? usage : [usage];
+    for (const record of records) {
+      if (record && typeof record === "object") for (const [key, value] of Object.entries(record)) {
+        const label = key.replaceAll("_", " ").replace(/\b\w/g, char => char.toUpperCase());
+        const shown = typeof value === "number" && key.toLowerCase().includes("cost") ? "$" + value.toFixed(4) : typeof value === "object" ? JSON.stringify(value) : value;
+        appendMetric(row, label, shown);
+      }
+    }
+  }
+  return row;
+}
+function makeRunCard(side, run, fallbackName) {
+  const card = document.createElement("article");
+  card.className = "result-card";
+  const name = run.workflow?.name || run.workflow_name || run.workflow || fallbackName || "Workflow";
+  const header = document.createElement("div");
+  header.className = "result-head";
+  const title = document.createElement("h2");
+  title.textContent = name;
+  header.append(title);
+  if (run.run_url || run.run_id) {
+    const link = document.createElement("a");
+    link.href = run.run_url || "/runs/" + encodeURIComponent(run.run_id);
+    link.target = "_blank";
+    link.rel = "noopener";
+    link.textContent = "Open run details ↗";
+    header.append(link);
+  }
+  const body = document.createElement("div");
+  body.className = "result-body";
+  body.append(runMetrics(run));
+  const output = document.createElement("section");
+  output.className = "output";
+  const outputTitle = document.createElement("h3");
+  outputTitle.textContent = "Final output";
+  const pre = document.createElement("pre");
+  const steps = Array.isArray(run.steps) ? run.steps : [];
+  const completed = [...steps].reverse().find(step => step.status === "complete" && step.output !== undefined);
+  pre.textContent = format(run.final_output !== undefined ? run.final_output : completed?.output) || "No output was returned.";
+  output.append(outputTitle, pre);
+  body.append(output);
+  if (run.error) {
+    const error = document.createElement("p");
+    error.className = "warning";
+    error.style.display = "block";
+    error.textContent = run.error;
+    body.append(error);
+  }
+  const stepList = document.createElement("section");
+  stepList.className = "steps";
+  const stepHeading = document.createElement("h3");
+  const doneCount = steps.filter(step => step.status === "complete").length;
+  stepHeading.textContent = "Executed steps · " + doneCount + "/" + steps.length + " complete";
+  stepList.append(stepHeading);
+  if (!steps.length) {
+    const empty = document.createElement("div");
+    empty.className = "step muted";
+    empty.textContent = "No step details were recorded.";
+    stepList.append(empty);
+  }
+  for (const [index, step] of steps.entries()) {
+    const item = document.createElement("div");
+    item.className = "step";
+    const stepTitle = document.createElement("div");
+    stepTitle.className = "step-title";
+    const label = document.createElement("span");
+    label.textContent = (index + 1) + ". " + (step.step || step.id || "Step") + (step.type ? " · " + step.type : "");
+    const badge = document.createElement("span");
+    badge.className = "badge " + (step.status || "");
+    badge.textContent = step.status || "unknown";
+    stepTitle.append(label, badge);
+    item.append(stepTitle);
+    if (step.output !== undefined) {
+      const detail = document.createElement("pre");
+      detail.textContent = format(step.output);
+      item.append(detail);
+    }
+    stepList.append(item);
+  }
+  body.append(stepList);
+  card.append(header, body);
+  return card;
+}
+function renderDiff(diff) {
+  const target = byId("diff");
+  target.replaceChildren();
+  const lines = (diff || "No output differences.\n").split("\n");
+  if (lines.at(-1) === "") lines.pop();
+  for (const line of lines) {
+    const node = document.createElement("span");
+    const kind = line.startsWith("+") && !line.startsWith("+++") ? "add"
+      : line.startsWith("-") && !line.startsWith("---") ? "remove" : "same";
+    node.className = "diff-line " + kind;
+    node.textContent = line;
+    target.append(node);
+  }
+}
+function unpackComparison(value) {
+  return value.comparison || value.result || value;
+}
+function renderComparison(value) {
+  currentComparison = unpackComparison(value);
+  const comparison = currentComparison;
+  const left = comparison.left || comparison.runs?.[0] || {};
+  const right = comparison.right || comparison.runs?.[1] || {};
+  byId("results").replaceChildren(makeRunCard("left", left, comparison.left_name), makeRunCard("right", right, comparison.right_name));
+  renderDiff(comparison.diff);
+  byId("results-section").classList.remove("hidden");
+  const id = comparison.id || comparison.comparison_id;
+  const exportLink = byId("export-comparison");
+  exportLink.classList.toggle("hidden", !id);
+  if (id) exportLink.href = "/api/workflow-comparisons/" + encodeURIComponent(id) + "/export.md";
+  byId("comparison-name").value = comparison.name || "";
+  const leftName = comparison.left_name || left.workflow;
+  const rightName = comparison.right_name || right.workflow;
+  if (leftName) byId("left-workflow").value = leftName;
+  if (rightName) byId("right-workflow").value = rightName;
+  if (comparison.shared_input !== undefined) byId("shared-input").value = comparison.shared_input;
+  renderPreviews();
+}
+async function refreshComparisons(selected = "") {
+  const response = await fetch("/api/workflow-comparisons");
+  const values = await response.json();
+  if (!response.ok) throw new Error(values.error || "Could not load saved comparisons");
+  const select = byId("saved-comparison");
+  select.replaceChildren(new Option("Choose a saved comparison", ""), ...values.map(item => new Option(item.name || item.id, item.id)));
+  select.value = selected;
+}
+async function refreshWorkflows() {
+  const response = await fetch("/api/workflows");
+  const names = await response.json();
+  if (!response.ok) throw new Error("Could not list saved workflows");
+  workflowNames = names;
+  for (const id of ["left-workflow", "right-workflow"]) {
+    const select = byId(id);
+    const selected = select.value;
+    select.replaceChildren(new Option("Choose a saved workflow", ""), ...names.map(name => new Option(name, name)));
+    if (names.includes(selected)) select.value = selected;
+  }
+}
+byId("left-workflow").onchange = () => renderPreviews().catch(error => status(error.message, "error"));
+byId("right-workflow").onchange = () => renderPreviews().catch(error => status(error.message, "error"));
+byId("shared-input").oninput = () => renderPreviews();
+byId("compare").onclick = async () => {
+  const leftName = byId("left-workflow").value;
+  const rightName = byId("right-workflow").value;
+  if (!leftName || !rightName) return status("Choose two saved workflows first.", "error");
+  if (leftName === rightName) return status("Choose two different saved workflows.", "error");
+  const input = sharedInput();
+  const button = byId("compare");
+  button.disabled = true;
+  status("Running both workflows with the shared input…");
+  try {
+    const response = await fetch("/api/workflow-comparisons", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({left_name:leftName,right_name:rightName,shared_input:input})});
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "Could not compare workflows");
+    renderComparison(result);
+    const completed = result.left?.status === "finished" && result.right?.status === "finished";
+    status(completed ? "Both runs finished. Name the comparison to save it."
+      : "One or both runs failed. Review the run details before saving.", completed ? "success" : "error");
+    await refreshComparisons(result.id || result.comparison_id || currentComparison.id || "");
+  } catch (error) { status(error.message, "error"); }
+  finally { button.disabled = false; }
+};
+byId("save-comparison").onclick = async () => {
+  const id = currentComparison?.id || currentComparison?.comparison_id;
+  const name = byId("comparison-name").value.trim();
+  if (!id) return status("Run a comparison before saving it.", "error");
+  if (!name) return status("Enter a name for this comparison.", "error");
+  try {
+    const response = await fetch("/api/workflow-comparisons/" + encodeURIComponent(id) + "/save", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name})});
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "Could not save comparison");
+    renderComparison(result);
+    await refreshComparisons(id);
+    status("Saved comparison “" + name + "”.", "success");
+  } catch (error) { status(error.message, "error"); }
+};
+byId("load-comparison").onclick = async () => {
+  const id = byId("saved-comparison").value;
+  if (!id) return status("Choose a saved comparison to load.", "error");
+  try {
+    const response = await fetch("/api/workflow-comparisons/" + encodeURIComponent(id));
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "Could not load comparison");
+    renderComparison(result);
+    status("Loaded “" + (currentComparison.name || "saved comparison") + "”.", "success");
+  } catch (error) { status(error.message, "error"); }
+};
+Promise.all([refreshWorkflows(), refreshComparisons()]).then(renderPreviews).catch(error => status(error.message, "error"));
+</script>
+</html>

@@ -33,10 +33,12 @@ from agent_architecture_lab.workflow_canvas import (
 from agent_architecture_lab.workflow_canvas import (
     validate_workflow as validate_canvas_workflow,
 )
+from agent_architecture_lab.workflow_compare import ComparisonStore
 from shared_sdk.openai_stdlib import OpenAIClient
 
 _HTML = Path(__file__).with_name("index.html")
 _CANVAS_HTML = Path(__file__).parents[1] / "agent_architecture_lab" / "workflow_canvas" / "index.html"
+_COMPARE_HTML = Path(__file__).parents[1] / "agent_architecture_lab" / "workflow_compare" / "index.html"
 _WORKFLOW_DIR = "workflows"
 _STEP_ID = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*$")
 _TEMPLATE = re.compile(r"\{\{\s*((?:input\.)?[A-Za-z][A-Za-z0-9_-]*)\s*\}\}")
@@ -301,6 +303,7 @@ def make_server(directory=".", port=8766):
         raise ValueError("Expected a project directory")
     host = str(ipaddress.IPv4Address(0x7F000001))
     published = PublishedWorkflowStore(root, execute_workflow)
+    comparisons = ComparisonStore(root, execute_workflow)
     batches = {}
     batch_runs = {}
     full_runs = {}
@@ -399,6 +402,8 @@ def make_server(directory=".", port=8766):
             route = urlsplit(self.path)
             if route.path == "/":
                 self._send(200, "text/html; charset=utf-8", _HTML.read_bytes())
+            elif route.path == "/compare":
+                self._send(200, "text/html; charset=utf-8", _COMPARE_HTML.read_bytes())
             elif route.path == "/canvas":
                 self._send(200, "text/html; charset=utf-8", _CANVAS_HTML.read_bytes())
             elif route.path == "/api/canvas/example":
@@ -415,6 +420,12 @@ def make_server(directory=".", port=8766):
                 self._json(200, full_run_history())
             elif route.path.startswith("/api/workflows/"):
                 self._get_workflow(unquote(route.path.removeprefix("/api/workflows/")))
+            elif route.path == "/api/workflow-comparisons":
+                self._json(200, comparisons.list())
+            elif route.path.startswith("/api/workflow-comparisons/") and route.path.endswith("/export.md"):
+                self._export_comparison(route.path.split("/")[3])
+            elif route.path.startswith("/api/workflow-comparisons/"):
+                self._get_comparison(route.path.removeprefix("/api/workflow-comparisons/"))
             elif route.path.startswith("/api/batches/") and route.path.endswith("/export.csv"):
                 self._export_batch(route.path.split("/")[3])
             elif route.path.startswith("/api/batches/"):
@@ -572,11 +583,69 @@ def make_server(directory=".", port=8766):
                 self._json(404, {"error": "Route not found"})
 
         def _get_run(self, run_id):
-            record = published.get_run(run_id)
+            record = published.get_run(run_id) or comparisons.get_run(run_id)
             if record is None:
                 self._json(404, {"error": "Run not found"})
             else:
                 self._json(200, record)
+
+        def _saved_workflow(self, name):
+            if not isinstance(name, str) or not _WORKFLOW_NAME.fullmatch(name):
+                raise ValueError("Choose a saved workflow")
+            folder = root / _WORKFLOW_DIR
+            if folder.is_symlink():
+                raise ValueError("Workflow directory cannot be a symbolic link")
+            path = folder / f"{name}.yaml"
+            if not path.is_file() and (folder / f"{name}.yml").is_file():
+                path = folder / f"{name}.yml"
+            if not path.is_file() or path.is_symlink():
+                raise ValueError(f"Saved workflow not found: {name}")
+            return load_workflow(path)
+
+        def _create_comparison(self, payload):
+            if not isinstance(payload, dict):
+                raise TypeError("Choose two saved workflows and provide shared input text")
+            left_name = payload.get("left_name")
+            right_name = payload.get("right_name")
+            shared_input = payload.get("shared_input")
+            if not isinstance(shared_input, str):
+                raise TypeError("Shared input must be text")
+            left_workflow = self._saved_workflow(left_name)
+            right_workflow = self._saved_workflow(right_name)
+            result = comparisons.compare(left_name, left_workflow, right_name, right_workflow, shared_input)
+            self._json(201, result)
+
+        def _get_comparison(self, comparison_id):
+            parts = [unquote(part) for part in comparison_id.split("/") if part]
+            if not parts:
+                self._json(404, {"error": "Comparison not found"})
+                return
+            comparison = comparisons.get(parts[0])
+            if comparison is None:
+                self._json(404, {"error": "Comparison not found"})
+            elif len(parts) == 2 and parts[1] == "save":
+                self._json(405, {"error": "Use POST to save a comparison"})
+            elif len(parts) == 1:
+                self._json(200, comparison)
+            else:
+                self._json(404, {"error": "Route not found"})
+
+        def _save_comparison(self, comparison_id, payload):
+            if not isinstance(payload, dict) or not isinstance(payload.get("name"), str):
+                raise TypeError("Enter a name for this comparison")
+            comparison = comparisons.save(comparison_id, payload["name"])
+            if comparison is None:
+                self._json(404, {"error": "Comparison not found"})
+            else:
+                self._json(200, comparison)
+
+        def _export_comparison(self, comparison_id):
+            body = comparisons.export_markdown(comparison_id)
+            if body is None:
+                self._json(404, {"error": "Comparison not found"})
+                return
+            self._send(200, "text/markdown; charset=utf-8", body.encode("utf-8"),
+                       extra={"Content-Disposition": f'attachment; filename="comparison-{comparison_id}.md"'})
 
         def _start_published_run(self, name, payload):
             if not isinstance(payload, dict):
@@ -693,6 +762,8 @@ def make_server(directory=".", port=8766):
                 return
             with state_lock:
                 run = deepcopy(batch_runs.get(run_id))
+            if run is None:
+                run = comparisons.get_run(run_id)
             if run is None:
                 self._json(404, {"error": "Run not found"})
                 return

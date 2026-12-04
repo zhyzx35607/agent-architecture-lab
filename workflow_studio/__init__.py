@@ -10,14 +10,23 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 import yaml
 
-from shared_sdk.openai_stdlib import OpenAIClient
+from agent_architecture_lab.published_workflows.store import (
+    PublishedWorkflowStore,
+    openapi_document,
+)
 from agent_architecture_lab.workflow_canvas import (
     dump_workflow as dump_canvas_workflow,
+)
+from agent_architecture_lab.workflow_canvas import (
     load_workflow as load_canvas_workflow,
+)
+from agent_architecture_lab.workflow_canvas import (
     run_workflow as run_canvas_workflow,
+)
+from agent_architecture_lab.workflow_canvas import (
     validate_workflow as validate_canvas_workflow,
 )
-from agent_architecture_lab.published_workflows.store import PublishedWorkflowStore, openapi_document
+from shared_sdk.openai_stdlib import OpenAIClient
 
 _HTML = Path(__file__).with_name("index.html")
 _CANVAS_HTML = Path(__file__).parents[1] / "agent_architecture_lab" / "workflow_canvas" / "index.html"
@@ -34,7 +43,7 @@ _IGNORED_DIRS = {".git", ".pytest_cache", "__pycache__", "node_modules", "target
 def validate_workflow(workflow):
     """Validate the deliberately small YAML workflow format."""
     if not isinstance(workflow, dict):
-        raise ValueError("Workflow must be a YAML mapping")
+        raise TypeError("Workflow must be a YAML mapping")
     if not isinstance(workflow.get("name"), str) or not workflow["name"].strip():
         raise ValueError("Workflow needs a name")
     if not isinstance(workflow.get("model", "gpt-4o-mini"), str) or not workflow.get("model", "gpt-4o-mini").strip():
@@ -46,7 +55,7 @@ def validate_workflow(workflow):
     seen = set()
     for step in steps:
         if not isinstance(step, dict):
-            raise ValueError("Each step must be a YAML mapping")
+            raise TypeError("Each step must be a YAML mapping")
         identifier = step.get("id")
         if not isinstance(identifier, str) or not _STEP_ID.fullmatch(identifier):
             raise ValueError("Step ids must start with a letter and contain only letters, digits, _ or -")
@@ -273,12 +282,12 @@ def make_server(directory=".", port=8766):
                 return
             try:
                 self._json(200, load_workflow(path))
-            except (OSError, ValueError, yaml.YAMLError, RecursionError):
+            except (OSError, TypeError, ValueError, yaml.YAMLError, RecursionError):
                 self._json(422, {"error": "Workflow YAML is invalid"})
 
         def _save_workflow(self, payload):
             if not isinstance(payload, dict):
-                raise ValueError("Expected a workflow and file name")
+                raise TypeError("Expected a workflow and file name")
             name = payload.get("name")
             workflow = validate_workflow(payload.get("workflow"))
             if not isinstance(name, str) or not _WORKFLOW_NAME.fullmatch(name):
@@ -295,7 +304,7 @@ def make_server(directory=".", port=8766):
 
         def _publish_workflow(self, payload):
             if not isinstance(payload, dict):
-                raise ValueError("Expected an endpoint name and workflow")
+                raise TypeError("Expected an endpoint name and workflow")
             workflow_name = payload.get("workflowName", payload.get("source_workflow"))
             workflow = payload.get("workflow")
             if workflow is None:
@@ -349,7 +358,7 @@ def make_server(directory=".", port=8766):
 
         def _start_published_run(self, name, payload):
             if not isinstance(payload, dict):
-                raise ValueError("Expected an inputs object")
+                raise TypeError("Expected an inputs object")
             record = published.start_run(unquote(name), payload.get("inputs", {}))
             if record is None:
                 self._json(404, {"error": "Published workflow not found"})
@@ -359,7 +368,7 @@ def make_server(directory=".", port=8766):
 
         def _run(self, payload):
             if not isinstance(payload, dict):
-                raise ValueError("Expected a workflow mapping")
+                raise TypeError("Expected a workflow mapping")
             workflow = validate_workflow(payload.get("workflow"))
             self.send_response(200)
             self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
@@ -369,11 +378,8 @@ def make_server(directory=".", port=8766):
             self.end_headers()
 
             def send(event):
-                try:
-                    self.wfile.write((json.dumps(event, ensure_ascii=False) + "\n").encode("utf-8"))
-                    self.wfile.flush()
-                except (BrokenPipeError, ConnectionResetError):
-                    raise
+                self.wfile.write((json.dumps(event, ensure_ascii=False) + "\n").encode("utf-8"))
+                self.wfile.flush()
 
             try:
                 execute_workflow(workflow, root, send)
@@ -387,22 +393,22 @@ def make_server(directory=".", port=8766):
 
         def _import_canvas(self, payload):
             if not isinstance(payload, dict) or not isinstance(payload.get("yaml"), str):
-                raise ValueError("Provide workflow YAML as text")
+                raise TypeError("Provide workflow YAML as text")
             self._json(200, load_canvas_workflow(payload["yaml"]))
 
         def _export_canvas(self, payload):
             if not isinstance(payload, dict):
-                raise ValueError("Provide a workflow mapping")
+                raise TypeError("Provide a workflow mapping")
             workflow = validate_canvas_workflow(payload.get("workflow"))
             self._json(200, {"yaml": dump_canvas_workflow(workflow)})
 
         def _run_canvas(self, payload):
             if not isinstance(payload, dict):
-                raise ValueError("Provide a workflow mapping")
+                raise TypeError("Provide a workflow mapping")
             workflow = validate_canvas_workflow(payload.get("workflow"))
             inputs = payload.get("inputs", {})
             if not isinstance(inputs, dict):
-                raise ValueError("Workflow inputs must be a JSON object")
+                raise TypeError("Workflow inputs must be a JSON object")
             self.send_response(200)
             self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
             self.send_header("Cache-Control", "no-store")

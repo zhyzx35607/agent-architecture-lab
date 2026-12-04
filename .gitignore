@@ -5,6 +5,7 @@ __pycache__/
 .coverage
 .ci-bin/
 .workflow-smoke/
+.agent-lab/
 
 # Local verification sandboxes and exported traces
 .verify-temp/

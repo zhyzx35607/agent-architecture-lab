@@ -3,11 +3,11 @@
 import json
 import os
 import re
-from http.client import HTTPConnection
-from pathlib import Path
 import socket
 import subprocess
 import sys
+from http.client import HTTPConnection
+from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
 from time import sleep

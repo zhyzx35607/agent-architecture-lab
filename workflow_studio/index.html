@@ -7,6 +7,7 @@
 :root{color-scheme:light;--ink:#172521;--muted:#61716b;--line:#d7e1dc;--paper:#fff;--canvas:#f3f6f4;--green:#166b54;--mint:#e2f3ec;--red:#a33e43;--gold:#8a5b13}
 *{box-sizing:border-box}body{margin:0;background:var(--canvas);color:var(--ink);font:15px/1.45 "DM Sans",system-ui,sans-serif}button,input,select,textarea{font:inherit;color:inherit}button{border:1px solid var(--line);background:var(--paper);border-radius:7px;padding:8px 12px;cursor:pointer}button:hover{border-color:#9ab6a9}button:disabled{opacity:.55;cursor:wait}button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid #8dcab2;outline-offset:1px}header{background:#132c25;color:white;padding:18px clamp(18px,4vw,50px);display:flex;align-items:center;justify-content:space-between;gap:20px}header h1{font-size:22px;margin:0;font-weight:650;letter-spacing:-.02em}header p{color:#bdcec6;margin:3px 0 0;font-size:13px}header a{color:#d2f0e1;text-decoration:none;border-bottom:1px solid #769d8c;font-size:13px;white-space:nowrap}main{max-width:1440px;margin:auto;padding:22px clamp(14px,3vw,38px) 40px}.toolbar,.settings,.panel{background:var(--paper);border:1px solid var(--line);border-radius:11px}.toolbar{padding:12px;display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-bottom:14px}.toolbar select{min-width:180px}.toolbar input{width:180px}.toolbar .spacer{flex:1}input,select,textarea{border:1px solid var(--line);background:#fff;border-radius:6px;padding:8px 10px}label{display:grid;gap:5px;font-size:12px;color:var(--muted);font-weight:650;letter-spacing:.02em}.settings{padding:12px 14px;display:flex;gap:16px;align-items:end;margin-bottom:14px}.settings label:first-child{flex:1}.settings input{width:100%}.settings label:last-child{width:min(220px,40%)}.primary{background:var(--green);color:white;border-color:var(--green);font-weight:650}.run{padding-inline:20px}.layout{display:grid;grid-template-columns:minmax(320px,1.05fr) minmax(320px,.95fr);gap:14px;align-items:start}.panel{padding:16px}.panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}.panel h2{font-size:17px;margin:0}.panel-head p{font-size:12px;color:var(--muted);margin:4px 0 0}.steps{display:grid;gap:10px}.step{border:1px solid var(--line);border-radius:9px;padding:12px;background:#fcfdfc}.step-head{display:flex;align-items:center;gap:8px;margin-bottom:10px}.step-num{width:25px;height:25px;border-radius:50%;background:var(--mint);color:var(--green);display:grid;place-items:center;font-weight:700;font-size:12px}.step-name{font-weight:650;flex:1}.step-type{font-size:11px;color:var(--muted);background:#f0f3f1;border-radius:99px;padding:3px 8px}.move{padding:4px 8px;font-size:13px}.remove{padding:4px 8px;color:var(--red)}.step-fields{display:grid;gap:9px}.step-fields input,.step-fields textarea{width:100%}.step-fields textarea{min-height:84px;resize:vertical}.add-row{display:flex;gap:8px;margin-top:11px}.add-row select{flex:1}.muted{color:var(--muted);font-size:13px}.outputs{display:grid;gap:10px}.empty{border:1px dashed #bdcbc3;border-radius:8px;padding:20px;color:var(--muted);text-align:center}.output{border:1px solid var(--line);border-radius:8px;overflow:hidden}.output-head{display:flex;align-items:center;gap:9px;padding:9px 11px;background:#f7faf8;border-bottom:1px solid var(--line)}.output-head strong{flex:1;font-size:13px}.badge{font-size:11px;color:var(--muted)}.badge.running{color:var(--gold)}.badge.complete{color:var(--green)}.badge.error{color:var(--red)}.output pre{margin:0;padding:12px;max-height:340px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.55 "IBM Plex Mono",ui-monospace,monospace}.output a{color:var(--green);font-size:12px}.status{min-height:20px;color:var(--muted);font-size:13px;margin:0 0 12px}.status.error{color:var(--red)}.status.success{color:var(--green)}@media(max-width:850px){.layout{grid-template-columns:1fr}.settings{align-items:stretch;flex-direction:column}.settings label:last-child{width:100%}}@media(max-width:540px){header{align-items:flex-start;flex-direction:column;gap:7px}.toolbar .spacer{display:none}.toolbar>*{flex:1}.toolbar input,.toolbar select{width:100%;min-width:0}.step-head{flex-wrap:wrap}.step-name{min-width:100px}}
 .parameters-panel,.published-panel{margin-bottom:14px}.parameter-list{display:grid;gap:9px}.parameter-row{display:grid;grid-template-columns:minmax(110px,1fr) 110px auto minmax(120px,1fr) minmax(150px,2fr) auto;gap:8px;align-items:end;border:1px solid var(--line);border-radius:8px;padding:10px}.parameter-row input,.parameter-row select{width:100%;min-width:0}.parameter-row .required-field{display:flex;align-items:center;gap:6px;padding:8px 0;white-space:nowrap}.parameter-row .required-field input{width:auto}.parameter-row button{color:var(--red)}.publish-controls{display:flex;gap:9px;align-items:end;flex-wrap:wrap}.publish-controls label{min-width:220px;flex:1}.published-tools{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:14px 0}.published-tools a{color:var(--green)}.curl-example{display:flex;gap:8px;align-items:start;margin-bottom:15px}.curl-example pre{flex:1;overflow:auto;margin:0;padding:11px;border-radius:7px;background:#f5f8f6;font:12px/1.5 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}.invoke-layout{display:grid;grid-template-columns:minmax(260px,.8fr) minmax(300px,1.2fr);gap:14px}.invoke-form{display:grid;gap:10px}.invoke-form input,.invoke-form textarea{width:100%}.invoke-form textarea{min-height:76px}.invoke-form label{color:var(--muted)}.invoke-result{min-height:100px;border:1px solid var(--line);border-radius:8px;padding:12px;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.55 ui-monospace,monospace}.history{display:grid;gap:7px;margin:0;padding:0;list-style:none}.history li{border:1px solid var(--line);border-radius:7px;padding:8px 10px;font-size:12px}.history li strong{margin-right:8px}.history li a{color:var(--green);margin-left:8px}@media(max-width:850px){.parameter-row{grid-template-columns:1fr 1fr}.parameter-row .description-field{grid-column:1/-1}.invoke-layout{grid-template-columns:1fr}}@media(max-width:540px){.parameter-row{grid-template-columns:1fr}.parameter-row .description-field{grid-column:auto}.curl-example{flex-direction:column}}
+.batch-panel{display:grid;gap:14px;margin-bottom:14px}.batch-controls{display:grid;grid-template-columns:minmax(180px,.7fr) minmax(240px,1.3fr);gap:14px;align-items:end}.batch-controls input[type=file]{width:100%}.mappings{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}.mapping{border:1px solid var(--line);border-radius:8px;padding:10px}.table-wrap{overflow:auto;border:1px solid var(--line);border-radius:8px}.data-table{width:100%;border-collapse:collapse;font-size:13px}.data-table th,.data-table td{text-align:left;vertical-align:top;padding:9px 10px;border-bottom:1px solid var(--line);min-width:90px}.data-table th{background:#f7faf8;color:var(--muted);font-size:11px;letter-spacing:.03em;position:sticky;top:0}.data-table tbody tr:last-child td{border-bottom:0}.preview-table td{white-space:pre-wrap;max-width:240px;overflow-wrap:anywhere}.batch-output{white-space:pre-wrap;overflow-wrap:anywhere;max-width:480px;max-height:180px;overflow:auto;font:12px/1.5 ui-monospace,monospace}.batch-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.batch-actions .spacer{flex:1}.row-error{color:var(--red);max-width:320px;white-space:pre-wrap}.run-link{color:var(--green);white-space:nowrap}.row-check{text-align:center!important;min-width:40px!important}.hidden{display:none!important}@media(max-width:850px){.batch-controls{grid-template-columns:1fr}}
 </style>
 <header>
   <div><h1>Workflow Studio</h1><p>Arrange project files, a model prompt, and a Markdown output.</p></div>
@@ -24,6 +25,7 @@
     <label>Save as <input id="save-name" autocomplete="off" value="release-briefing"></label>
     <button id="save">Save workflow</button>
     <button id="run" class="primary run">Run workflow</button>
+    <button id="open-batch">Run with CSV</button>
   </div>
   <p id="status" class="status" role="status" aria-live="polite"></p>
   <div class="settings">
@@ -34,11 +36,27 @@
     <div class="panel-head"><div><h2>Invocation parameters</h2><p class="muted">Add values callers can supply as <code>{{input.name}}</code> in step paths, prompts, or content.</p></div><button id="add-parameter" type="button">Add parameter</button></div>
     <div id="parameters" class="parameter-list"></div>
   </section>
+  <section id="batch-panel" class="panel batch-panel hidden" aria-labelledby="batch-heading">
+    <div class="panel-head"><div><h2 id="batch-heading">Run this workflow across a CSV</h2><p class="muted">Preview rows, map each invocation parameter to a CSV column, and review actual outputs.</p></div><button id="close-batch">Close</button></div>
+    <div class="batch-controls">
+      <label>Support-ticket CSV<input id="csv-file" type="file" accept=".csv,text/csv"></label>
+      <p id="csv-summary" class="muted">Select a CSV with a header row to preview and map its columns.</p>
+    </div>
+    <div id="csv-mappings" class="mappings"></div>
+    <div id="csv-preview" class="table-wrap hidden"></div>
+    <div class="batch-actions">
+      <button id="run-batch" class="primary" disabled>Run all rows</button>
+      <button id="rerun-selected" disabled>Rerun selected rows</button>
+      <a id="export-batch" class="run-link hidden" download>Export results CSV</a>
+      <span class="spacer"></span><span id="batch-progress" class="muted" role="status" aria-live="polite"></span>
+    </div>
+    <div id="batch-results" class="table-wrap hidden"></div>
+  </section>
   <div class="layout">
     <section class="panel">
       <div class="panel-head"><div><h2>Steps</h2><p class="muted">Each step receives outputs from earlier steps as <code>{{step_id}}</code>.</p></div></div>
       <div id="steps" class="steps"></div>
-      <div class="add-row"><select id="new-type" aria-label="Step type"><option value="read_file">Read file</option><option value="prompt_model">Prompt model</option><option value="write_markdown">Write Markdown</option></select><button id="add">Add step</button></div>
+      <div class="add-row"><select id="new-type" aria-label="Step type"><option value="read_file">Read file</option><option value="prompt_model">Prompt model</option><option value="offline_triage">Offline triage</option><option value="write_markdown">Write Markdown</option></select><button id="add">Add step</button></div>
     </section>
     <section class="panel">
       <div class="panel-head"><div><h2>Step outputs</h2><p class="muted">Live status and actual output from this run.</p></div></div>
@@ -72,6 +90,13 @@ let workflow = null;
 let running = false;
 let activePublished = null;
 let sourceWorkflow = "";
+let csvHeaders = [];
+let csvRows = [];
+let csvName = "";
+let columnMapping = {};
+let batchId = "";
+let batchData = null;
+let batchRunning = false;
 
 function setStatus(message, kind = "") {
   const status = byId("status");
@@ -96,8 +121,198 @@ function field(labelText, value, onInput, options = {}) {
 function slug(value) {
   return value.toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-|-$/g, "").slice(0, 64) || "workflow";
 }
+function workflowInputNames() {
+  const parameters = workflow.parameters && typeof workflow.parameters === "object" ? Object.keys(workflow.parameters) : [];
+  if (parameters.length) return parameters;
+  const names = new Set();
+  for (const step of workflow.steps) {
+    for (const value of Object.values(step)) {
+      if (typeof value !== "string") continue;
+      for (const match of value.matchAll(/\{\{\s*input\.([A-Za-z][A-Za-z0-9_-]*)\s*\}\}/g)) names.add(match[1]);
+    }
+  }
+  return [...names];
+}
+function parseCSV(text) {
+  const source = text.replace(/^\uFEFF/, "");
+  const records = [];
+  let row = [], value = "", quoted = false;
+  for (let i = 0; i < source.length; i++) {
+    const char = source[i];
+    if (char === '"') {
+      if (quoted && source[i + 1] === '"') { value += '"'; i++; }
+      else quoted = !quoted;
+    } else if (char === "," && !quoted) {
+      row.push(value); value = "";
+    } else if ((char === "\n" || char === "\r") && !quoted) {
+      if (char === "\r" && source[i + 1] === "\n") i++;
+      row.push(value); records.push(row); row = []; value = "";
+    } else value += char;
+  }
+  if (quoted) throw new Error("The CSV has an unclosed quoted field.");
+  row.push(value);
+  if (row.length > 1 || row[0] !== "" || records.length === 0) records.push(row);
+  while (records.length && records.at(-1).length === 1 && records.at(-1)[0] === "") records.pop();
+  if (records.length < 2) throw new Error("The CSV needs a header row and at least one data row.");
+  const headers = records[0].map(header => header.trim());
+  if (headers.some(header => !header)) throw new Error("Every CSV column needs a header.");
+  if (new Set(headers).size !== headers.length) throw new Error("CSV column headers must be unique.");
+  const rows = records.slice(1).map((record, index) => {
+    if (record.length !== headers.length) throw new Error(`CSV row ${index + 2} has ${record.length} columns; expected ${headers.length}.`);
+    return Object.fromEntries(headers.map((header, column) => [header, record[column]]));
+  });
+  return {headers, rows};
+}
+function element(tag, text, className = "") {
+  const item = document.createElement(tag);
+  if (text !== undefined) item.textContent = text;
+  if (className) item.className = className;
+  return item;
+}
+function renderMapping() {
+  const target = byId("csv-mappings");
+  target.replaceChildren();
+  const names = workflowInputNames();
+  if (!names.length) {
+    target.append(element("p", "Add an invocation parameter above, or use {{input.name}} in a step. Then map each input to a CSV column.", "muted"));
+    updateBatchControls();
+    return;
+  }
+  for (const name of names) {
+    const label = element("label", undefined, "mapping");
+    label.append(element("span", `Workflow input: ${name}`));
+    const select = document.createElement("select");
+    select.setAttribute("aria-label", `CSV column for ${name}`);
+    select.append(new Option("Choose a CSV column", ""), ...csvHeaders.map(header => new Option(header, header)));
+    select.value = columnMapping[name] || "";
+    select.onchange = () => { columnMapping[name] = select.value; updateBatchControls(); };
+    label.append(select);
+    target.append(label);
+  }
+  updateBatchControls();
+}
+function renderPreview() {
+  const target = byId("csv-preview");
+  target.replaceChildren();
+  if (!csvHeaders.length) { target.classList.add("hidden"); return; }
+  const table = element("table", undefined, "data-table preview-table");
+  const head = document.createElement("thead"), headRow = document.createElement("tr");
+  for (const header of csvHeaders) headRow.append(element("th", header));
+  head.append(headRow); table.append(head);
+  const body = document.createElement("tbody");
+  for (const row of csvRows.slice(0, 5)) {
+    const tr = document.createElement("tr");
+    for (const header of csvHeaders) tr.append(element("td", row[header]));
+    body.append(tr);
+  }
+  table.append(body); target.append(table); target.classList.remove("hidden");
+  byId("csv-summary").textContent = `${csvName} · ${csvRows.length} data rows · previewing ${Math.min(5, csvRows.length)}`;
+}
+function selectedRowIndexes() {
+  return [...byId("batch-results").querySelectorAll("input[data-row-index]:checked")].map(input => Number(input.dataset.rowIndex));
+}
+function batchFinished(data) {
+  return ["complete", "completed", "finished", "error", "failed"].includes(data.status)
+    || (data.rows.length > 0 && data.rows.every(row => ["complete", "completed", "error", "failed"].includes(row.status)));
+}
+function updateBatchControls() {
+  const names = workflowInputNames();
+  const mapped = names.length > 0 && names.every(name => csvHeaders.includes(columnMapping[name]));
+  byId("run-batch").disabled = batchRunning || !csvRows.length || !mapped;
+  byId("rerun-selected").disabled = batchRunning || !selectedRowIndexes().length;
+  byId("export-batch").classList.toggle("hidden", !batchId || batchRunning || !batchData || !batchFinished(batchData));
+  if (batchId) byId("export-batch").href = `/api/batches/${encodeURIComponent(batchId)}/export.csv`;
+}
+function formatOutput(value) {
+  return typeof value === "string" ? value : JSON.stringify(value, null, 2);
+}
+function renderBatchResults(data) {
+  const target = byId("batch-results");
+  target.replaceChildren();
+  if (!data || !Array.isArray(data.rows)) { target.classList.add("hidden"); return; }
+  const table = element("table", undefined, "data-table");
+  const head = document.createElement("thead"), header = document.createElement("tr");
+  const selectAll = document.createElement("input"); selectAll.type = "checkbox"; selectAll.setAttribute("aria-label", "Select all rows");
+  const selectCell = element("th", undefined, "row-check"); selectCell.append(selectAll); header.append(selectCell);
+  for (const title of ["Row", "Status", "Workflow outputs", "Failure", "Run"]) header.append(element("th", title));
+  head.append(header); table.append(head);
+  const body = document.createElement("tbody");
+  for (const row of [...data.rows].sort((a, b) => a.index - b.index)) {
+    const tr = document.createElement("tr");
+    const checkCell = element("td", undefined, "row-check");
+    const check = document.createElement("input"); check.type = "checkbox"; check.dataset.rowIndex = row.index;
+    check.setAttribute("aria-label", `Select CSV row ${row.index + 1}`); check.disabled = batchRunning;
+    check.onchange = updateBatchControls; checkCell.append(check); tr.append(checkCell);
+    tr.append(element("td", String(row.index + 1)));
+    tr.append(element("td", row.status || "queued", `badge ${row.status || "running"}`));
+    const outputCell = document.createElement("td");
+    const outputs = row.outputs && typeof row.outputs === "object" ? Object.entries(row.outputs) : [];
+    if (outputs.length) {
+      for (const [name, value] of outputs) {
+        outputCell.append(element("strong", name));
+        outputCell.append(element("pre", formatOutput(value), "batch-output"));
+      }
+    } else outputCell.textContent = batchRunning ? "Waiting for this row…" : "No step output";
+    tr.append(outputCell); tr.append(element("td", row.error || "", row.error ? "row-error" : ""));
+    const runCell = document.createElement("td");
+    if (row.run_url) {
+      const link = element("a", "Open run ↗", "run-link"); link.href = row.run_url;
+      link.target = "_blank"; link.rel = "noopener"; runCell.append(link);
+    } else runCell.textContent = "—";
+    tr.append(runCell); body.append(tr);
+  }
+  table.append(body); target.append(table); target.classList.remove("hidden");
+  selectAll.disabled = batchRunning;
+  selectAll.onchange = () => { target.querySelectorAll("input[data-row-index]").forEach(input => { input.checked = selectAll.checked; }); updateBatchControls(); };
+  const complete = data.rows.filter(row => ["complete", "completed", "error", "failed"].includes(row.status)).length;
+  byId("batch-progress").textContent = `${complete} of ${data.rows.length} rows complete`;
+  updateBatchControls();
+}
+async function jsonRequest(path, options) {
+  const response = await fetch(path, options);
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || "Batch request failed");
+  return result;
+}
+function setBatchBusy(value) {
+  batchRunning = value; updateBatchControls();
+  if (batchData) renderBatchResults(batchData);
+}
+async function watchBatch() {
+  try {
+    while (batchRunning) {
+      await new Promise(resolve => setTimeout(resolve, 350));
+      const data = await jsonRequest(`/api/batches/${encodeURIComponent(batchId)}`);
+      batchData = data; renderBatchResults(data);
+      if (batchFinished(data)) {
+        setBatchBusy(false);
+        const errors = data.rows.filter(row => ["error", "failed"].includes(row.status)).length;
+        setStatus(`Batch finished: ${data.rows.length - errors} succeeded, ${errors} failed.`, errors ? "error" : "success");
+      }
+    }
+  } catch (error) { setBatchBusy(false); setStatus(error.message, "error"); }
+}
+async function startBatch(rows, rerunIndexes = null) {
+  setBatchBusy(true);
+  byId("batch-progress").textContent = rerunIndexes ? `Rerunning ${rerunIndexes.length} selected rows…` : `Starting ${rows.length} rows…`;
+  setStatus(rerunIndexes ? "Rerunning selected rows…" : "Running workflow for CSV rows…");
+  try {
+    const body = rerunIndexes ? {indices: rerunIndexes}
+      : {workflow, rows, mapping: Object.fromEntries(workflowInputNames().map(name => [name, columnMapping[name]]))};
+    const path = rerunIndexes ? `/api/batches/${encodeURIComponent(batchId)}/rerun` : "/api/batch";
+    const data = await jsonRequest(path, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+    if (data.id) batchId = data.id;
+    batchData = data; renderBatchResults(data);
+    if (batchFinished(data)) {
+      setBatchBusy(false);
+      const errors = data.rows.filter(row => ["error", "failed"].includes(row.status)).length;
+      setStatus(`Batch finished: ${data.rows.length - errors} succeeded, ${errors} failed.`, errors ? "error" : "success");
+    } else watchBatch();
+  } catch (error) { setBatchBusy(false); setStatus(error.message, "error"); }
+}
 function freshId(type) {
-  const base = type === "read_file" ? "read_file" : type === "prompt_model" ? "prompt_model" : "write_markdown";
+  const base = type === "read_file" ? "read_file" : type === "prompt_model" ? "prompt_model"
+    : type === "offline_triage" ? "offline_triage" : "write_markdown";
   let id = base, suffix = 2;
   while (workflow.steps.some(step => step.id === id)) id = base + "_" + suffix++;
   return id;
@@ -119,7 +334,8 @@ function render() {
     name.textContent = step.id;
     const type = document.createElement("span");
     type.className = "step-type";
-    type.textContent = step.type === "read_file" ? "Read file" : step.type === "prompt_model" ? "Prompt model" : "Write Markdown";
+    type.textContent = step.type === "read_file" ? "Read file" : step.type === "prompt_model" ? "Prompt model"
+      : step.type === "offline_triage" ? "Offline triage" : "Write Markdown";
     const up = document.createElement("button");
     up.className = "move";
     up.textContent = "↑";
@@ -144,6 +360,8 @@ function render() {
       fields.append(field("Project file", step.path, value => { step.path = value; }, {list: "files"}));
     } else if (step.type === "prompt_model") {
       fields.append(field("Prompt", step.prompt, value => { step.prompt = value; }, {multiline: true}));
+    } else if (step.type === "offline_triage") {
+      fields.append(field("Ticket template", step.ticket, value => { step.ticket = value; }, {multiline: true}));
     } else {
       fields.append(field("Output Markdown path", step.path, value => { step.path = value; }));
       fields.append(field("Markdown content", step.content, value => { step.content = value; }, {multiline: true}));
@@ -220,6 +438,7 @@ function renderParameters() {
     row.append(nameField, typeField, requiredLabel, defaultField, descriptionField, remove);
     return row;
   }));
+  renderMapping();
 }
 function move(index, amount) {
   const next = index + amount;
@@ -235,6 +454,7 @@ function install(value, sourceName = "") {
   byId("save-name").value = slug(workflow.name);
   byId("publish-name").value = slug(workflow.name);
   render();
+  renderMapping();
   clearOutputs();
   setStatus("Workflow loaded.", "success");
 }
@@ -491,6 +711,7 @@ byId("add").onclick = () => {
   const id = freshId(type);
   const step = type === "read_file" ? {id, type, path: ""}
     : type === "prompt_model" ? {id, type, prompt: "Summarize {{read_file}} as concise Markdown."}
+    : type === "offline_triage" ? {id, type, ticket: "{{input.ticket}}"}
     : {id, type, path: "release-briefing.md", content: "{{prompt_model}}"};
   workflow.steps.push(step);
   render();
@@ -552,6 +773,35 @@ byId("run").onclick = async () => {
     if (!failed && !byId("status").textContent.startsWith("Workflow finished")) setStatus("Workflow ended without a completion event.", "error");
   } catch (error) { setStatus(error.message, "error"); }
   finally { running = false; byId("run").disabled = false; }
+};
+byId("open-batch").onclick = () => {
+  byId("batch-panel").classList.remove("hidden");
+  renderMapping();
+  byId("batch-panel").scrollIntoView({behavior: "smooth", block: "start"});
+};
+byId("close-batch").onclick = () => byId("batch-panel").classList.add("hidden");
+byId("csv-file").onchange = async event => {
+  const file = event.target.files[0];
+  if (!file) return;
+  try {
+    const parsed = parseCSV(await file.text());
+    csvHeaders = parsed.headers; csvRows = parsed.rows; csvName = file.name; columnMapping = {};
+    batchId = ""; batchData = null;
+    byId("batch-results").replaceChildren(); byId("batch-results").classList.add("hidden");
+    byId("batch-progress").textContent = "";
+    renderPreview(); renderMapping(); updateBatchControls();
+    setStatus(`Loaded ${csvRows.length} CSV rows. Map each invocation parameter to a column.`);
+  } catch (error) {
+    csvHeaders = []; csvRows = []; csvName = "";
+    byId("csv-preview").replaceChildren(); byId("csv-preview").classList.add("hidden");
+    byId("csv-summary").textContent = error.message;
+    renderMapping(); updateBatchControls(); setStatus(error.message, "error");
+  }
+};
+byId("run-batch").onclick = () => startBatch(csvRows);
+byId("rerun-selected").onclick = () => {
+  const indexes = selectedRowIndexes();
+  if (indexes.length) startBatch(null, indexes);
 };
 Promise.all([fetch("/api/files").then(response => response.json()), refreshWorkflows(), refreshPublished()])
   .then(([files]) => byId("files").replaceChildren(...files.map(file => new Option(file, file))))

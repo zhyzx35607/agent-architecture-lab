@@ -1,0 +1,11 @@
+name: Offline support ticket triage
+model: offline
+parameters:
+  ticket:
+    type: string
+    required: true
+    description: Support ticket text to triage
+steps:
+  - id: triage_ticket
+    type: offline_triage
+    ticket: "{{input.ticket}}"

@@ -4,6 +4,11 @@ import ipaddress
 import json
 import os
 import re
+import threading
+import uuid
+from copy import deepcopy
+from csv import DictWriter
+from io import StringIO
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
@@ -34,6 +39,7 @@ _WORKFLOW_DIR = "workflows"
 _STEP_ID = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*$")
 _TEMPLATE = re.compile(r"\{\{\s*((?:input\.)?[A-Za-z][A-Za-z0-9_-]*)\s*\}\}")
 _WORKFLOW_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
+_RUN_ID = re.compile(r"^[a-f0-9]{32}$")
 _TEXT_SUFFIXES = {"", ".cfg", ".csv", ".ini", ".json", ".md", ".py", ".rst",
                   ".toml", ".txt", ".yaml", ".yml"}
 _IGNORED_DIRS = {".git", ".pytest_cache", "__pycache__", "node_modules", "target",
@@ -67,6 +73,8 @@ def validate_workflow(workflow):
             field = "path"
         elif kind == "prompt_model":
             field = "prompt"
+        elif kind == "offline_triage":
+            field = "ticket"
         elif kind == "write_markdown":
             field = "path"
             if not isinstance(step.get("content"), str):
@@ -76,6 +84,21 @@ def validate_workflow(workflow):
         if not isinstance(step.get(field), str) or not step[field].strip():
             raise ValueError(f"Step {identifier} needs {field}")
     return workflow
+
+
+def workflow_inputs(workflow):
+    """Return declared invocation parameters, or infer input placeholders."""
+    validate_workflow(workflow)
+    parameters = workflow.get("parameters")
+    if isinstance(parameters, dict) and parameters:
+        return list(parameters)
+    names = []
+    for step in workflow["steps"]:
+        for value in step.values():
+            if isinstance(value, str):
+                names.extend(match.removeprefix("input.") for match in _TEMPLATE.findall(value)
+                             if match.startswith("input."))
+    return list(dict.fromkeys(names))
 
 
 def load_workflow(path):
@@ -151,6 +174,24 @@ def execute_workflow(workflow, directory, on_event=lambda event: None, input_val
             )
             output = result.text
             event = {"step": identifier, "type": kind, "status": "complete", "output": output}
+        elif kind == "offline_triage":
+            ticket = _render(step["ticket"], outputs, input_values).strip()
+            if not ticket:
+                raise ValueError("Ticket text is required")
+            text = ticket.casefold()
+            if any(word in text for word in ("refund", "invoice", "billing", "payment", "charge")):
+                category = "billing"
+            elif any(word in text for word in ("login", "sign in", "password", "locked out", "account")):
+                category = "account access"
+            elif any(word in text for word in ("error", "crash", "broken", "bug", "failed")):
+                category = "technical issue"
+            else:
+                category = "general support"
+            priority = "high" if any(word in text for word in (
+                "urgent", "outage", "service down", "cannot access", "can't access", "locked out"
+            )) else "normal"
+            output = json.dumps({"category": category, "priority": priority}, ensure_ascii=False)
+            event = {"step": identifier, "type": kind, "status": "complete", "output": output}
         else:
             content = _render(step["content"], outputs, input_values)
             output_path = _render(step["path"], outputs, input_values)
@@ -164,6 +205,42 @@ def execute_workflow(workflow, directory, on_event=lambda event: None, input_val
         outputs[identifier] = output
         on_event(event)
     return outputs
+
+
+def _row_inputs(workflow, original, mapping):
+    names = workflow_inputs(workflow)
+    if set(mapping) != set(names):
+        raise ValueError("Map every workflow input to a CSV column")
+    missing = [column for column in mapping.values() if column not in original]
+    if missing:
+        raise ValueError(f"CSV column not found: {missing[0]}")
+    return {name: original[column] for name, column in mapping.items()}
+
+
+def _batch_export(batch, workflow):
+    rows = batch["rows"]
+    fields = list(dict.fromkeys(column for row in rows for column in row["original"]))
+    outputs = []
+    for step in workflow["steps"]:
+        name = "output_" + step["id"]
+        while name in fields or name in outputs:
+            name = "output_" + name
+        outputs.append(name)
+    error_column = "error"
+    while error_column in fields or error_column in outputs:
+        error_column = "run_" + error_column
+    fields.extend(outputs)
+    fields.append(error_column)
+    buffer = StringIO(newline="")
+    writer = DictWriter(buffer, fieldnames=fields, extrasaction="ignore", lineterminator="\r\n")
+    writer.writeheader()
+    for row in rows:
+        result = dict(row["original"])
+        for step, column in zip(workflow["steps"], outputs):
+            result[column] = row["outputs"].get(step["id"], "")
+        result[error_column] = row.get("error", "")
+        writer.writerow(result)
+    return buffer.getvalue().encode("utf-8")
 
 
 def _read_json(handler):
@@ -180,6 +257,87 @@ def make_server(directory=".", port=8766):
         raise ValueError("Expected a project directory")
     host = str(ipaddress.IPv4Address(0x7F000001))
     published = PublishedWorkflowStore(root, execute_workflow)
+    batches = {}
+    batch_runs = {}
+    state_lock = threading.RLock()
+
+    def batch_status(batch):
+        statuses = {row["status"] for row in batch["rows"]}
+        if "running" in statuses:
+            return "running"
+        if "queued" in statuses:
+            return "queued"
+        return "complete"
+
+    def batch_view(batch):
+        with state_lock:
+            result = {key: value for key, value in batch.items() if key != "workflow"}
+            result["status"] = batch_status(batch)
+            return deepcopy(result)
+
+    def run_batch_rows(batch_id, indices):
+        for index in indices:
+            with state_lock:
+                batch = batches[batch_id]
+                row = batch["rows"][index]
+                run_id = uuid.uuid4().hex
+                row.update(status="running", outputs={}, error="", run_id=run_id,
+                           run_url=f"/runs/{run_id}")
+                batch_runs[run_id] = {"id": run_id, "status": "running", "workflow": batch["workflow"]["name"],
+                                      "events": [], "outputs": {}, "error": ""}
+
+            def record(event):
+                with state_lock:
+                    run = batch_runs[run_id]
+                    run["events"].append(deepcopy(event))
+                    if event.get("status") == "complete" and "step" in event:
+                        run["outputs"][event["step"]] = event.get("output", "")
+                        row["outputs"][event["step"]] = event.get("output", "")
+
+            try:
+                inputs = _row_inputs(batch["workflow"], row["original"], batch["mapping"])
+                outputs = execute_workflow(batch["workflow"], root, record, input_values=inputs)
+                with state_lock:
+                    row.update(status="complete", outputs=outputs)
+                    batch_runs[run_id].update(status="complete", outputs=deepcopy(outputs))
+            except Exception as exc:
+                message = str(exc).strip() or type(exc).__name__
+                message = message[:240]
+                with state_lock:
+                    row.update(status="error", error=message)
+                    batch_runs[run_id].update(status="error", error=message)
+            finally:
+                with state_lock:
+                    batch["status"] = batch_status(batch)
+
+    def start_batch(batch, indices):
+        threading.Thread(target=run_batch_rows, args=(batch["id"], list(indices)), daemon=True).start()
+
+    def new_batch(workflow, originals, mapping):
+        validate_workflow(workflow)
+        if not isinstance(mapping, dict) or any(not isinstance(key, str) or not isinstance(value, str)
+                                                for key, value in mapping.items()):
+            raise ValueError("Mapping must pair workflow inputs with CSV columns")
+        names = workflow_inputs(workflow)
+        if set(mapping) != set(names):
+            raise ValueError("Map every workflow input to a CSV column")
+        if not isinstance(originals, list) or not originals or len(originals) > 500:
+            raise ValueError("Choose between 1 and 500 CSV rows")
+        rows = []
+        for index, original in enumerate(originals):
+            if not isinstance(original, dict) or any(not isinstance(key, str) for key in original):
+                raise ValueError(f"CSV row {index + 1} must be a mapping of columns to values")
+            normalized = {key: "" if value is None else str(value) for key, value in original.items()}
+            _row_inputs(workflow, normalized, mapping)
+            rows.append({"index": index, "status": "queued", "original": normalized,
+                         "outputs": {}, "error": "", "run_id": "", "run_url": ""})
+        batch = {"id": uuid.uuid4().hex, "status": "queued", "mapping": dict(mapping),
+                 "input_names": names, "step_ids": [step["id"] for step in workflow["steps"]],
+                 "rows": rows, "workflow": deepcopy(workflow)}
+        with state_lock:
+            batches[batch["id"]] = batch
+        start_batch(batch, range(len(rows)))
+        return batch
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
@@ -205,12 +363,18 @@ def make_server(directory=".", port=8766):
                 self._json(200, self._workflows())
             elif route.path.startswith("/api/workflows/"):
                 self._get_workflow(unquote(route.path.removeprefix("/api/workflows/")))
+            elif route.path.startswith("/api/batches/") and route.path.endswith("/export.csv"):
+                self._export_batch(route.path.split("/")[3])
+            elif route.path.startswith("/api/batches/"):
+                self._get_batch(route.path.removeprefix("/api/batches/"))
             elif route.path == "/api/published-workflows":
                 self._json(200, [record["name"] for record in published.list()])
             elif route.path.startswith("/api/published-workflows/"):
                 self._get_published(route.path.removeprefix("/api/published-workflows/"), route.query)
             elif route.path.startswith("/api/runs/"):
                 self._get_run(unquote(route.path.removeprefix("/api/runs/")))
+            elif route.path.startswith("/runs/"):
+                self._run_detail(route.path.removeprefix("/runs/"))
             elif route.path == "/api/open":
                 self._open(parse_qs(route.query).get("path", [""])[0])
             else:
@@ -229,6 +393,10 @@ def make_server(directory=".", port=8766):
                     self._save_workflow(payload)
                 elif route.path == "/api/run":
                     self._run(payload)
+                elif route.path == "/api/batch":
+                    self._create_batch(payload)
+                elif route.path.startswith("/api/batches/") and route.path.endswith("/rerun"):
+                    self._rerun_batch(route.path.split("/")[3], payload)
                 elif self.path == "/api/canvas/import":
                     self._import_canvas(payload)
                 elif self.path == "/api/canvas/export":
@@ -391,6 +559,77 @@ def make_server(directory=".", port=8766):
                     pass
             self.close_connection = True
 
+        def _create_batch(self, payload):
+            if not isinstance(payload, dict):
+                raise ValueError("Expected a workflow, CSV rows and column mapping")
+            batch = new_batch(payload.get("workflow"), payload.get("rows"), payload.get("mapping"))
+            self._json(202, batch_view(batch))
+
+        def _get_batch(self, batch_id):
+            with state_lock:
+                batch = batches.get(batch_id)
+            if batch is None:
+                self._json(404, {"error": "Batch not found"})
+                return
+            self._json(200, batch_view(batch))
+
+        def _rerun_batch(self, batch_id, payload):
+            if not isinstance(payload, dict) or not isinstance(payload.get("indices"), list):
+                raise ValueError("Choose row indexes to rerun")
+            with state_lock:
+                batch = batches.get(batch_id)
+                if batch is None:
+                    self._json(404, {"error": "Batch not found"})
+                    return
+                indices = payload["indices"]
+                if not indices or any(type(index) is not int or index < 0 or index >= len(batch["rows"])
+                                      for index in indices):
+                    raise ValueError("Choose valid row indexes to rerun")
+                indices = list(dict.fromkeys(indices))
+                if any(batch["rows"][index]["status"] in {"queued", "running"} for index in indices):
+                    raise ValueError("Wait for selected rows to finish before rerunning")
+                for index in indices:
+                    batch["rows"][index].update(status="queued", outputs={}, error="", run_id="", run_url="")
+                batch["status"] = "queued"
+            start_batch(batch, indices)
+            self._json(202, batch_view(batch))
+
+        def _export_batch(self, batch_id):
+            with state_lock:
+                batch = batches.get(batch_id)
+                snapshot = deepcopy(batch) if batch is not None else None
+            if snapshot is None:
+                self._json(404, {"error": "Batch not found"})
+                return
+            body = _batch_export(snapshot, snapshot["workflow"])
+            self._send(200, "text/csv; charset=utf-8", body,
+                       extra={"Content-Disposition": f'attachment; filename="batch-{batch_id}.csv"'})
+
+        def _run_detail(self, run_id):
+            if not _RUN_ID.fullmatch(run_id):
+                self._json(400, {"error": "Invalid run id"})
+                return
+            with state_lock:
+                run = deepcopy(batch_runs.get(run_id))
+            if run is None:
+                self._json(404, {"error": "Run not found"})
+                return
+            import html
+            sections = []
+            for event in run["events"]:
+                if event.get("step") and event.get("status") == "complete":
+                    sections.append(f'<section><h2>{html.escape(event["step"])}</h2>'
+                                    f'<pre>{html.escape(str(event.get("output", "")))}</pre></section>')
+            if run.get("error"):
+                sections.append(f'<p class="error">{html.escape(run["error"])}</p>')
+            body = ("<!doctype html><meta charset=\"utf-8\"><title>Workflow run</title>"
+                    "<style>body{font:15px/1.5 system-ui;max-width:900px;margin:36px auto;padding:0 18px;color:#172521}"
+                    "section{border:1px solid #d7e1dc;border-radius:8px;padding:14px;margin:12px 0}"
+                    "pre{white-space:pre-wrap;overflow-wrap:anywhere}.error{color:#a33e43}</style>"
+                    f'<p><a href="/">Workflow Studio</a></p><h1>{html.escape(run["workflow"])} run</h1>'
+                    f'<p>Status: {html.escape(run["status"])}</p>{"".join(sections)}')
+            self._send(200, "text/html; charset=utf-8", body.encode("utf-8"))
+
         def _import_canvas(self, payload):
             if not isinstance(payload, dict) or not isinstance(payload.get("yaml"), str):
                 raise TypeError("Provide workflow YAML as text")
@@ -466,4 +705,5 @@ def make_server(directory=".", port=8766):
     return ThreadingHTTPServer((host, port), Handler)
 
 
-__all__ = ["dump_workflow", "execute_workflow", "load_workflow", "make_server", "validate_workflow"]
+__all__ = ["dump_workflow", "execute_workflow", "load_workflow", "make_server", "validate_workflow",
+           "workflow_inputs"]

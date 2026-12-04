@@ -1,4 +1,7 @@
+import csv
 import json
+import subprocess
+import sys
 import tempfile
 from http.client import HTTPConnection
 from pathlib import Path
@@ -8,7 +11,7 @@ from unittest import TestCase
 
 import yaml
 
-from workflow_studio import dump_workflow, load_workflow, make_server
+from workflow_studio import dump_workflow, load_workflow, make_server, workflow_inputs
 
 
 class WorkflowFormatTests(TestCase):
@@ -21,6 +24,13 @@ class WorkflowFormatTests(TestCase):
             ["read_file", "prompt_model", "write_markdown"],
         )
         self.assertEqual(yaml.safe_load(dump_workflow(workflow)), workflow)
+
+    def test_empty_parameter_map_infers_template_inputs(self):
+        workflow = {
+            "name": "CSV example", "parameters": {},
+            "steps": [{"id": "triage", "type": "offline_triage", "ticket": "{{input.ticket}}"}],
+        }
+        self.assertEqual(workflow_inputs(workflow), ["ticket"])
 
 
 class WorkflowStudioHttpTests(TestCase):
@@ -55,7 +65,7 @@ class WorkflowStudioHttpTests(TestCase):
         status, _, page = self.request("GET", "/")
         self.assertEqual(status, 200)
         for control in (b"Workflow Studio", b'id="steps"', b'id="save"', b'id="run"',
-                        b"Move step up", b"Step outputs"):
+                        b"Run with CSV", b"Move step up", b"Step outputs"):
             self.assertIn(control, page)
 
         status, _, files = self.request("GET", "/api/files")
@@ -164,3 +174,72 @@ class WorkflowStudioHttpTests(TestCase):
         status, _, body = self.request("GET", "/api/published-workflows/published-message/runs")
         self.assertEqual(status, 200)
         self.assertEqual(json.loads(body)[0]["run_id"], run_id)
+
+    def test_batch_mapping_progress_rerun_details_export_and_cli(self):
+        repository = Path(__file__).parents[1]
+        workflow = yaml.safe_load((repository / "workflows" / "offline-ticket-triage.yaml").read_text(encoding="utf-8"))
+        with (repository / "workflow_studio" / "support-tickets.csv").open(encoding="utf-8", newline="") as stream:
+            originals = list(csv.DictReader(stream))
+
+        status, _, body = self.request("POST", "/api/batch", {
+            "workflow": workflow, "rows": originals, "mapping": {"ticket": "description"}
+        })
+        self.assertEqual(status, 202, body.decode())
+        batch_id = json.loads(body)["id"]
+
+        def finished_batch():
+            for _ in range(100):
+                result, _, payload = self.request("GET", f"/api/batches/{batch_id}")
+                self.assertEqual(result, 200)
+                batch = json.loads(payload)
+                if batch["status"] == "complete":
+                    return batch
+                sleep(.01)
+            self.fail("Batch did not finish")
+
+        batch = finished_batch()
+        rows = batch["rows"]
+        self.assertEqual([row["index"] for row in rows], [0, 1, 2])
+        self.assertEqual([row["status"] for row in rows], ["complete", "complete", "error"])
+        self.assertEqual([row["original"]["ticket_id"] for row in rows], ["T-100", "T-101", "T-102"])
+        self.assertEqual(rows[0]["original"]["team"], "accounts")
+        self.assertIn('"category": "account access"', rows[0]["outputs"]["triage_ticket"])
+        self.assertIn('"category": "billing"', rows[1]["outputs"]["triage_ticket"])
+        self.assertEqual(rows[2]["error"], "Ticket text is required")
+
+        run_id = rows[0]["run_id"]
+        self.assertEqual(rows[0]["run_url"], f"/runs/{run_id}")
+        status, _, page = self.request("GET", rows[0]["run_url"])
+        self.assertEqual(status, 200)
+        self.assertIn(b"account access", page)
+
+        prior_ids = [row["run_id"] for row in rows]
+        status, _, body = self.request("POST", f"/api/batches/{batch_id}/rerun", {"indices": [1]})
+        self.assertEqual(status, 202, body.decode())
+        rerun = finished_batch()["rows"]
+        self.assertEqual(rerun[1]["status"], "complete")
+        self.assertNotEqual(rerun[1]["run_id"], prior_ids[1])
+        self.assertEqual(rerun[0]["run_id"], prior_ids[0])
+
+        status, headers, body = self.request("GET", f"/api/batches/{batch_id}/export.csv")
+        self.assertEqual(status, 200)
+        self.assertIn("text/csv", headers["Content-Type"])
+        exported = list(csv.DictReader(body.decode().splitlines()))
+        self.assertEqual([row["ticket_id"] for row in exported], ["T-100", "T-101", "T-102"])
+        self.assertEqual([row["team"] for row in exported], ["accounts", "billing", "platform"])
+        self.assertEqual(exported[0]["output_triage_ticket"], rows[0]["outputs"]["triage_ticket"])
+        self.assertEqual(exported[2]["error"], "Ticket text is required")
+
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary) / "cli-results.csv"
+            result = subprocess.run([
+                sys.executable, "-m", "workflow_studio", "run-csv",
+                "--workflow", str(repository / "workflows" / "offline-ticket-triage.yaml"),
+                "--csv", str(repository / "workflow_studio" / "support-tickets.csv"),
+                "--map", "ticket=description", "--directory", temporary, "--output", str(output),
+            ], cwd=repository, capture_output=True, text=True, check=True)
+            self.assertIn("2 complete, 1 failed", result.stdout)
+            with output.open(encoding="utf-8", newline="") as stream:
+                cli_rows = list(csv.DictReader(stream))
+            self.assertEqual([row["ticket_id"] for row in cli_rows], ["T-100", "T-101", "T-102"])
+            self.assertEqual(cli_rows[2]["error"], "Ticket text is required")

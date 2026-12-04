@@ -1,0 +1,4 @@
+ticket_id,subject,description,team
+T-100,Locked out of my account,"I am locked out and cannot sign in to the support portal.",accounts
+T-101,Duplicate charge,"Please refund the duplicate payment on my invoice.",billing
+T-102,Service issue,,platform

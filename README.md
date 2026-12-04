@@ -83,6 +83,16 @@ You can publish a saved workflow as a local API from the workspace or command li
 
 To exercise the replay viewer launch link and the serve command end to end, run `python -m workflow_studio.smoke` with `OPENAI_API_KEY` set. This live smoke makes two model requests and writes its outputs only to temporary directories.
 
+Run a saved workflow across a CSV from Workflow Studio with **Run with CSV**. The screen previews rows, maps each invocation parameter to a CSV column, reports per-row status and outputs, and links to run details. Rerun selected rows or export a CSV that keeps the original columns and adds step outputs and any row error. The offline support-ticket example and sample data are `workflows/offline-ticket-triage.yaml` and `workflow_studio/support-tickets.csv`. To run it from the command line:
+
+```console
+python -m workflow_studio run-csv \
+  --workflow workflows/offline-ticket-triage.yaml \
+  --csv workflow_studio/support-tickets.csv \
+  --map ticket=description \
+  --output batch-results.csv
+```
+
 ### Agent Workflow Canvas
 
 Open `http://127.0.0.1:8766/canvas` after starting Workflow Studio. The canvas edits prompt, tool, router, reviewer, and output nodes; node positions and input mappings are saved as readable YAML. Load the support-triage sample, edit the root `ticket` input, and run it to inspect each node’s output and duration. Prompt nodes can call their selected model when `OPENAI_API_KEY` is set; without a key they show the rendered prompt, so the sample still runs offline. Import and export YAML from the canvas.

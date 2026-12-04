@@ -98,8 +98,10 @@ class WorkflowStudioHttpTests(TestCase):
              ("write_briefing", "running"), ("write_briefing", "complete")],
         )
         self.assertEqual(events[-1]["status"], "finished")
-        self.assertEqual(events[1]["output"], self.notes)
-        self.assertIn(self.notes, events[3]["output"])
+        completed = {event["step"]: event for event in events
+                     if event.get("status") == "complete" and "step" in event}
+        self.assertEqual(completed["read_notes"]["output"], self.notes)
+        self.assertIn(self.notes, completed["write_briefing"]["output"])
 
         status, headers, markdown = self.request("GET", "/api/open?path=release-briefing.md")
         self.assertEqual(status, 200)

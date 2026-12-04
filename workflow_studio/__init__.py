@@ -296,7 +296,7 @@ def _read_json(handler):
     return json.loads(handler.rfile.read(length))
 
 
-def make_server(directory=".", port=8766):
+def make_server(directory=".", port=8766, *, initial_full_runs=None):
     """Create the loopback-only Workflow Studio server."""
     root = Path(directory).resolve(strict=True)
     if not root.is_dir():
@@ -307,6 +307,10 @@ def make_server(directory=".", port=8766):
     batches = {}
     batch_runs = {}
     full_runs = {}
+    for record in initial_full_runs or ():
+        if not isinstance(record, dict) or not isinstance(record.get("id"), str) or not record["id"]:
+            raise ValueError("Initial full-run records must be mappings with an id")
+        full_runs[record["id"]] = deepcopy(record)
     state_lock = threading.RLock()
 
     def full_run_history():

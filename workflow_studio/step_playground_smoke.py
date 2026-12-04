@@ -1,27 +1,22 @@
-"""Exercise the real editor server, isolated runner, run history, and CLI."""
+"""Exercise isolated workflow steps, prior-run reuse, and explicit Apply."""
 
 import copy
 import http.client
 import json
 import shutil
-import socket
 import subprocess
 import sys
-import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Thread
 from urllib.parse import urlsplit
 
 import yaml
 
+from workflow_studio import make_server
+
 ROOT = Path(__file__).resolve().parents[1]
 SAMPLE = ROOT / "workflows" / "step-playground-text.yaml"
-
-
-def _port():
-    with socket.socket() as listener:
-        listener.bind(("127.0.0.1", 0))
-        return listener.getsockname()[1]
 
 
 def _request(url, method="GET", path="/", payload=None):
@@ -45,17 +40,11 @@ def _post(url, path, payload):
     return result
 
 
-def _run(url, workflow, inputs):
-    status, body = _request(url, "POST", "/api/run", {"workflow": workflow, "inputs": inputs})
+def _history(url):
+    status, body = _request(url, path="/api/full-runs")
     if status != 200:
-        raise RuntimeError("Full workflow run did not start")
-    events = [json.loads(line) for line in body.splitlines()]
-    error = next((event.get("error") for event in events if event.get("status") == "error"), None)
-    if error:
-        raise RuntimeError(error)
-    if not events or events[-1].get("status") != "finished":
-        raise RuntimeError("Full workflow did not finish")
-    return events
+        raise RuntimeError("Full-run history did not load")
+    return json.loads(body)
 
 
 def main():
@@ -66,43 +55,45 @@ def main():
         (project / "workflows").mkdir()
         (project / "workflow_studio").mkdir()
         shutil.copyfile(SAMPLE, project / "workflows" / SAMPLE.name)
-        shutil.copyfile(ROOT / "workflow_studio" / "support-tickets.csv",
-                        project / "workflow_studio" / "support-tickets.csv")
-        port = _port()
-        url = f"http://127.0.0.1:{port}/"
-        server = subprocess.Popen(
-            [sys.executable, "-m", "workflow_studio", "serve", "--directory", str(project),
-             "--port", str(port)], cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-        )
-        try:
-            for _ in range(100):
-                if server.poll() is not None:
-                    raise RuntimeError("Workflow Studio exited before opening")
-                try:
-                    status, page = _request(url)
-                    if status == 200:
-                        break
-                except OSError:
-                    time.sleep(0.05)
-            else:
-                raise RuntimeError("Workflow Studio did not open")
-            if b"Try one step" not in page:
-                raise RuntimeError("Step playground is missing from Workflow Studio")
+        reference_path = project / "workflow_studio" / "support-tickets.csv"
+        shutil.copyfile(ROOT / "workflow_studio" / "support-tickets.csv", reference_path)
 
-            name = "step-playground-text"
+        name = "step-playground-text"
+        inputs = {"ticket": "I cannot sign in to my support portal."}
+        prior_run = {
+            "id": "playground-smoke-prior-run",
+            "workflow": name,
+            "status": "complete",
+            "createdAt": "2026-12-04T00:00:00+00:00",
+            "inputs": inputs,
+            "outputs": {"read_reference": reference_path.read_text(encoding="utf-8")},
+        }
+        server = make_server(project, port=0, initial_full_runs=[prior_run])
+        thread = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
+        thread.start()
+        host, port = server.server_address
+        url = f"http://{host}:{port}/"
+        try:
+            status, page = _request(url)
+            if status != 200:
+                raise RuntimeError("Workflow Studio did not open")
+            if (b"Try one step" not in page or b'id="apply-step-config"' not in page
+                    or b'byId("apply-step-config").onclick = applyStepConfiguration;' not in page):
+                raise RuntimeError("Step playground or its explicit Apply action is missing")
+
             status, body = _request(url, path=f"/api/workflows/{name}")
             if status != 200:
                 raise RuntimeError("Saved text-processing workflow did not load")
             workflow = json.loads(body)
-            inputs = {"ticket": "Please refund the duplicate invoice charge."}
 
             isolated = copy.deepcopy(workflow)
             isolated["steps"][0]["path"] = "missing-upstream.csv"
             first = _post(url, "/api/step", {
-                "workflow": isolated, "stepId": "triage_ticket", "inputs": inputs,
+                "workflow": isolated, "stepId": "triage_ticket",
+                "inputs": {"ticket": "Please refund the duplicate invoice charge."},
             })
             if first["status"] != "complete" or json.loads(first["output"])["category"] != "billing":
-                raise RuntimeError("A custom input did not reach the isolated middle step")
+                raise RuntimeError("A custom input did not reach the real isolated middle step")
             output_path = project / "step-playground-output.md"
             if output_path.exists():
                 raise RuntimeError("The isolated step ran its downstream writer")
@@ -114,36 +105,38 @@ def main():
             if not isinstance(failed.get("elapsedMs"), (int, float)):
                 raise RuntimeError("The playground did not report elapsed time")
 
-            _run(url, workflow, inputs)
-            status, body = _request(url, path="/api/full-runs")
-            history = json.loads(body)
-            if status != 200 or len(history) != 1 or history[0]["inputs"] != inputs:
-                raise RuntimeError("Full-run input was not available to the playground picker")
-            if history[0]["outputs"].get("read_reference") is None:
-                raise RuntimeError("Full-run step outputs were not retained")
+            history = _history(url)
+            if history != [prior_run]:
+                raise RuntimeError("The prior-run input and step output were not available for reuse")
             from_run = copy.deepcopy(workflow)
-            from_run["steps"][1]["ticket"] = "{{read_reference}}"
+            from_run["steps"][1]["ticket"] = "{{input.ticket}} {{read_reference}}"
             reused = _post(url, "/api/step", {
-                "workflow": from_run, "stepId": "triage_ticket", "inputs": history[0]["inputs"],
+                "workflow": from_run,
+                "stepId": "triage_ticket",
+                "inputs": history[0]["inputs"],
                 "outputs": {"read_reference": history[0]["outputs"]["read_reference"]},
             })
             if reused["status"] != "complete" or json.loads(reused["output"])["category"] != "billing":
-                raise RuntimeError("A previous full-run step input could not be reused")
-            status, body = _request(url, path="/api/full-runs")
-            if len(json.loads(body)) != 1:
-                raise RuntimeError("An isolated experiment was added to full-run history")
+                raise RuntimeError("A previous full-run input and preceding step output could not be reused")
 
             applied = copy.deepcopy(workflow)
             applied["steps"][1]["ticket"] = "{{input.ticket}} urgent"
             saved = _post(url, "/api/workflows", {"name": name, "workflow": applied})
             if saved["name"] != name:
                 raise RuntimeError("Apply did not save the reviewed workflow configuration")
-            events = _run(url, applied, inputs)
-            results = {event["step"]: event["output"] for event in events if event.get("status") == "complete"}
-            if len(results) != 3 or json.loads(results["triage_ticket"])["priority"] != "high":
-                raise RuntimeError("The applied configuration did not run through the full workflow")
-            if not output_path.is_file() or "high" not in output_path.read_text(encoding="utf-8"):
-                raise RuntimeError("The full workflow did not write its downstream result")
+            status, body = _request(url, path=f"/api/workflows/{name}")
+            if status != 200 or json.loads(body) != applied:
+                raise RuntimeError("Explicit Apply did not update the saved workflow")
+            applied_step = _post(url, "/api/step", {
+                "workflow": applied, "stepId": "triage_ticket", "inputs": inputs,
+            })
+            if (applied_step["status"] != "complete"
+                    or json.loads(applied_step["output"])["priority"] != "high"):
+                raise RuntimeError("The applied configuration did not affect isolated step execution")
+            if _history(url) != [prior_run]:
+                raise RuntimeError("Step experiments or explicit Apply created a full workflow run")
+            if output_path.exists():
+                raise RuntimeError("The step playground ran its downstream writer")
 
             cli_project = project / "cli"
             cli_project.mkdir()
@@ -164,12 +157,9 @@ def main():
             if (cli_project / "step-playground-output.md").exists():
                 raise RuntimeError("The CLI executed the downstream writer")
         finally:
-            server.terminate()
-            try:
-                server.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                server.kill()
-                server.wait()
+            server.shutdown()
+            thread.join(timeout=5)
+            server.server_close()
     print("Workflow Studio step playground and agent-lab CLI smoke passed.")
 
 

@@ -68,7 +68,7 @@ Open the loopback URL printed by the server. A trace can also be loaded through 
 
 ## Workflow Studio
 
-Install the editor’s YAML dependency, set `OPENAI_API_KEY`, then start it from the repository root. The current directory is the files root by default.
+Install the editor’s YAML dependency, then start it from the repository root. The current directory is the files root by default. Set `OPENAI_API_KEY` when a workflow includes a `prompt_model` step; local steps do not need provider credentials.
 
 ```console
 python -m pip install -r workflow_studio/requirements.txt
@@ -78,6 +78,24 @@ python -m workflow_studio serve
 To use another project’s notes, pass its directory while running the command from the repository root with `python -m workflow_studio serve --directory /path/to/project`. The editor opens at `http://127.0.0.1:8766/`. It uses `gpt-4o-mini` by default. Set `OPENAI_BASE_URL` to an HTTPS OpenAI-compatible API base when needed, and change the model in the workflow YAML. The model call uses the repository’s `OpenAIClient` and may incur provider charges.
 
 Load [the example workflow](workflow_studio/example.yaml), choose a notes file from the project directory, and run it to inspect the file contents, model response and written Markdown. The example writes `release-briefing.md`. Save and reload workflows from the editor’s `workflows/` directory, then open the generated Markdown from the run output. Start the editor in a separate terminal before using the Workflow Studio link in the replay viewer.
+
+For an offline example, open `workflows/step-playground-text.yaml` in the editor. It reads the local support-ticket sample, classifies the supplied ticket, and writes `step-playground-output.md` without contacting a model provider. Select the middle `triage_ticket` step and choose **Try step** to edit its input and inspect the exact saved step configuration. The input picker can reuse a ticket from an earlier full workflow run. Playground attempts are kept separate from full-run history; use **Apply** to save any reviewed configuration edits before running the full workflow.
+
+The editor keeps the most recent 25 full runs for the current Workflow Studio session, including each run’s inputs and step outputs. For a CLI step whose configuration references earlier steps, provide their outputs with `--outputs-json`.
+
+Run that same middle step from the CLI with custom input:
+
+```console
+./agent-lab try-step \
+  --workflow workflows/step-playground-text.yaml \
+  --step triage_ticket \
+  --input-json '{"ticket":"I was charged twice for my invoice."}' \
+  --directory .
+```
+
+Run the focused real-server and CLI smoke with `python -m workflow_studio.step_playground_smoke`.
+
+The isolated runner supports `read_file`, `offline_triage`, `write_markdown`, and `prompt_model` steps. File steps use the selected project directory and its normal path rules; `write_markdown` writes its configured file. `offline_triage` runs locally without credentials. `prompt_model` uses the configured OpenAI-compatible provider and needs its credentials.
 
 You can publish a saved workflow as a local API from the workspace or command line. Add `parameters` to its YAML and reference them with `{{input.name}}`; see the [published workflow guide](agent_architecture_lab/published_workflows/README.md) for the invocation form, OpenAPI URL, run history, and deterministic curl smoke. From the repository root, run `./agent-lab publish workflow workflows/release-briefing-from-project-notes --name release-briefing-api` while Workflow Studio is running.
 

@@ -23,3 +23,5 @@ jobs:
         env:
           PYTHONUTF8: '1'
         run: python run_checks.py
+      - name: Smoke test isolated workflow steps
+        run: python -m workflow_studio.step_playground_smoke

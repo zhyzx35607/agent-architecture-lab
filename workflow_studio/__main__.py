@@ -2,9 +2,18 @@
 
 import argparse
 import csv
+import json
 from pathlib import Path
 
-from workflow_studio import _batch_export, _row_inputs, execute_workflow, load_workflow, make_server, workflow_inputs
+from workflow_studio import (
+    _batch_export,
+    _row_inputs,
+    execute_step,
+    execute_workflow,
+    load_workflow,
+    make_server,
+    workflow_inputs,
+)
 
 
 def run_csv(workflow_path, csv_path, output_path, directory, mappings):
@@ -49,6 +58,25 @@ def run_csv(workflow_path, csv_path, output_path, directory, mappings):
     print(f"Batch finished: {complete} complete, {failed} failed; exported {output_path}")
 
 
+def run_step(workflow_path, step_id, input_json, outputs_json, directory):
+    workflow = load_workflow(workflow_path)
+    try:
+        inputs = json.loads(input_json)
+    except json.JSONDecodeError as error:
+        raise ValueError(f"--input-json is invalid JSON: {error.msg}") from None
+    if not isinstance(inputs, dict):
+        raise ValueError("--input-json must be a JSON object")
+    try:
+        outputs = json.loads(outputs_json)
+    except json.JSONDecodeError as error:
+        raise ValueError(f"--outputs-json is invalid JSON: {error.msg}") from None
+    if not isinstance(outputs, dict):
+        raise ValueError("--outputs-json must be a JSON object")
+    result = execute_step(workflow, step_id, directory, inputs, outputs)
+    print(json.dumps(result, ensure_ascii=False))
+    return 0 if result["status"] == "complete" else 1
+
+
 def main():
     parser = argparse.ArgumentParser(description="Run local Workflow Studio workflows")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -65,18 +93,30 @@ def main():
                        help="project directory workflow steps may read or write")
     batch.add_argument("--output", type=Path, default=Path("batch-results.csv"),
                        help="CSV destination (default: batch-results.csv)")
+    step = commands.add_parser("try-step", help="execute exactly one step from a workflow")
+    step.add_argument("--workflow", type=Path, required=True, help="workflow YAML path")
+    step.add_argument("--step", required=True, help="step id to execute")
+    step.add_argument("--input-json", default="{}", help="JSON object for {{input.name}} values")
+    step.add_argument("--outputs-json", default="{}", help="JSON object for previous step outputs")
+    step.add_argument("--directory", type=Path, default=Path.cwd(),
+                      help="project directory whose files the step may read or write")
     args = parser.parse_args()
-    if args.command == "run-csv":
-        run_csv(args.workflow, args.csv, args.output, args.directory, args.map)
-    else:
-        with make_server(args.directory, args.port) as server:
-            host, port = server.server_address
-            print(f"Workflow Studio at http://{host}:{port}/", flush=True)
-            try:
-                server.serve_forever()
-            except KeyboardInterrupt:
-                pass
+    try:
+        if args.command == "run-csv":
+            run_csv(args.workflow, args.csv, args.output, args.directory, args.map)
+        elif args.command == "try-step":
+            return run_step(args.workflow, args.step, args.input_json, args.outputs_json, args.directory)
+        else:
+            with make_server(args.directory, args.port) as server:
+                host, port = server.server_address
+                print(f"Workflow Studio at http://{host}:{port}/", flush=True)
+                try:
+                    server.serve_forever()
+                except KeyboardInterrupt:
+                    pass
+    except (OSError, ValueError, TypeError) as error:
+        parser.exit(1, f"workflow-studio: {error}\n")
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

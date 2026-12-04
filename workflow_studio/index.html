@@ -8,6 +8,7 @@
 *{box-sizing:border-box}body{margin:0;background:var(--canvas);color:var(--ink);font:15px/1.45 "DM Sans",system-ui,sans-serif}button,input,select,textarea{font:inherit;color:inherit}button{border:1px solid var(--line);background:var(--paper);border-radius:7px;padding:8px 12px;cursor:pointer}button:hover{border-color:#9ab6a9}button:disabled{opacity:.55;cursor:wait}button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid #8dcab2;outline-offset:1px}header{background:#132c25;color:white;padding:18px clamp(18px,4vw,50px);display:flex;align-items:center;justify-content:space-between;gap:20px}header h1{font-size:22px;margin:0;font-weight:650;letter-spacing:-.02em}header p{color:#bdcec6;margin:3px 0 0;font-size:13px}header a{color:#d2f0e1;text-decoration:none;border-bottom:1px solid #769d8c;font-size:13px;white-space:nowrap}main{max-width:1440px;margin:auto;padding:22px clamp(14px,3vw,38px) 40px}.toolbar,.settings,.panel{background:var(--paper);border:1px solid var(--line);border-radius:11px}.toolbar{padding:12px;display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-bottom:14px}.toolbar select{min-width:180px}.toolbar input{width:180px}.toolbar .spacer{flex:1}input,select,textarea{border:1px solid var(--line);background:#fff;border-radius:6px;padding:8px 10px}label{display:grid;gap:5px;font-size:12px;color:var(--muted);font-weight:650;letter-spacing:.02em}.settings{padding:12px 14px;display:flex;gap:16px;align-items:end;margin-bottom:14px}.settings label:first-child{flex:1}.settings input{width:100%}.settings label:last-child{width:min(220px,40%)}.primary{background:var(--green);color:white;border-color:var(--green);font-weight:650}.run{padding-inline:20px}.layout{display:grid;grid-template-columns:minmax(320px,1.05fr) minmax(320px,.95fr);gap:14px;align-items:start}.panel{padding:16px}.panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}.panel h2{font-size:17px;margin:0}.panel-head p{font-size:12px;color:var(--muted);margin:4px 0 0}.steps{display:grid;gap:10px}.step{border:1px solid var(--line);border-radius:9px;padding:12px;background:#fcfdfc}.step-head{display:flex;align-items:center;gap:8px;margin-bottom:10px}.step-num{width:25px;height:25px;border-radius:50%;background:var(--mint);color:var(--green);display:grid;place-items:center;font-weight:700;font-size:12px}.step-name{font-weight:650;flex:1}.step-type{font-size:11px;color:var(--muted);background:#f0f3f1;border-radius:99px;padding:3px 8px}.move{padding:4px 8px;font-size:13px}.remove{padding:4px 8px;color:var(--red)}.step-fields{display:grid;gap:9px}.step-fields input,.step-fields textarea{width:100%}.step-fields textarea{min-height:84px;resize:vertical}.add-row{display:flex;gap:8px;margin-top:11px}.add-row select{flex:1}.muted{color:var(--muted);font-size:13px}.outputs{display:grid;gap:10px}.empty{border:1px dashed #bdcbc3;border-radius:8px;padding:20px;color:var(--muted);text-align:center}.output{border:1px solid var(--line);border-radius:8px;overflow:hidden}.output-head{display:flex;align-items:center;gap:9px;padding:9px 11px;background:#f7faf8;border-bottom:1px solid var(--line)}.output-head strong{flex:1;font-size:13px}.badge{font-size:11px;color:var(--muted)}.badge.running{color:var(--gold)}.badge.complete{color:var(--green)}.badge.error{color:var(--red)}.output pre{margin:0;padding:12px;max-height:340px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.55 "IBM Plex Mono",ui-monospace,monospace}.output a{color:var(--green);font-size:12px}.status{min-height:20px;color:var(--muted);font-size:13px;margin:0 0 12px}.status.error{color:var(--red)}.status.success{color:var(--green)}@media(max-width:850px){.layout{grid-template-columns:1fr}.settings{align-items:stretch;flex-direction:column}.settings label:last-child{width:100%}}@media(max-width:540px){header{align-items:flex-start;flex-direction:column;gap:7px}.toolbar .spacer{display:none}.toolbar>*{flex:1}.toolbar input,.toolbar select{width:100%;min-width:0}.step-head{flex-wrap:wrap}.step-name{min-width:100px}}
 .parameters-panel,.published-panel{margin-bottom:14px}.parameter-list{display:grid;gap:9px}.parameter-row{display:grid;grid-template-columns:minmax(110px,1fr) 110px auto minmax(120px,1fr) minmax(150px,2fr) auto;gap:8px;align-items:end;border:1px solid var(--line);border-radius:8px;padding:10px}.parameter-row input,.parameter-row select{width:100%;min-width:0}.parameter-row .required-field{display:flex;align-items:center;gap:6px;padding:8px 0;white-space:nowrap}.parameter-row .required-field input{width:auto}.parameter-row button{color:var(--red)}.publish-controls{display:flex;gap:9px;align-items:end;flex-wrap:wrap}.publish-controls label{min-width:220px;flex:1}.published-tools{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:14px 0}.published-tools a{color:var(--green)}.curl-example{display:flex;gap:8px;align-items:start;margin-bottom:15px}.curl-example pre{flex:1;overflow:auto;margin:0;padding:11px;border-radius:7px;background:#f5f8f6;font:12px/1.5 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}.invoke-layout{display:grid;grid-template-columns:minmax(260px,.8fr) minmax(300px,1.2fr);gap:14px}.invoke-form{display:grid;gap:10px}.invoke-form input,.invoke-form textarea{width:100%}.invoke-form textarea{min-height:76px}.invoke-form label{color:var(--muted)}.invoke-result{min-height:100px;border:1px solid var(--line);border-radius:8px;padding:12px;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.55 ui-monospace,monospace}.history{display:grid;gap:7px;margin:0;padding:0;list-style:none}.history li{border:1px solid var(--line);border-radius:7px;padding:8px 10px;font-size:12px}.history li strong{margin-right:8px}.history li a{color:var(--green);margin-left:8px}@media(max-width:850px){.parameter-row{grid-template-columns:1fr 1fr}.parameter-row .description-field{grid-column:1/-1}.invoke-layout{grid-template-columns:1fr}}@media(max-width:540px){.parameter-row{grid-template-columns:1fr}.parameter-row .description-field{grid-column:auto}.curl-example{flex-direction:column}}
 .batch-panel{display:grid;gap:14px;margin-bottom:14px}.batch-controls{display:grid;grid-template-columns:minmax(180px,.7fr) minmax(240px,1.3fr);gap:14px;align-items:end}.batch-controls input[type=file]{width:100%}.mappings{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}.mapping{border:1px solid var(--line);border-radius:8px;padding:10px}.table-wrap{overflow:auto;border:1px solid var(--line);border-radius:8px}.data-table{width:100%;border-collapse:collapse;font-size:13px}.data-table th,.data-table td{text-align:left;vertical-align:top;padding:9px 10px;border-bottom:1px solid var(--line);min-width:90px}.data-table th{background:#f7faf8;color:var(--muted);font-size:11px;letter-spacing:.03em;position:sticky;top:0}.data-table tbody tr:last-child td{border-bottom:0}.preview-table td{white-space:pre-wrap;max-width:240px;overflow-wrap:anywhere}.batch-output{white-space:pre-wrap;overflow-wrap:anywhere;max-width:480px;max-height:180px;overflow:auto;font:12px/1.5 ui-monospace,monospace}.batch-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.batch-actions .spacer{flex:1}.row-error{color:var(--red);max-width:320px;white-space:pre-wrap}.run-link{color:var(--green);white-space:nowrap}.row-check{text-align:center!important;min-width:40px!important}.hidden{display:none!important}@media(max-width:850px){.batch-controls{grid-template-columns:1fr}}
+.playground-panel{margin:14px 0;display:grid;gap:12px}.playground-controls{display:grid;grid-template-columns:minmax(180px,1fr) minmax(220px,1fr);gap:10px;align-items:end}.playground-controls select{width:100%}.playground-grid{display:grid;grid-template-columns:minmax(260px,1fr) minmax(260px,1fr);gap:12px}.playground-grid textarea{width:100%;min-height:170px;resize:vertical;font:12px/1.5 ui-monospace,monospace}.playground-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.playground-actions .spacer{flex:1}.playground-result{border:1px solid var(--line);border-radius:8px;overflow:hidden}.playground-result-head{display:flex;align-items:center;gap:10px;padding:8px 11px;background:#f7faf8;border-bottom:1px solid var(--line)}.playground-result-head strong{flex:1;font-size:13px}.playground-result pre{margin:0;padding:12px;min-height:48px;max-height:300px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.55 ui-monospace,monospace}.playground-error{color:var(--red)}@media(max-width:850px){.playground-grid,.playground-controls{grid-template-columns:1fr}}
 </style>
 <header>
   <div><h1>Workflow Studio</h1><p>Arrange project files, a model prompt, and a Markdown output.</p></div>
@@ -63,6 +64,26 @@
       <div id="outputs" class="outputs"><div class="empty">Run the workflow to inspect each step’s output.</div></div>
     </section>
   </div>
+  <section class="panel playground-panel" aria-labelledby="playground-heading">
+    <div class="panel-head"><div><h2 id="playground-heading">Try one step</h2><p class="muted">Run only the selected step through its real implementation. This experiment stays separate from full workflow runs.</p></div></div>
+    <div class="playground-controls">
+      <label>Step to try<select id="playground-step" aria-label="Step to try"></select></label>
+      <label>Reuse input from a previous full run<select id="playground-run" aria-label="Previous full run input"><option value="">Choose a previous full run</option></select></label>
+    </div>
+    <div class="playground-grid">
+      <label>Input (JSON object; also used by Run workflow)<textarea id="playground-inputs" spellcheck="false" aria-label="Step playground input">{}</textarea></label>
+      <label>Exact step configuration · edit, review, then apply<textarea id="playground-config" spellcheck="false" aria-label="Step configuration preview"></textarea></label>
+    </div>
+    <div class="playground-actions">
+      <button id="apply-step-config" type="button">Apply configuration to workflow</button>
+      <button id="try-step" type="button" class="primary">Try step</button>
+      <span class="spacer"></span><span id="playground-status" class="muted" role="status" aria-live="polite">Experiments do not create full workflow runs.</span>
+    </div>
+    <div id="playground-result" class="playground-result" aria-live="polite">
+      <div class="playground-result-head"><strong>Experiment output</strong><span id="playground-elapsed" class="badge"></span></div>
+      <pre id="playground-output">Choose a step and try it to see its output here.</pre>
+    </div>
+  </section>
   <section class="panel published-panel">
     <div class="panel-head"><div><h2>Publish as a local endpoint</h2><p class="muted">Turn this workflow into a reusable API with an invocation form and run history.</p></div></div>
     <div class="publish-controls">
@@ -90,6 +111,12 @@ let workflow = null;
 let running = false;
 let activePublished = null;
 let sourceWorkflow = "";
+let playgroundStepId = "";
+let playgroundRunning = false;
+let playgroundConfigDirty = false;
+let playgroundRunId = "";
+let playgroundRunOutputs = {};
+let fullRuns = [];
 let csvHeaders = [];
 let csvRows = [];
 let csvName = "";
@@ -226,6 +253,169 @@ function updateBatchControls() {
 function formatOutput(value) {
   return typeof value === "string" ? value : JSON.stringify(value, null, 2);
 }
+function suggestedInputs() {
+  return Object.fromEntries(workflowInputNames().map(name => {
+    const parameter = workflow.parameters?.[name] || {};
+    const value = Object.prototype.hasOwnProperty.call(parameter, "default") ? parameter.default
+      : parameter.type === "boolean" ? false
+        : parameter.type === "number" || parameter.type === "integer" ? 1 : `Example ${name}`;
+    return [name, value];
+  }));
+}
+function renderPlaygroundSteps(refreshConfig = false) {
+  const select = byId("playground-step");
+  const previous = playgroundStepId;
+  select.replaceChildren(...workflow.steps.map(step => new Option(`${step.id} · ${step.type}`, step.id)));
+  if (!workflow.steps.some(step => step.id === previous)) playgroundStepId = workflow.steps[0]?.id || "";
+  select.value = playgroundStepId;
+  if (refreshConfig || previous !== playgroundStepId) loadPlaygroundConfiguration();
+}
+function loadPlaygroundConfiguration() {
+  const step = workflow.steps.find(item => item.id === playgroundStepId);
+  byId("playground-config").value = step ? JSON.stringify(step, null, 2) : "";
+  playgroundConfigDirty = false;
+}
+function syncPlaygroundConfiguration(step) {
+  if (step.id === playgroundStepId && !playgroundConfigDirty) loadPlaygroundConfiguration();
+}
+function readPlaygroundInputs() {
+  let inputs;
+  try { inputs = JSON.parse(byId("playground-inputs").value || "{}"); }
+  catch { throw new Error("Input must be valid JSON."); }
+  if (!inputs || typeof inputs !== "object" || Array.isArray(inputs)) {
+    throw new Error("Input must be a JSON object of workflow values.");
+  }
+  return inputs;
+}
+function clearPlaygroundRunContext() {
+  playgroundRunId = "";
+  playgroundRunOutputs = {};
+  byId("playground-run").value = "";
+}
+function renderFullRuns() {
+  const select = byId("playground-run");
+  const selected = select.value;
+  select.replaceChildren(new Option("Choose a previous full run", ""), ...fullRuns.map(run => {
+    const when = run.createdAt ? new Date(run.createdAt).toLocaleString() : "Previous run";
+    return new Option(`${run.workflow || "Workflow"} · ${when} · ${run.status || "complete"}`, run.id);
+  }));
+  const stillAvailable = fullRuns.some(run => run.id === selected);
+  select.value = stillAvailable ? selected : "";
+  if (playgroundRunId && !fullRuns.some(run => run.id === playgroundRunId)) {
+    playgroundRunId = "";
+    playgroundRunOutputs = {};
+  }
+}
+async function refreshFullRuns() {
+  const response = await fetch("/api/full-runs");
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || "Could not load previous full runs");
+  fullRuns = Array.isArray(result) ? result : [];
+  renderFullRuns();
+}
+async function applyStepConfiguration() {
+  try {
+    const current = workflow.steps.find(item => item.id === playgroundStepId);
+    if (!current) throw new Error("Choose a step to configure.");
+    let configuration;
+    try { configuration = JSON.parse(byId("playground-config").value); }
+    catch { throw new Error("Step configuration must be valid JSON."); }
+    if (!configuration || typeof configuration !== "object" || Array.isArray(configuration)) {
+      throw new Error("Step configuration must be a JSON object.");
+    }
+    if (configuration.id !== current.id || configuration.type !== current.type) {
+      throw new Error("Keep the step id and type unchanged in this configuration preview.");
+    }
+    const updated = JSON.parse(JSON.stringify(workflow));
+    updated.steps[updated.steps.findIndex(item => item.id === current.id)] = configuration;
+    if (sourceWorkflow) {
+      const response = await fetch("/api/workflows", {method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({name: sourceWorkflow, workflow: updated})});
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Could not apply configuration to the saved workflow");
+      workflow = updated;
+      render();
+      renderPlaygroundSteps(true);
+      await refreshWorkflows(sourceWorkflow);
+      setStatus(`Applied and saved ${result.name}.yaml.`, "success");
+      byId("playground-status").textContent = "Configuration is applied to the saved workflow.";
+    } else {
+      workflow = updated;
+      render();
+      renderPlaygroundSteps(true);
+      setStatus("Applied configuration to the editor. Save workflow to persist it.", "success");
+      byId("playground-status").textContent = "Configuration is applied to the editor. Save workflow to persist it.";
+    }
+  } catch (error) {
+    byId("playground-status").textContent = error.message;
+    byId("playground-status").className = "playground-error";
+  }
+}
+async function tryStep() {
+  if (running || playgroundRunning) return;
+  const original = workflow.steps.find(item => item.id === playgroundStepId);
+  if (!original) { byId("playground-status").textContent = "Choose a step to try."; return; }
+  let inputs, configuration;
+  try {
+    inputs = readPlaygroundInputs();
+    configuration = JSON.parse(byId("playground-config").value);
+    if (!configuration || typeof configuration !== "object" || Array.isArray(configuration)
+        || configuration.id !== original.id || configuration.type !== original.type) {
+      throw new Error("Keep the step id and type unchanged in this configuration preview.");
+    }
+  } catch (error) {
+    byId("playground-status").textContent = error.message;
+    byId("playground-status").className = "playground-error";
+    return;
+  }
+  const candidate = JSON.parse(JSON.stringify(workflow));
+  candidate.steps[candidate.steps.findIndex(item => item.id === original.id)] = configuration;
+  const stepIndex = workflow.steps.findIndex(item => item.id === original.id);
+  const outputs = Object.fromEntries(workflow.steps.slice(0, stepIndex)
+    .filter(step => Object.prototype.hasOwnProperty.call(playgroundRunOutputs, step.id))
+    .map(step => [step.id, playgroundRunOutputs[step.id]]));
+  const run = fullRuns.find(item => item.id === playgroundRunId);
+  const request = {workflow: candidate, stepId: original.id, inputs};
+  if (Object.keys(outputs).length) request.outputs = outputs;
+  playgroundRunning = true;
+  byId("try-step").disabled = true;
+  byId("run").disabled = true;
+  byId("playground-status").className = "muted";
+  byId("playground-status").textContent = `Trying ${original.id}${run ? ` with input from ${run.workflow || "a previous full run"}` : ""}…`;
+  byId("playground-elapsed").textContent = "Running";
+  byId("playground-elapsed").className = "badge running";
+  byId("playground-output").textContent = "Running the selected step implementation…";
+  byId("playground-output").className = "";
+  try {
+    const response = await fetch("/api/step", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify(request)});
+    const result = await response.json();
+    const elapsed = Number(result.elapsedMs);
+    byId("playground-elapsed").textContent = Number.isFinite(elapsed) ? `${elapsed} ms` : "";
+    if (!response.ok || result.status === "error" || result.error) {
+      const error = result.error || "The step request failed.";
+      byId("playground-output").textContent = error;
+      byId("playground-output").className = "playground-error";
+      byId("playground-status").textContent = `Step failed: ${error}`;
+      byId("playground-status").className = "playground-error";
+    } else {
+      byId("playground-output").textContent = formatOutput(result.output);
+      const reuse = run ? ` Reused input from ${run.workflow || "a previous full run"}`
+        + (Object.keys(outputs).length ? ` and ${Object.keys(outputs).length} preceding step output${Object.keys(outputs).length === 1 ? "" : "s"}.` : ".") : "";
+      byId("playground-status").textContent = `Step ${original.id} completed in ${Number.isFinite(elapsed) ? `${elapsed} ms` : "the reported time"}.${reuse}`;
+      byId("playground-status").className = "status success";
+    }
+  } catch (error) {
+    byId("playground-output").textContent = error.message;
+    byId("playground-output").className = "playground-error";
+    byId("playground-status").textContent = error.message;
+    byId("playground-status").className = "playground-error";
+  } finally {
+    playgroundRunning = false;
+    byId("try-step").disabled = false;
+    byId("run").disabled = running;
+  }
+}
 function renderBatchResults(data) {
   const target = byId("batch-results");
   target.replaceChildren();
@@ -355,20 +545,29 @@ function render() {
     head.append(number, name, type, up, down, remove);
     const fields = document.createElement("div");
     fields.className = "step-fields";
-    fields.append(field("Step id", step.id, value => { step.id = value; name.textContent = value; }));
+    fields.append(field("Step id", step.id, value => {
+      const previous = step.id;
+      step.id = value; name.textContent = value;
+      if (playgroundStepId === previous) {
+        playgroundStepId = value;
+        renderPlaygroundSteps(true);
+        clearPlaygroundRunContext();
+      }
+    }));
     if (step.type === "read_file") {
-      fields.append(field("Project file", step.path, value => { step.path = value; }, {list: "files"}));
+      fields.append(field("Project file", step.path, value => { step.path = value; syncPlaygroundConfiguration(step); }, {list: "files"}));
     } else if (step.type === "prompt_model") {
-      fields.append(field("Prompt", step.prompt, value => { step.prompt = value; }, {multiline: true}));
+      fields.append(field("Prompt", step.prompt, value => { step.prompt = value; syncPlaygroundConfiguration(step); }, {multiline: true}));
     } else if (step.type === "offline_triage") {
-      fields.append(field("Ticket template", step.ticket, value => { step.ticket = value; }, {multiline: true}));
+      fields.append(field("Ticket template", step.ticket, value => { step.ticket = value; syncPlaygroundConfiguration(step); }, {multiline: true}));
     } else {
-      fields.append(field("Output Markdown path", step.path, value => { step.path = value; }));
-      fields.append(field("Markdown content", step.content, value => { step.content = value; }, {multiline: true}));
+      fields.append(field("Output Markdown path", step.path, value => { step.path = value; syncPlaygroundConfiguration(step); }));
+      fields.append(field("Markdown content", step.content, value => { step.content = value; syncPlaygroundConfiguration(step); }, {multiline: true}));
     }
     card.append(head, fields);
     return card;
   }));
+  renderPlaygroundSteps();
 }
 function renderParameters() {
   workflow.parameters ||= {};
@@ -455,6 +654,13 @@ function install(value, sourceName = "") {
   byId("publish-name").value = slug(workflow.name);
   render();
   renderMapping();
+  byId("playground-inputs").value = JSON.stringify(suggestedInputs(), null, 2);
+  clearPlaygroundRunContext();
+  renderPlaygroundSteps(true);
+  byId("playground-status").textContent = "Experiments do not create full workflow runs.";
+  byId("playground-status").className = "muted";
+  byId("playground-output").textContent = "Choose a step and try it to see its output here.";
+  byId("playground-elapsed").textContent = "";
   clearOutputs();
   setStatus("Workflow loaded.", "success");
 }
@@ -632,6 +838,38 @@ async function loadExample() {
 }
 byId("workflow-name").oninput = event => { workflow.name = event.target.value; byId("save-name").value = slug(workflow.name); byId("publish-name").value = slug(workflow.name); };
 byId("model").oninput = event => { workflow.model = event.target.value; };
+byId("playground-step").onchange = event => {
+  playgroundStepId = event.target.value;
+  loadPlaygroundConfiguration();
+  clearPlaygroundRunContext();
+  byId("playground-status").textContent = "Step changed. The input JSON stays; choose a previous run again to reuse its preceding step outputs.";
+  byId("playground-status").className = "muted";
+};
+byId("playground-config").oninput = () => { playgroundConfigDirty = true; };
+byId("playground-inputs").oninput = () => {
+  clearPlaygroundRunContext();
+  byId("playground-status").textContent = "Input edited. Previous-run step outputs were cleared.";
+  byId("playground-status").className = "muted";
+};
+byId("playground-run").onchange = event => {
+  const run = fullRuns.find(item => item.id === event.target.value);
+  if (!run) {
+    clearPlaygroundRunContext();
+    byId("playground-status").textContent = "Previous-run step outputs cleared; the input JSON stays as shown.";
+    byId("playground-status").className = "muted";
+    return;
+  }
+  playgroundRunId = run.id;
+  playgroundRunOutputs = run.outputs && typeof run.outputs === "object" ? run.outputs : {};
+  byId("playground-inputs").value = JSON.stringify(run.inputs || {}, null, 2);
+  byId("playground-run").value = run.id;
+  const preceding = workflow.steps.slice(0, workflow.steps.findIndex(step => step.id === playgroundStepId))
+    .filter(step => Object.prototype.hasOwnProperty.call(playgroundRunOutputs, step.id)).length;
+  byId("playground-status").textContent = `Input restored from ${run.workflow || "previous full run"}; ${preceding} preceding step output${preceding === 1 ? " is" : "s are"} available.`;
+  byId("playground-status").className = "muted";
+};
+byId("try-step").onclick = tryStep;
+byId("apply-step-config").onclick = applyStepConfiguration;
 byId("add-parameter").onclick = () => {
   let name = "input", suffix = 2;
   while (workflow.parameters[name]) name = "input_" + suffix++;
@@ -743,11 +981,13 @@ byId("run").onclick = async () => {
   if (running) return;
   running = true;
   byId("run").disabled = true;
+  byId("try-step").disabled = true;
   clearOutputs();
   setStatus("Running workflow…");
   try {
+    const inputs = readPlaygroundInputs();
     const response = await fetch("/api/run", {method: "POST", headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({workflow})});
+      body: JSON.stringify({workflow, inputs})});
     if (!response.ok || !response.body) throw new Error("Could not start workflow");
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
@@ -760,19 +1000,23 @@ byId("run").onclick = async () => {
       for (const line of lines) {
         if (!line) continue;
         const event = JSON.parse(line);
+        if (event.status === "started") refreshFullRuns().catch(error => setStatus(error.message, "error"));
         if (event.step) outputCard(event);
-        if (event.status === "error") { failed = true; setStatus(event.error, "error"); }
-        if (event.status === "finished") setStatus("Workflow finished. Open the Markdown file from its output step.", "success");
+        if (event.status === "error") { failed = true; setStatus(event.error, "error"); refreshFullRuns().catch(() => {}); }
+        if (event.status === "finished") {
+          setStatus("Workflow finished. Open the Markdown file from its output step.", "success");
+          refreshFullRuns().catch(error => setStatus(error.message, "error"));
+        }
       }
       if (done) break;
     }
     if (buffer) {
       const event = JSON.parse(buffer);
-      if (event.status === "error") { failed = true; setStatus(event.error, "error"); }
+      if (event.status === "error") { failed = true; setStatus(event.error, "error"); refreshFullRuns().catch(() => {}); }
     }
     if (!failed && !byId("status").textContent.startsWith("Workflow finished")) setStatus("Workflow ended without a completion event.", "error");
   } catch (error) { setStatus(error.message, "error"); }
-  finally { running = false; byId("run").disabled = false; }
+  finally { running = false; byId("run").disabled = false; byId("try-step").disabled = playgroundRunning; }
 };
 byId("open-batch").onclick = () => {
   byId("batch-panel").classList.remove("hidden");
@@ -803,7 +1047,7 @@ byId("rerun-selected").onclick = () => {
   const indexes = selectedRowIndexes();
   if (indexes.length) startBatch(null, indexes);
 };
-Promise.all([fetch("/api/files").then(response => response.json()), refreshWorkflows(), refreshPublished()])
+Promise.all([fetch("/api/files").then(response => response.json()), refreshWorkflows(), refreshPublished(), refreshFullRuns()])
   .then(([files]) => byId("files").replaceChildren(...files.map(file => new Option(file, file))))
   .then(loadExample)
   .catch(error => setStatus(error.message, "error"));

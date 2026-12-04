@@ -1,0 +1,29 @@
+name: Local text processing playground
+model: offline
+parameters:
+  ticket:
+    type: string
+    required: true
+    description: Support ticket text to classify
+steps:
+  - id: read_reference
+    type: read_file
+    path: workflow_studio/support-tickets.csv
+  - id: triage_ticket
+    type: offline_triage
+    ticket: "{{input.ticket}}"
+  - id: write_triage
+    type: write_markdown
+    path: step-playground-output.md
+    content: |-
+      # Ticket
+
+      {{input.ticket}}
+
+      # Triage
+
+      {{triage_ticket}}
+
+      # Local reference data
+
+      {{read_reference}}

@@ -8,9 +8,11 @@ import threading
 import uuid
 from copy import deepcopy
 from csv import DictWriter
+from datetime import datetime, timezone
 from io import StringIO
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from time import perf_counter
 from urllib.parse import parse_qs, unquote, urlsplit
 
 import yaml
@@ -141,12 +143,97 @@ def _render(template, outputs, input_values=None):
             name = key.removeprefix("input.")
             if input_values is None or name not in input_values:
                 raise ValueError(f"Step references an input that is not available: {name}")
-            return input_values[name]
+            value = input_values[name]
+            return "" if value is None else str(value)
         if key not in outputs:
             raise ValueError(f"Step references an output that is not available yet: {key}")
         return outputs[key]
 
     return _TEMPLATE.sub(replace, template)
+
+
+def _execute_step(step, workflow, root, outputs, input_values=None, client=None):
+    """Execute one real workflow step using the same code path for every runner."""
+    identifier = step["id"]
+    kind = step["type"]
+    if kind == "read_file":
+        path = _confined_path(root, _render(step["path"], outputs, input_values), must_exist=True)
+        if not path.is_file():
+            raise ValueError(f"Step {identifier} must point to a file")
+        output = path.read_text(encoding="utf-8")
+        event = {"step": identifier, "type": kind, "status": "complete", "output": output}
+    elif kind == "prompt_model":
+        prompt = _render(step["prompt"], outputs, input_values)
+        if client is None:
+            client = OpenAIClient(base_url=os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1"))
+        result = client.chat_completions(
+            workflow.get("model", "gpt-4o-mini"), [{"role": "user", "content": prompt}]
+        )
+        output = result.text
+        event = {"step": identifier, "type": kind, "status": "complete", "output": output}
+    elif kind == "offline_triage":
+        ticket = _render(step["ticket"], outputs, input_values).strip()
+        if not ticket:
+            raise ValueError("Ticket text is required")
+        text = ticket.casefold()
+        if any(word in text for word in ("refund", "invoice", "billing", "payment", "charge")):
+            category = "billing"
+        elif any(word in text for word in ("login", "sign in", "password", "locked out", "account")):
+            category = "account access"
+        elif any(word in text for word in ("error", "crash", "broken", "bug", "failed")):
+            category = "technical issue"
+        else:
+            category = "general support"
+        priority = "high" if any(word in text for word in (
+            "urgent", "outage", "service down", "cannot access", "can't access", "locked out"
+        )) else "normal"
+        output = json.dumps({"category": category, "priority": priority}, ensure_ascii=False)
+        event = {"step": identifier, "type": kind, "status": "complete", "output": output}
+    else:
+        content = _render(step["content"], outputs, input_values)
+        output_path = _render(step["path"], outputs, input_values)
+        path = _confined_path(root, output_path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path = _confined_path(root, output_path)
+        path.write_text(content, encoding="utf-8")
+        output = content
+        event = {"step": identifier, "type": kind, "status": "complete", "output": output,
+                 "file": path.relative_to(root).as_posix()}
+    return output, event, client
+
+
+def execute_step(workflow, step_id, directory, input_values=None, outputs=None):
+    """Execute exactly one selected step through Workflow Studio's real executor."""
+    if not isinstance(workflow, dict) or not isinstance(workflow.get("steps"), list):
+        raise TypeError("Workflow must contain a steps list")
+    if not isinstance(step_id, str):
+        raise TypeError("Step id must be a string")
+    step = next((item for item in workflow["steps"]
+                 if isinstance(item, dict) and item.get("id") == step_id), None)
+    if step is None:
+        raise ValueError(f"Step not found: {step_id}")
+    selected_workflow = {**workflow, "steps": [step]}
+    validate_workflow(selected_workflow)
+    if input_values is None:
+        input_values = {}
+    if not isinstance(input_values, dict):
+        raise TypeError("Step inputs must be a JSON object")
+    if outputs is None:
+        outputs = {}
+    if not isinstance(outputs, dict):
+        raise TypeError("Previous step outputs must be a JSON object")
+    root = Path(directory).resolve(strict=True)
+    started = perf_counter()
+    try:
+        output, _, _ = _execute_step(step, workflow, root, outputs, input_values)
+    except Exception as exc:
+        return {"stepId": step_id, "type": step["type"], "status": "error",
+                "error": str(exc).strip() or type(exc).__name__,
+                "elapsedMs": round((perf_counter() - started) * 1000, 2),
+                "configuration": deepcopy(step)}
+    return {"stepId": step_id, "type": step["type"], "status": "complete", "output": output,
+            "elapsedMs": round((perf_counter() - started) * 1000, 2),
+            "configuration": deepcopy(step)}
 
 
 def execute_workflow(workflow, directory, on_event=lambda event: None, input_values=None):
@@ -157,51 +244,8 @@ def execute_workflow(workflow, directory, on_event=lambda event: None, input_val
     client = None
     for step in workflow["steps"]:
         identifier = step["id"]
-        kind = step["type"]
-        on_event({"step": identifier, "type": kind, "status": "running"})
-        if kind == "read_file":
-            path = _confined_path(root, _render(step["path"], outputs, input_values), must_exist=True)
-            if not path.is_file():
-                raise ValueError(f"Step {identifier} must point to a file")
-            output = path.read_text(encoding="utf-8")
-            event = {"step": identifier, "type": kind, "status": "complete", "output": output}
-        elif kind == "prompt_model":
-            prompt = _render(step["prompt"], outputs, input_values)
-            if client is None:
-                client = OpenAIClient(base_url=os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1"))
-            result = client.chat_completions(
-                workflow.get("model", "gpt-4o-mini"), [{"role": "user", "content": prompt}]
-            )
-            output = result.text
-            event = {"step": identifier, "type": kind, "status": "complete", "output": output}
-        elif kind == "offline_triage":
-            ticket = _render(step["ticket"], outputs, input_values).strip()
-            if not ticket:
-                raise ValueError("Ticket text is required")
-            text = ticket.casefold()
-            if any(word in text for word in ("refund", "invoice", "billing", "payment", "charge")):
-                category = "billing"
-            elif any(word in text for word in ("login", "sign in", "password", "locked out", "account")):
-                category = "account access"
-            elif any(word in text for word in ("error", "crash", "broken", "bug", "failed")):
-                category = "technical issue"
-            else:
-                category = "general support"
-            priority = "high" if any(word in text for word in (
-                "urgent", "outage", "service down", "cannot access", "can't access", "locked out"
-            )) else "normal"
-            output = json.dumps({"category": category, "priority": priority}, ensure_ascii=False)
-            event = {"step": identifier, "type": kind, "status": "complete", "output": output}
-        else:
-            content = _render(step["content"], outputs, input_values)
-            output_path = _render(step["path"], outputs, input_values)
-            path = _confined_path(root, output_path)
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path = _confined_path(root, output_path)
-            path.write_text(content, encoding="utf-8")
-            output = content
-            event = {"step": identifier, "type": kind, "status": "complete", "output": output,
-                     "file": path.relative_to(root).as_posix()}
+        on_event({"step": identifier, "type": step["type"], "status": "running"})
+        output, event, client = _execute_step(step, workflow, root, outputs, input_values, client)
         outputs[identifier] = output
         on_event(event)
     return outputs
@@ -259,7 +303,13 @@ def make_server(directory=".", port=8766):
     published = PublishedWorkflowStore(root, execute_workflow)
     batches = {}
     batch_runs = {}
+    full_runs = {}
     state_lock = threading.RLock()
+
+    def full_run_history():
+        with state_lock:
+            recent = sorted(full_runs.values(), key=lambda run: run["createdAt"], reverse=True)[:25]
+            return deepcopy(recent)
 
     def batch_status(batch):
         statuses = {row["status"] for row in batch["rows"]}
@@ -361,6 +411,8 @@ def make_server(directory=".", port=8766):
                 self._json(200, self._files())
             elif route.path == "/api/workflows":
                 self._json(200, self._workflows())
+            elif route.path == "/api/full-runs":
+                self._json(200, full_run_history())
             elif route.path.startswith("/api/workflows/"):
                 self._get_workflow(unquote(route.path.removeprefix("/api/workflows/")))
             elif route.path.startswith("/api/batches/") and route.path.endswith("/export.csv"):
@@ -393,6 +445,8 @@ def make_server(directory=".", port=8766):
                     self._save_workflow(payload)
                 elif route.path == "/api/run":
                     self._run(payload)
+                elif route.path == "/api/step":
+                    self._run_step(payload)
                 elif route.path == "/api/batch":
                     self._create_batch(payload)
                 elif route.path.startswith("/api/batches/") and route.path.endswith("/rerun"):
@@ -538,6 +592,18 @@ def make_server(directory=".", port=8766):
             if not isinstance(payload, dict):
                 raise TypeError("Expected a workflow mapping")
             workflow = validate_workflow(payload.get("workflow"))
+            inputs = payload.get("inputs", {})
+            if not isinstance(inputs, dict):
+                raise TypeError("Workflow inputs must be a JSON object")
+            run_id = uuid.uuid4().hex
+            record = {"id": run_id, "workflow": workflow["name"], "status": "running",
+                      "createdAt": datetime.now(timezone.utc).isoformat(), "inputs": deepcopy(inputs),
+                      "outputs": {}, "error": ""}
+            with state_lock:
+                full_runs[run_id] = record
+                while len(full_runs) > 25:
+                    oldest = min(full_runs, key=lambda key: full_runs[key]["createdAt"])
+                    del full_runs[oldest]
             self.send_response(200)
             self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
@@ -546,18 +612,34 @@ def make_server(directory=".", port=8766):
             self.end_headers()
 
             def send(event):
+                if event.get("status") == "complete" and event.get("step"):
+                    with state_lock:
+                        record["outputs"][event["step"]] = event.get("output", "")
                 self.wfile.write((json.dumps(event, ensure_ascii=False) + "\n").encode("utf-8"))
                 self.wfile.flush()
 
+            send({"status": "started", "runId": run_id})
             try:
-                execute_workflow(workflow, root, send)
+                outputs = execute_workflow(workflow, root, send, input_values=inputs)
+                with state_lock:
+                    record.update(status="complete", outputs=deepcopy(outputs))
                 send({"status": "finished"})
-            except (OSError, ValueError, RuntimeError, yaml.YAMLError) as exc:
+            except Exception as exc:
+                message = str(exc).strip() or type(exc).__name__
+                with state_lock:
+                    record.update(status="error", error=message)
                 try:
-                    send({"status": "error", "error": str(exc)})
+                    send({"status": "error", "error": message})
                 except (BrokenPipeError, ConnectionResetError):
                     pass
             self.close_connection = True
+
+        def _run_step(self, payload):
+            if not isinstance(payload, dict):
+                raise TypeError("Expected a workflow, step id and inputs object")
+            result = execute_step(payload.get("workflow"), payload.get("stepId"), root,
+                                  payload.get("inputs", {}), payload.get("outputs", {}))
+            self._json(200, result)
 
         def _create_batch(self, payload):
             if not isinstance(payload, dict):
@@ -705,5 +787,5 @@ def make_server(directory=".", port=8766):
     return ThreadingHTTPServer((host, port), Handler)
 
 
-__all__ = ["dump_workflow", "execute_workflow", "load_workflow", "make_server", "validate_workflow",
-           "workflow_inputs"]
+__all__ = ["dump_workflow", "execute_step", "execute_workflow", "load_workflow", "make_server",
+           "validate_workflow", "workflow_inputs"]

@@ -79,6 +79,26 @@ def _publish(args):
     print(f"OpenAPI: {args.url.rstrip('/')}/api/published-workflows/{quote(args.name, safe='')}/openapi.json")
 
 
+def _try_step(args):
+    from workflow_studio import execute_step, load_workflow
+
+    workflow = load_workflow(args.workflow)
+    for label, raw in (("--input-json", args.input_json), ("--outputs-json", args.outputs_json)):
+        try:
+            value = json.loads(raw)
+        except json.JSONDecodeError as error:
+            raise ValueError(f"{label} is invalid JSON: {error.msg}") from None
+        if not isinstance(value, dict):
+            raise ValueError(f"{label} must be a JSON object")
+        if label == "--input-json":
+            inputs = value
+        else:
+            outputs = value
+    result = execute_step(workflow, args.step, args.directory, inputs, outputs)
+    print(json.dumps(result, ensure_ascii=False))
+    return 0 if result["status"] == "complete" else 1
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="agent-lab", description="Manage local Agent Architecture Lab workflows")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -89,6 +109,13 @@ def main(argv=None):
     workflow.add_argument("--file", type=Path, help="workflow YAML file")
     workflow.add_argument("--name", required=True, help="name for the published endpoint")
     workflow.add_argument("--url", default="http://127.0.0.1:8766", help="Workflow Studio base URL")
+    step = commands.add_parser("try-step", help="execute one workflow step through Workflow Studio")
+    step.add_argument("--workflow", type=Path, required=True, help="workflow YAML path")
+    step.add_argument("--step", required=True, help="step id to execute")
+    step.add_argument("--input-json", default="{}", help="JSON object for {{input.name}} values")
+    step.add_argument("--outputs-json", default="{}", help="JSON object for previous step outputs")
+    step.add_argument("--directory", type=Path, default=Path.cwd(),
+                      help="project directory whose files the step may read or write")
     args = parser.parse_args(argv)
     try:
         if args.command == "publish" and args.publish_command == "workflow":
@@ -96,6 +123,8 @@ def main(argv=None):
                 raise ValueError("Use either a saved workflow name or --file, not both")
             _publish(args)
             return 0
+        if args.command == "try-step":
+            return _try_step(args)
     except (OSError, ValueError, TypeError, KeyError) as error:
         print(f"agent-lab: {error}", file=sys.stderr)
         return 1

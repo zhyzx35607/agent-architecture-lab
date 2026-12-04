@@ -93,6 +93,8 @@ python -m workflow_studio run-csv \
   --output batch-results.csv
 ```
 
+Choose **Compare Workflows** in Workflow Studio to run two saved designs on the same text input. The page previews how that input maps to each workflow, links both normal run-detail pages, shows final outputs, a text diff, executed steps and runner-provided usage, and lets you name/save a comparison or export Markdown. The deterministic examples are `workflows/compare-quick-triage.yaml` and `workflows/compare-review-brief.yaml`; exercise the live HTTP flow with `python scripts/smoke-workflow-compare.py`.
+
 ### Agent Workflow Canvas
 
 Open `http://127.0.0.1:8766/canvas` after starting Workflow Studio. The canvas edits prompt, tool, router, reviewer, and output nodes; node positions and input mappings are saved as readable YAML. Load the support-triage sample, edit the root `ticket` input, and run it to inspect each node’s output and duration. Prompt nodes can call their selected model when `OPENAI_API_KEY` is set; without a key they show the rendered prompt, so the sample still runs offline. Import and export YAML from the canvas.

@@ -197,7 +197,7 @@ def _execute_step(step, workflow, root, outputs, input_values=None, client=None)
         path = _confined_path(root, output_path)
         path.parent.mkdir(parents=True, exist_ok=True)
         path = _confined_path(root, output_path)
-        path.write_text(content, encoding="utf-8")
+        path.write_text(content, encoding="utf-8", newline="")
         output = content
         event = {"step": identifier, "type": kind, "status": "complete", "output": output,
                  "file": path.relative_to(root).as_posix()}

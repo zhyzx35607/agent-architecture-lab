@@ -32,7 +32,10 @@ def _failure_summary(result, label):
     output = "\n".join(part for part in (result.stdout, result.stderr) if part.strip())
     lines = [line.strip() for line in output.splitlines() if line.strip()]
     failures = [line for line in lines if line.startswith(("FAIL:", "ERROR:"))]
-    detail = "; ".join(failures[-5:] or lines[-4:])
+    causes = [line for line in lines if re.search(
+        r"(?:AssertionError|PermissionError|FileNotFoundError|OSError|Rejected):", line,
+    )]
+    detail = "; ".join((failures[-5:] + causes[-5:]) or lines[-4:])
     detail = re.sub(
         r"(?i)\b(password|secret|token|api[_-]?key)\s*[:=]\s*[^\s,;]+",
         r"\1=[REDACTED]", detail,

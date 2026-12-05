@@ -4,16 +4,15 @@ import copy
 import http.client
 import json
 import shutil
+import socket
 import subprocess
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from threading import Thread
+from time import sleep
 from urllib.parse import urlsplit
 
 import yaml
-
-from workflow_studio import make_server
 
 ROOT = Path(__file__).resolve().parents[1]
 SAMPLE = ROOT / "workflows" / "step-playground-text.yaml"
@@ -73,13 +72,26 @@ def main():
 
         name = "step-playground-text"
         inputs = {"ticket": "I cannot sign in to my support portal."}
-        server = make_server(project, port=0)
-        thread = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
-        thread.start()
-        host, port = server.server_address
-        url = f"http://{host}:{port}/"
+        with socket.socket() as listener:
+            listener.bind(("127.0.0.1", 0))
+            port = listener.getsockname()[1]
+        server = subprocess.Popen(
+            [sys.executable, "-m", "workflow_studio", "serve", "--directory", str(project),
+             "--port", str(port)],
+            cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        url = f"http://127.0.0.1:{port}/"
         try:
-            status, page = _request(url)
+            for _ in range(100):
+                if server.poll() is not None:
+                    raise RuntimeError("Workflow Studio serve command exited before opening the editor")
+                try:
+                    status, page = _request(url)
+                    break
+                except OSError:
+                    sleep(0.05)
+            else:
+                raise RuntimeError("Workflow Studio serve command did not open the editor")
             if status != 200:
                 raise RuntimeError("Workflow Studio did not open")
             if (b"Try one step" not in page or b'id="apply-step-config"' not in page
@@ -110,6 +122,10 @@ def main():
             })
             if first["status"] != "complete" or json.loads(first["output"])["category"] != "billing":
                 raise RuntimeError("A custom input did not reach the real isolated middle step")
+            if first.get("configuration") != isolated["steps"][1]:
+                raise RuntimeError("The step result did not report the exact executed configuration")
+            if not isinstance(first.get("elapsedMs"), (int, float)):
+                raise RuntimeError("The isolated step did not report elapsed time")
             if output_path.exists():
                 raise RuntimeError("The isolated step ran its downstream writer")
             failed = _post(url, "/api/step", {
@@ -182,12 +198,19 @@ def main():
             result = json.loads(cli.stdout)
             if result["status"] != "complete" or json.loads(result["output"])["priority"] != "high":
                 raise RuntimeError("Single-step CLI did not execute the selected step")
+            if result.get("configuration") != cli_workflow["steps"][1]:
+                raise RuntimeError("Single-step CLI did not report the exact executed configuration")
+            if not isinstance(result.get("elapsedMs"), (int, float)):
+                raise RuntimeError("Single-step CLI did not report elapsed time")
             if (cli_project / "step-playground-output.md").exists():
                 raise RuntimeError("The CLI executed the downstream writer")
         finally:
-            server.shutdown()
-            thread.join(timeout=5)
-            server.server_close()
+            server.terminate()
+            try:
+                server.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                server.kill()
+                server.wait(timeout=5)
     print("Workflow Studio step playground and agent-lab CLI smoke passed.")
 
 

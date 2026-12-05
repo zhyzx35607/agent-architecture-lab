@@ -1,6 +1,14 @@
 #!/usr/bin/env python3
 """Local command line interface for Agent Architecture Lab."""
 
+import sys
+
 from agent_architecture_lab.published_workflows.cli import main
+
+
+if len(sys.argv) > 1 and sys.argv[1] == "try-step":
+    from workflow_studio.__main__ import main as workflow_studio_main
+
+    raise SystemExit(workflow_studio_main())
 
 raise SystemExit(main())

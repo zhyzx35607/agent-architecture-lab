@@ -28,6 +28,25 @@ def run(directory, env, arguments):
     return result
 
 
+def _failure_summary(result, label):
+    output = "\n".join(part for part in (result.stdout, result.stderr) if part.strip())
+    lines = [line.strip() for line in output.splitlines() if line.strip()]
+    failures = [line for line in lines if line.startswith(("FAIL:", "ERROR:"))]
+    detail = "; ".join(failures[-5:] or lines[-4:])
+    detail = re.sub(
+        r"(?i)\b(password|secret|token|api[_-]?key)\s*[:=]\s*[^\s,;]+",
+        r"\1=[REDACTED]", detail,
+    )
+    detail = re.sub(r"\b(?:sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16})\b",
+                    "[REDACTED]", detail)
+    return f"{label} exited {result.returncode}" + (f": {detail[-1200:]}" if detail else "")
+
+
+def _annotation_message(message):
+    return (message.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+            .replace(":", "%3A").replace(",", "%2C"))
+
+
 def verify(scratch, report, export, env):
     traces = scratch / "traces"
     traces.mkdir()
@@ -51,9 +70,13 @@ def verify(scratch, report, export, env):
         try:
             project_env = {key: value for key, value in env.items() if key != "LAB_TEST_TRACES"}
             tests = run(project, project_env, [str(ROOT / "benchmarks" / "test_metrics.py"), str(metrics)])
+            if tests.returncode:
+                raise ValueError(_failure_summary(tests, "Prototype unit tests"))
             demo = run(project, env, ["demo.py", "--trace", str(trace_file)])
-            if tests.returncode or demo.returncode or not demo.stdout.strip():
-                raise ValueError("Unit tests or offline demo failed")
+            if demo.returncode:
+                raise ValueError(_failure_summary(demo, "Offline demo"))
+            if not demo.stdout.strip():
+                raise ValueError("Offline demo produced no output")
             trace = load_trace(trace_file)
             if trace["architecture"] != name:
                 raise ValueError("Trace architecture does not match its project")
@@ -108,6 +131,7 @@ def verify(scratch, report, export, env):
     print(f"\n{count} tests across {len(results)} verified prototypes and shared components", flush=True)
     for failure in failures:
         print(failure, file=sys.stderr)
+        print(f"::error title=Prototype verification failure::{_annotation_message(failure)}")
     if count < MIN_TESTS:
         print(f"Expected at least {MIN_TESTS} passing tests", file=sys.stderr)
     if failures or len(results) != len(PROJECTS) or count < MIN_TESTS:

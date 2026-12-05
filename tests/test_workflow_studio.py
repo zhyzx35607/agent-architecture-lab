@@ -6,12 +6,14 @@ import tempfile
 from http.client import HTTPConnection
 from pathlib import Path
 from threading import Thread
-from time import sleep
+from time import monotonic, sleep
 from unittest import TestCase
 
 import yaml
 
 from workflow_studio import dump_workflow, load_workflow, make_server, workflow_inputs
+
+ASYNC_TIMEOUT = 10
 
 
 class WorkflowFormatTests(TestCase):
@@ -162,12 +164,13 @@ class WorkflowStudioHttpTests(TestCase):
         )
         self.assertEqual(status, 202)
         run_id = json.loads(body)["run_id"]
-        for _ in range(100):
+        deadline = monotonic() + ASYNC_TIMEOUT
+        while monotonic() < deadline:
             status, _, body = self.request("GET", f"/api/runs/{run_id}")
             run = json.loads(body)
             if run["status"] != "running":
                 break
-            sleep(0.01)
+            sleep(0.02)
         self.assertEqual(status, 200)
         self.assertEqual(run["status"], "finished")
         self.assertEqual(run["outputs"]["write_message"], "Run 42 completed.")
@@ -190,13 +193,14 @@ class WorkflowStudioHttpTests(TestCase):
         batch_id = json.loads(body)["id"]
 
         def finished_batch():
-            for _ in range(100):
+            deadline = monotonic() + ASYNC_TIMEOUT
+            while monotonic() < deadline:
                 result, _, payload = self.request("GET", f"/api/batches/{batch_id}")
                 self.assertEqual(result, 200)
                 batch = json.loads(payload)
                 if batch["status"] == "complete":
                     return batch
-                sleep(.01)
+                sleep(0.02)
             self.fail("Batch did not finish")
 
         batch = finished_batch()

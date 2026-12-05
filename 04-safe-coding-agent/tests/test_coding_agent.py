@@ -52,9 +52,10 @@ class CodingAgentTests(unittest.TestCase):
 
         if os.name == "nt":
             link = self.root / "link"
-            command = f'mklink /J "{link}" "{outside.name}"'
+            command = (f'"{os.environ.get("COMSPEC", "cmd.exe")}" /d /c '
+                       f'mklink /J "{link}" "{outside.name}"')
             result = subprocess.run(
-                [os.environ.get("COMSPEC", "cmd.exe"), "/d", "/c", command],
+                command,
                 capture_output=True,
             )
             if result.returncode == 0:

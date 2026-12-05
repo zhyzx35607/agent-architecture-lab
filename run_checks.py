@@ -96,7 +96,7 @@ def verify(scratch, report, export, env):
         match = re.search(r"Ran (\d+) tests? in", shared.stderr)
         shared_tests = int(match[1]) if match else 0
         if shared.returncode or not shared_tests or "skipped=" in shared.stderr:
-            failures.append("Shared SDK or replay tests failed")
+            failures.append(_failure_summary(shared, "Shared SDK or replay tests"))
         print("\nTool-contract analyzer tests", flush=True)
         analyzer = run(ROOT, env, ["-m", "unittest", "discover", "-s",
                                    "agent_architecture_lab/tests", "-v"])
@@ -104,7 +104,7 @@ def verify(scratch, report, export, env):
         analyzer_tests = int(match[1]) if match else 0
         shared_tests += analyzer_tests
         if analyzer.returncode or not analyzer_tests or "skipped=" in analyzer.stderr:
-            failures.append("Tool-contract analyzer tests failed")
+            failures.append(_failure_summary(analyzer, "Tool-contract analyzer tests"))
     except subprocess.TimeoutExpired:
         failures.append("Shared SDK or replay tests timed out")
     print("\nWorkflow canvas serialization and graph tests", flush=True)
@@ -117,7 +117,7 @@ def verify(scratch, report, export, env):
         canvas_count = int(match[1]) if match else 0
         shared_tests += canvas_count
         if canvas_tests.returncode or not canvas_count or "skipped=" in canvas_tests.stderr:
-            failures.append("Workflow canvas serialization or graph tests failed")
+            failures.append(_failure_summary(canvas_tests, "Workflow canvas tests"))
     except subprocess.TimeoutExpired:
         failures.append("Workflow canvas tests timed out")
     print("\nTool-plan compiler tests", flush=True)
@@ -127,7 +127,7 @@ def verify(scratch, report, export, env):
         match = re.search(r"Ran (\d+) tests? in", tool_plan.stderr)
         tool_plan_tests = int(match[1]) if match else 0
         if tool_plan.returncode or not tool_plan_tests or "skipped=" in tool_plan.stderr:
-            failures.append("Tool-plan compiler tests failed")
+            failures.append(_failure_summary(tool_plan, "Tool-plan compiler tests"))
     except subprocess.TimeoutExpired:
         failures.append("Tool-plan compiler tests timed out")
     count = shared_tests + tool_plan_tests + sum(result["tests"] for result in results.values())

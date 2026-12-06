@@ -1,0 +1,42 @@
+name: 人工确认文件写入示例
+nodes:
+  - id: draft_content
+    type: prompt
+    label: 生成本地草稿内容
+    x: 80
+    y: 120
+    template: |-
+      发布说明草稿
+      ============
+
+      本地演示工作流已准备就绪。
+      请在人工确认时修改本段内容，批准后会将审核后的版本写入最终文件。
+  - id: save_draft
+    type: file_write
+    label: 写出草稿文件
+    path: human-approval-draft.md
+    template: '{{draft_content}}'
+    x: 360
+    y: 120
+  - id: review_draft
+    type: approval
+    label: 人工确认草稿
+    instructions: 请检查草稿内容。可直接修改正文，再批准写入最终文件；拒绝后不会执行后续步骤。
+    editable_fields:
+      - content
+    x: 650
+    y: 120
+  - id: write_final
+    type: file_write
+    label: 写出最终文件
+    path: human-approval-final.md
+    template: '{{review_draft.content}}'
+    x: 950
+    y: 120
+edges:
+  - from: save_draft
+    to: review_draft
+    input: content
+  - from: review_draft
+    to: write_final
+    input: approved_content

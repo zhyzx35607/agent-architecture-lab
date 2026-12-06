@@ -49,6 +49,15 @@ class WorkflowCanvasTests(unittest.TestCase):
         self.assertIn('"route": "urgent"', outputs["triage_result"])
         self.assertTrue(outputs["review_triage"]["approved"])
 
+    def test_file_write_stays_inside_the_workspace(self):
+        workflow = {
+            "name": "Confined file output",
+            "nodes": [{"id": "write", "type": "file_write", "path": "../outside.txt", "template": "draft"}],
+            "edges": [],
+        }
+        with self.assertRaisesRegex(ValueError, "inside the workflow workspace"):
+            run_workflow(workflow, workspace_root=ROOT)
+
 
 if __name__ == "__main__":
     unittest.main()

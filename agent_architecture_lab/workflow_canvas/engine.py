@@ -12,9 +12,20 @@ import yaml
 from shared_sdk.openai_stdlib import OpenAIClient
 
 _ID = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*$")
-_TEMPLATE = re.compile(r"\{\{\s*([A-Za-z][A-Za-z0-9_-]*)\s*\}\}")
-_TYPES = {"prompt", "tool", "router", "reviewer", "output"}
+_TEMPLATE = re.compile(r"\{\{\s*([A-Za-z][A-Za-z0-9_-]*(?:\.[A-Za-z][A-Za-z0-9_-]*)*)\s*\}\}")
+_TYPES = {"prompt", "tool", "router", "reviewer", "approval", "file_write", "output"}
 _TOOLS = {"classify_ticket"}
+
+
+class ApprovalRequired(Exception):
+    """Raised with a serializable checkpoint when a workflow needs review."""
+
+    def __init__(self, step, instructions, fields, outputs):
+        super().__init__(f"Workflow is waiting for approval at {step}")
+        self.step = step
+        self.instructions = instructions
+        self.fields = fields
+        self.outputs = outputs
 
 
 def validate_workflow(workflow):
@@ -52,6 +63,18 @@ def validate_workflow(workflow):
             not isinstance(node["model"], str) or not node["model"].strip()
         ):
             raise ValueError(f"Node {identifier} model must be a non-empty string")
+        if kind == "approval":
+            if not isinstance(node.get("instructions"), str) or not node["instructions"].strip():
+                raise ValueError(f"Node {identifier} needs approval instructions")
+            fields = node.get("editable_fields")
+            if (not isinstance(fields, list) or not fields
+                    or any(not isinstance(field, str) or not _ID.fullmatch(field) for field in fields)
+                    or len(fields) != len(set(fields))):
+                raise ValueError(f"Node {identifier} editable_fields must be a non-empty list of unique field names")
+        if kind == "file_write":
+            for field in ("path", "template"):
+                if not isinstance(node.get(field), str) or not node[field].strip():
+                    raise ValueError(f"Node {identifier} needs a non-empty {field}")
         if kind == "tool" and node.get("tool") not in _TOOLS:
             raise ValueError(f"Node {identifier} needs a supported tool ({', '.join(sorted(_TOOLS))})")
         if kind == "router":
@@ -151,10 +174,13 @@ def _string(value):
 
 def _render(template, values, node_id):
     def replace(match):
-        key = match.group(1)
-        if key not in values:
-            raise ValueError(f"Node {node_id} references unavailable value '{key}'")
-        return _string(values[key])
+        path = match.group(1).split(".")
+        value = values
+        for key in path:
+            if not isinstance(value, dict) or key not in value:
+                raise ValueError(f"Node {node_id} references unavailable value '{match.group(1)}'")
+            value = value[key]
+        return _string(value)
 
     return _TEMPLATE.sub(replace, template)
 
@@ -209,8 +235,29 @@ def _edge_matches(edge, outputs):
     return route == edge["when"]
 
 
-def run_workflow(workflow, inputs=None, on_event=lambda event: None):
-    """Run each graph node once and report its visible output and elapsed time."""
+def _workspace_file(root, value, node_id):
+    """Resolve a workflow output path without allowing it outside its workspace."""
+    workspace = Path(root).resolve(strict=True)
+    relative = Path(value)
+    if relative.is_absolute() or ".." in relative.parts:
+        raise ValueError(f"Node {node_id} file path must stay inside the workflow workspace")
+    target = workspace / relative
+    resolved = target.resolve(strict=False)
+    try:
+        resolved.relative_to(workspace)
+    except ValueError:
+        raise ValueError(f"Node {node_id} file path must stay inside the workflow workspace") from None
+    current = workspace
+    for part in relative.parts:
+        current /= part
+        if current.is_symlink():
+            raise ValueError(f"Node {node_id} file path cannot use symbolic links")
+    return resolved
+
+
+def run_workflow(workflow, inputs=None, on_event=lambda event: None, *, workspace_root=None,
+                 checkpoint=None, pause_on_approval=False):
+    """Run a graph, optionally stopping at a human approval checkpoint."""
     validate_workflow(workflow)
     inputs = {} if inputs is None else inputs
     if not isinstance(inputs, dict):
@@ -221,13 +268,23 @@ def run_workflow(workflow, inputs=None, on_event=lambda event: None):
     for edge in workflow.get("edges", []):
         outgoing_edges[edge["from"]].append(edge)
         incoming_edges[edge["to"]].append(edge)
-    outputs = {}
+    outputs = {} if checkpoint is None else dict(checkpoint.get("outputs", {}))
+    resume_step = None if checkpoint is None else checkpoint.get("step")
+    approved_fields = None if checkpoint is None else checkpoint.get("approved_fields")
+    order = topological_order(workflow)
+    if resume_step is not None:
+        if resume_step not in nodes:
+            raise ValueError("Approval checkpoint references a missing node")
+        if nodes[resume_step]["type"] != "approval" or not isinstance(approved_fields, dict):
+            raise ValueError("Approval checkpoint is invalid")
+        order = order[order.index(resume_step):]
     model_client = None
 
-    for identifier in topological_order(workflow):
+    for identifier in order:
         node = nodes[identifier]
         kind = node["type"]
         started = perf_counter()
+        artifact_path = None
         on_event({"step": identifier, "type": kind, "status": "running"})
         active_edges = [edge for edge in incoming_edges[identifier] if _edge_matches(edge, outputs)]
         if incoming_edges[identifier] and not active_edges:
@@ -255,6 +312,39 @@ def run_workflow(workflow, inputs=None, on_event=lambda event: None):
                 output = _route(node, values)
             elif kind == "reviewer":
                 output = _review(values, node.get("criteria", ["category", "priority"]))
+            elif kind == "approval":
+                fields = node["editable_fields"]
+                if identifier == resume_step:
+                    if set(approved_fields) != set(fields):
+                        raise ValueError(f"Approval for {identifier} must include exactly: {', '.join(fields)}")
+                    output = approved_fields
+                else:
+                    review_fields = {}
+                    for field in fields:
+                        if field not in values:
+                            raise ValueError(f"Approval node {identifier} references unavailable field '{field}'")
+                        review_fields[field] = values[field]
+                    if not pause_on_approval:
+                        raise ValueError(f"Node {identifier} needs a persistent approval run")
+                    pending = {
+                        "step": identifier,
+                        "instructions": node["instructions"],
+                        "fields": review_fields,
+                    }
+                    on_event({
+                        "step": identifier, "type": kind, "status": "pending_approval",
+                        "output": review_fields, "instructions": node["instructions"],
+                    })
+                    raise ApprovalRequired(identifier, node["instructions"], review_fields, outputs)
+            elif kind == "file_write":
+                content = _render(node["template"], values, identifier)
+                root = Path.cwd() if workspace_root is None else Path(workspace_root)
+                path = _workspace_file(root, _render(node["path"], values, identifier), identifier)
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path = _workspace_file(root, _render(node["path"], values, identifier), identifier)
+                path.write_text(content, encoding="utf-8")
+                artifact_path = path.relative_to(Path(root).resolve()).as_posix()
+                output = content
             else:
                 output = _render(node["template"], values, identifier)
             status = "complete"
@@ -266,5 +356,7 @@ def run_workflow(workflow, inputs=None, on_event=lambda event: None):
             "output": output if status == "complete" else "Not selected by router",
             "duration_ms": round((perf_counter() - started) * 1000, 2),
         }
+        if artifact_path is not None:
+            event["path"] = artifact_path
         on_event(event)
     return outputs

@@ -1,4 +1,4 @@
-"""Exercise Workflow Studio's canvas route and the offline support-triage run."""
+"""验证 Workflow Studio 画布页面与离线支持工单工作流。"""
 
 import json
 from http.client import HTTPConnection
@@ -41,7 +41,7 @@ def main():
     try:
         for _ in range(100):
             if process.poll() is not None:
-                raise SystemExit("Workflow Studio serve command exited before opening the canvas")
+                raise SystemExit("Workflow Studio 服务在画布打开前退出")
             try:
                 status, page = _request(url)
                 if status == 200:
@@ -50,31 +50,31 @@ def main():
                 pass
             sleep(.05)
         else:
-            raise SystemExit("Workflow Studio serve command did not open")
+            raise SystemExit("Workflow Studio 服务未能启动")
         if b'href="/canvas"' not in page:
-            raise SystemExit("Workflow Studio does not link to the canvas")
+            raise SystemExit("Workflow Studio 页面没有画布入口")
 
         status, page = _request(url, "GET", "/canvas")
-        if status != 200 or b"Workflow Canvas" not in page or b"Run output" not in page:
-            raise SystemExit("Canvas page or visible output panel failed to load")
+        if status != 200 or "工作流画布".encode() not in page or "运行详情".encode() not in page:
+            raise SystemExit("画布页面或运行详情面板加载失败")
 
         status, body = _request(url, "GET", "/api/canvas/example")
         if status != 200:
-            raise SystemExit("Support-triage sample failed to load")
+            raise SystemExit("支持工单示例加载失败")
         workflow = json.loads(body)
         status, body = _request(url, "POST", "/api/canvas/run", {
             "workflow": workflow,
             "inputs": {"ticket": "The customer cannot sign in after resetting their password."},
         })
         if status != 200:
-            raise SystemExit("Support-triage sample failed to start")
+            raise SystemExit("支持工单示例启动失败")
         events = [json.loads(line) for line in body.decode("utf-8").splitlines()]
         completed = {event["step"]: event for event in events if event.get("status") == "complete"}
         expected = {node["id"] for node in workflow["nodes"]}
         if (events[-1].get("status") != "finished" or set(completed) != expected
                 or any(not str(event.get("output", "")).strip() for event in completed.values())):
-            raise SystemExit("Canvas run did not produce a visible output for every configured node")
-        print(f"Canvas-to-run smoke passed: {len(completed)} nodes produced outputs in Workflow Studio.")
+            raise SystemExit("画布运行未能为每个配置节点生成可见输出")
+        print(f"画布工作流冒烟检查通过：{len(completed)} 个节点均在 Workflow Studio 中生成了输出。")
     finally:
         process.terminate()
         try:

@@ -73,4 +73,3 @@ class WorkflowFormTests(TestCase):
                    "default": 1.5}]
         with self.assertRaisesRegex(ValueError, "默认值必须是整数"):
             WorkflowFormStore(self.project).save("brief", workflow, ["count"], fields)
-

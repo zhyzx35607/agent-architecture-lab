@@ -11,6 +11,7 @@
 .playground-panel{margin:14px 0;display:grid;gap:12px}.playground-controls{display:grid;grid-template-columns:minmax(180px,1fr) minmax(220px,1fr);gap:10px;align-items:end}.playground-controls select{width:100%}.playground-grid{display:grid;grid-template-columns:minmax(260px,1fr) minmax(260px,1fr);gap:12px}.playground-grid textarea{width:100%;min-height:170px;resize:vertical;font:12px/1.5 ui-monospace,monospace}.playground-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.playground-actions .spacer{flex:1}.playground-result{border:1px solid var(--line);border-radius:8px;overflow:hidden}.playground-result-head{display:flex;align-items:center;gap:10px;padding:8px 11px;background:#f7faf8;border-bottom:1px solid var(--line)}.playground-result-head strong{flex:1;font-size:13px}.playground-result pre{margin:0;padding:12px;min-height:48px;max-height:300px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.55 ui-monospace,monospace}.playground-error{color:var(--red)}@media(max-width:850px){.playground-grid,.playground-controls{grid-template-columns:1fr}}
 .playground-config-status{font-size:12px;font-weight:500;letter-spacing:0}.playground-config-status.dirty{color:var(--gold)}
 .gallery-panel{margin:0 0 14px}.gallery-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px}.gallery-card{display:grid;align-content:start;gap:8px;border:1px solid var(--line);border-radius:9px;padding:13px;background:#fcfdfc}.gallery-card h3{margin:0;font-size:15px}.gallery-card p{margin:0}.gallery-inputs{font-size:12px;color:var(--muted)}.gallery-preview{border-left:3px solid #a8cbb9;padding:5px 9px;background:#f5f8f6;font-size:12px;color:var(--muted)}.gallery-card button{justify-self:start;margin-top:3px}
+.workflow-form-panel{margin:14px 0;display:grid;gap:12px}.workflow-form-head,.workflow-form-actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap}.workflow-form-head .muted{flex:1;min-width:220px}.workflow-form-list{display:grid;gap:9px}.workflow-form-row{display:grid;grid-template-columns:minmax(120px,1fr) minmax(115px,.7fr) minmax(160px,1.2fr) minmax(130px,.8fr) minmax(150px,1.3fr) auto;gap:8px;align-items:end;border:1px solid var(--line);border-radius:8px;padding:10px}.workflow-form-row input,.workflow-form-row select{width:100%;min-width:0}.workflow-form-row textarea{width:100%;min-height:60px}.workflow-form-preview{display:grid;gap:10px;border-top:1px solid var(--line);padding-top:14px}.workflow-form-preview form{display:grid;gap:11px;max-width:720px}.workflow-form-preview form>label{font-size:13px}.workflow-form-preview form input,.workflow-form-preview form select{width:100%}.workflow-form-preview .muted{font-weight:400;letter-spacing:0}.workflow-form-preview [role=alert]{color:var(--red)}@media(max-width:850px){.workflow-form-row{grid-template-columns:1fr 1fr}.workflow-form-row .wide{grid-column:1/-1}}@media(max-width:540px){.workflow-form-row{grid-template-columns:1fr}.workflow-form-row .wide{grid-column:auto}}
 </style>
 <header>
   <div><h1>Workflow Studio</h1><p>Arrange project files, a model prompt, and a Markdown output.</p></div>
@@ -29,6 +30,7 @@
     <label>Save as <input id="save-name" autocomplete="off" value="release-briefing"></label>
     <button id="save">Save workflow</button>
     <button id="run" class="primary run">Run workflow</button>
+    <button id="open-run-form" type="button" hidden>打开运行表单</button>
     <button id="open-batch">Run with CSV</button>
   </div>
   <p id="status" class="status" role="status" aria-live="polite"></p>
@@ -43,6 +45,13 @@
   <section class="panel parameters-panel">
     <div class="panel-head"><div><h2>Invocation parameters</h2><p class="muted">Add values callers can supply as <code>{{input.name}}</code> in step paths, prompts, or content.</p></div><button id="add-parameter" type="button">Add parameter</button></div>
     <div id="parameters" class="parameter-list"></div>
+  </section>
+  <section id="workflow-form-panel" class="panel workflow-form-panel" aria-labelledby="workflow-form-heading">
+    <div class="workflow-form-head"><div><h2 id="workflow-form-heading">运行表单设置</h2><p class="muted">为已有工作流输入填写中文业务名称、说明、默认值或单选项。</p></div><button id="load-form-example" type="button">载入文本整理示例</button></div>
+    <div id="workflow-form-list" class="workflow-form-list"></div>
+    <p id="workflow-form-status" class="status" role="status" aria-live="polite"></p>
+    <div class="workflow-form-actions"><button id="save-workflow-form" type="button" class="primary">保存工作流和表单</button><button id="preview-workflow-form" type="button">预览填写表单</button></div>
+    <div id="workflow-form-preview" class="workflow-form-preview" hidden></div>
   </section>
   <section id="batch-panel" class="panel batch-panel hidden" aria-labelledby="batch-heading">
     <div class="panel-head"><div><h2 id="batch-heading">Run this workflow across a CSV</h2><p class="muted">Preview rows, map each invocation parameter to a CSV column, and review actual outputs.</p></div><button id="close-batch">Close</button></div>
@@ -578,6 +587,7 @@ function render() {
     return card;
   }));
   renderPlaygroundSteps();
+  window.renderWorkflowFormEditor?.();
 }
 function renderParameters() {
   workflow.parameters ||= {};
@@ -648,6 +658,7 @@ function renderParameters() {
     return row;
   }));
   renderMapping();
+  window.renderWorkflowFormEditor?.();
 }
 function move(index, amount) {
   const next = index + amount;
@@ -663,6 +674,7 @@ function install(value, sourceName = "") {
   byId("save-name").value = slug(workflow.name);
   byId("publish-name").value = slug(workflow.name);
   render();
+  window.workflowFormLoaded?.(sourceName, workflow);
   renderMapping();
   byId("playground-inputs").value = JSON.stringify(suggestedInputs(), null, 2);
   clearPlaygroundRunContext();
@@ -1030,6 +1042,7 @@ byId("save").onclick = async () => {
     if (!response.ok) throw new Error(result.error || "Could not save workflow");
     await refreshWorkflows(result.name);
     sourceWorkflow = result.name;
+    await window.workflowFormSaved?.(result.name);
     setStatus("Saved workflows/" + result.name + ".yaml", "success");
   } catch (error) { setStatus(error.message, "error"); }
 };
@@ -1115,4 +1128,5 @@ Promise.all([fetch("/api/files").then(response => response.json()), refreshWorkf
   })
   .catch(error => setStatus(error.message, "error"));
 </script>
+<script src="/workflow-forms/editor.js"></script>
 </html>

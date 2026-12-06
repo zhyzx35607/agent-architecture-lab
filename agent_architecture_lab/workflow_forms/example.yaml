@@ -1,0 +1,26 @@
+name: 本地文本整理
+model: gpt-4o-mini
+parameters:
+  title:
+    type: string
+    required: true
+  version:
+    type: number
+    required: true
+  method:
+    type: string
+    required: true
+steps:
+  - id: read_text
+    type: read_file
+    path: .agent-lab/workflow_forms/examples/{{input.method}}
+  - id: save_result
+    type: write_markdown
+    path: .agent-lab/workflow_forms/text-organizer-result.md
+    content: |-
+      # {{input.title}}
+
+      版本：{{input.version}}
+      整理方式：{{input.method}}
+
+      {{read_text}}

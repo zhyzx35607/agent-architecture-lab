@@ -25,3 +25,5 @@ jobs:
         run: python run_checks.py
       - name: Smoke test isolated workflow steps
         run: python -m workflow_studio.step_playground_smoke
+      - name: Smoke test human approval and run recovery
+        run: python scripts/smoke_human_approval.py

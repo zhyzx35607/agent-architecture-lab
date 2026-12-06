@@ -17,6 +17,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 import yaml
 
+from agent_architecture_lab.human_approval import HumanApprovalRunStore
 from agent_architecture_lab.published_workflows.store import (
     PublishedWorkflowStore,
     openapi_document,
@@ -33,6 +34,7 @@ from agent_architecture_lab.workflow_canvas import (
 from agent_architecture_lab.workflow_canvas import (
     validate_workflow as validate_canvas_workflow,
 )
+from agent_architecture_lab.workflow_canvas.engine import ApprovalRequired
 from agent_architecture_lab.workflow_compare import ComparisonStore
 from shared_sdk.openai_stdlib import OpenAIClient
 
@@ -307,6 +309,7 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
     batches = {}
     batch_runs = {}
     full_runs = {}
+    canvas_runs = HumanApprovalRunStore(root)
     for record in initial_full_runs or ():
         if not isinstance(record, dict) or not isinstance(record.get("id"), str) or not record["id"]:
             raise ValueError("Initial full-run records must be mappings with an id")
@@ -331,6 +334,90 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
             result = {key: value for key, value in batch.items() if key != "workflow"}
             result["status"] = batch_status(batch)
             return deepcopy(result)
+
+    def canvas_run_view(record, detail=False):
+        result = deepcopy(record)
+        result.pop("checkpoint", None)
+        result.pop("workflowDefinition", None)
+        result["result_url"] = f"/runs/{record['id']}"
+        result["detail_url"] = f"/runs/{record['id']}"
+        result["api_url"] = f"/api/canvas/runs/{record['id']}"
+        result["run_id"] = record["id"]
+        if detail:
+            result["workflow_name"] = record["workflow"]
+            result["workflow"] = deepcopy(record["workflowDefinition"])
+        if not detail:
+            for key in ("workflow", "inputs", "outputs", "events", "error"):
+                result.pop(key, None)
+            result["workflow"] = record["workflow"]
+        return result
+
+    def run_canvas_job(run_id, checkpoint=None):
+        with state_lock:
+            record = canvas_runs.get(run_id)
+            if record is None:
+                return
+            record.update(status="running", error="", updatedAt=datetime.now(timezone.utc).isoformat())
+            if checkpoint is not None:
+                record["checkpoint"] = deepcopy(checkpoint)
+            canvas_runs.save(record)
+
+        def record_event(event):
+            with state_lock:
+                current = canvas_runs.get(run_id)
+                if current is None:
+                    return
+                current.setdefault("events", []).append(deepcopy(event))
+                if event.get("status") == "complete" and "step" in event:
+                    current.setdefault("outputs", {})[event["step"]] = deepcopy(event.get("output"))
+                if event.get("status") == "pending_approval":
+                    current.update(
+                        status="pending_approval",
+                        pending_approval={
+                            "step": event["step"],
+                            "instructions": event["instructions"],
+                            "fields": deepcopy(event["output"]),
+                        },
+                        checkpoint={"step": event["step"], "outputs": deepcopy(current.get("outputs", {}))},
+                    )
+                current["updatedAt"] = datetime.now(timezone.utc).isoformat()
+                canvas_runs.save(current)
+
+        try:
+            outputs = run_canvas_workflow(
+                record["workflowDefinition"], record["inputs"], record_event,
+                workspace_root=root, checkpoint=checkpoint, pause_on_approval=True,
+            )
+            with state_lock:
+                current = canvas_runs.get(run_id)
+                if current is not None:
+                    current.update(status="complete", outputs=deepcopy(outputs), pending_approval=None,
+                                   checkpoint=None, updatedAt=datetime.now(timezone.utc).isoformat())
+                    canvas_runs.save(current)
+        except ApprovalRequired as pending:
+            with state_lock:
+                current = canvas_runs.get(run_id)
+                if current is not None:
+                    current.update(
+                        status="pending_approval",
+                        outputs=deepcopy(pending.outputs),
+                        pending_approval={"step": pending.step, "instructions": pending.instructions,
+                                          "fields": deepcopy(pending.fields)},
+                        checkpoint={"step": pending.step, "outputs": deepcopy(pending.outputs)},
+                        updatedAt=datetime.now(timezone.utc).isoformat(),
+                    )
+                    canvas_runs.save(current)
+        except Exception as exc:
+            with state_lock:
+                current = canvas_runs.get(run_id)
+                if current is not None:
+                    message = str(exc).strip() or type(exc).__name__
+                    current.update(status="error", error=message[:500], pending_approval=None,
+                                   updatedAt=datetime.now(timezone.utc).isoformat())
+                    canvas_runs.save(current)
+
+    def start_canvas_job(run_id, checkpoint=None):
+        threading.Thread(target=run_canvas_job, args=(run_id, checkpoint), daemon=True).start()
 
     def run_batch_rows(batch_id, indices):
         for index in indices:
@@ -414,6 +501,25 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                 self._json(200, load_canvas_workflow(
                     Path(__file__).parents[1] / "agent_architecture_lab" / "workflow_canvas" / "example.yaml"
                 ))
+            elif route.path == "/api/canvas/human-approval-example":
+                self._json(200, load_canvas_workflow(
+                    Path(__file__).parents[1] / "agent_architecture_lab" / "workflow_canvas" / "human_approval_example.yaml"
+                ))
+            elif route.path == "/api/canvas/runs":
+                with state_lock:
+                    records = canvas_runs.list()
+                    self._json(200, [canvas_run_view(record) for record in records])
+            elif route.path.startswith("/api/canvas/runs/"):
+                run_id = route.path.removeprefix("/api/canvas/runs/")
+                if not _RUN_ID.fullmatch(run_id):
+                    self._json(400, {"error": "Invalid run id"})
+                else:
+                    with state_lock:
+                        record = canvas_runs.get(run_id)
+                    if record is None:
+                        self._json(404, {"error": "Run not found"})
+                    else:
+                        self._json(200, canvas_run_view(record, detail=True))
             elif route.path == "/api/example":
                 self._json(200, load_workflow(Path(__file__).with_name("example.yaml")))
             elif route.path == "/api/files":
@@ -439,9 +545,21 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
             elif route.path.startswith("/api/published-workflows/"):
                 self._get_published(route.path.removeprefix("/api/published-workflows/"), route.query)
             elif route.path.startswith("/api/runs/"):
-                self._get_run(unquote(route.path.removeprefix("/api/runs/")))
+                run_id = unquote(route.path.removeprefix("/api/runs/"))
+                with state_lock:
+                    canvas_record = canvas_runs.get(run_id)
+                if canvas_record is not None:
+                    self._json(200, canvas_run_view(canvas_record, detail=True))
+                else:
+                    self._get_run(run_id)
             elif route.path.startswith("/runs/"):
-                self._run_detail(route.path.removeprefix("/runs/"))
+                run_id = route.path.removeprefix("/runs/")
+                with state_lock:
+                    canvas_record = canvas_runs.get(run_id)
+                if canvas_record is not None:
+                    self._canvas_run_detail(canvas_record)
+                else:
+                    self._run_detail(run_id)
             elif route.path == "/api/open":
                 self._open(parse_qs(route.query).get("path", [""])[0])
             else:
@@ -472,6 +590,11 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                     self._export_canvas(payload)
                 elif self.path == "/api/canvas/run":
                     self._run_canvas(payload)
+                elif route.path == "/api/canvas/runs":
+                    self._create_canvas_run(payload)
+                elif route.path.startswith("/api/canvas/runs/") and route.path.endswith("/decision"):
+                    run_id = route.path.removeprefix("/api/canvas/runs/").removesuffix("/decision").rstrip("/")
+                    self._decide_canvas_run(run_id, payload)
                 elif route.path == "/api/published-workflows":
                     self._publish_workflow(payload)
                 elif route.path.startswith("/api/published-workflows/") and route.path.endswith("/runs"):
@@ -592,6 +715,68 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                 self._json(404, {"error": "Run not found"})
             else:
                 self._json(200, record)
+
+        def _create_canvas_run(self, payload):
+            if not isinstance(payload, dict):
+                raise TypeError("请提供工作流映射")
+            workflow = validate_canvas_workflow(payload.get("workflow"))
+            inputs = payload.get("inputs", {})
+            if not isinstance(inputs, dict):
+                raise TypeError("工作流输入必须是 JSON 对象")
+            now = datetime.now(timezone.utc).isoformat()
+            run_id = uuid.uuid4().hex
+            record = {
+                "id": run_id, "workflow": workflow["name"], "workflowDefinition": workflow,
+                "inputs": deepcopy(inputs), "status": "queued", "createdAt": now,
+                "updatedAt": now, "events": [], "outputs": {}, "error": "",
+                "pending_approval": None, "checkpoint": None,
+            }
+            with state_lock:
+                canvas_runs.save(record)
+            start_canvas_job(run_id)
+            self._json(202, canvas_run_view(record))
+
+        def _decide_canvas_run(self, run_id, payload):
+            if not _RUN_ID.fullmatch(run_id):
+                self._json(400, {"error": "无效的运行编号"})
+                return
+            if not isinstance(payload, dict) or payload.get("action") not in {"approve", "reject"}:
+                raise ValueError("审核操作必须是 approve 或 reject")
+            action = payload["action"]
+            with state_lock:
+                record = canvas_runs.get(run_id)
+                if record is None:
+                    self._json(404, {"error": "未找到运行记录"})
+                    return
+                if record.get("status") != "pending_approval" or not record.get("pending_approval"):
+                    self._json(409, {"error": "此运行当前没有待审核内容"})
+                    return
+                pending = record["pending_approval"]
+                if action == "reject":
+                    record.update(status="rejected", decision={"action": "reject"},
+                                  pending_approval=None, checkpoint=None,
+                                  updatedAt=datetime.now(timezone.utc).isoformat())
+                    record.setdefault("events", []).append({
+                        "step": pending["step"], "type": "approval", "status": "rejected",
+                        "output": deepcopy(pending["fields"]),
+                    })
+                    canvas_runs.save(record)
+                    response = canvas_run_view(record)
+                else:
+                    fields = payload.get("fields", pending["fields"])
+                    if not isinstance(fields, dict) or set(fields) != set(pending["fields"]):
+                        raise ValueError("批准内容必须包含全部且仅包含待审核字段")
+                    json.dumps(fields, ensure_ascii=False)
+                    checkpoint = record.get("checkpoint") or {"step": pending["step"], "outputs": record.get("outputs", {})}
+                    checkpoint = {**checkpoint, "approved_fields": deepcopy(fields)}
+                    record.update(status="running", decision={"action": "approve", "fields": deepcopy(fields)},
+                                  pending_approval=None, checkpoint=checkpoint, error="",
+                                  updatedAt=datetime.now(timezone.utc).isoformat())
+                    canvas_runs.save(record)
+                    response = canvas_run_view(record)
+            if action == "approve":
+                start_canvas_job(run_id, checkpoint)
+            self._json(202 if action == "approve" else 200, response)
 
         def _saved_workflow(self, name):
             if not isinstance(name, str) or not _WORKFLOW_NAME.fullmatch(name):
@@ -787,6 +972,63 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                     f'<p>Status: {html.escape(run["status"])}</p>{"".join(sections)}')
             self._send(200, "text/html; charset=utf-8", body.encode("utf-8"))
 
+        def _canvas_run_detail(self, record):
+            import html
+
+            run_id = json.dumps(record["id"])
+            pending = record.get("pending_approval")
+            initial_content = ""
+            initial_status = "运行详情正在加载。"
+            if pending:
+                initial_status = "状态：待人工确认"
+                fields = "".join(
+                    f'<label for="field-{html.escape(name, quote=True)}">{html.escape(name)}</label>'
+                    f'<textarea id="field-{html.escape(name, quote=True)}">'
+                    f'{html.escape(value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, indent=2))}'
+                    f"</textarea>"
+                    for name, value in pending["fields"].items()
+                )
+                initial_content = (
+                    '<section class="review"><h2>待审核内容</h2>'
+                    f'<p>{html.escape(pending["instructions"])}</p>{fields}</section>'
+                )
+            body = f"""<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>工作流运行详情</title>
+<style>body{{font:15px/1.55 system-ui,sans-serif;max-width:900px;margin:32px auto;padding:0 18px;color:#172033}}a{{color:#2458b5}}section,.review{{border:1px solid #d7dfeb;border-radius:9px;padding:14px;margin:14px 0}}pre,textarea{{white-space:pre-wrap;overflow-wrap:anywhere;background:#f5f7fb;padding:12px;border-radius:6px;width:100%;box-sizing:border-box}}textarea{{min-height:150px;font:inherit}}button{{padding:9px 13px;border:1px solid #bcc8d9;border-radius:7px;background:white;cursor:pointer;margin:8px 8px 0 0}}button.primary{{background:#2458b5;color:white;border-color:#2458b5}}button.reject{{color:#a12f36}}.muted{{color:#65728a}}.error{{color:#a12f36}}</style>
+<p><a href="/canvas">返回工作流画布</a></p><h1 id="title">工作流运行</h1><p id="status" class="muted">{html.escape(initial_status)}</p><main id="content">{initial_content}</main>
+<script>
+const runId={run_id};
+const statusEl=document.getElementById("status"), content=document.getElementById("content");
+function node(tag,text,cls){{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(cls)el.className=cls;return el;}}
+function display(value){{return typeof value==="string"?value:JSON.stringify(value,null,2);}}
+function statusLabel(status){{return ({{queued:"排队中",running:"运行中",pending_approval:"待人工确认",complete:"已完成",rejected:"已拒绝",error:"失败",skipped:"已跳过"}})[status]||status||"未知";}}
+async function reload(){{
+ const response=await fetch(`/api/canvas/runs/${{runId}}`);const data=await response.json();
+ if(!response.ok)throw new Error(data.error||"无法读取运行详情");
+ document.getElementById("title").textContent=`${{data.workflow_name||data.workflow&&data.workflow.name||"工作流"}} · 运行详情`;
+ statusEl.textContent=`状态：${{statusLabel(data.status)}}${{data.error?" · "+data.error:""}}`;
+ content.replaceChildren();
+ if(data.pending_approval){{
+  const review=node("section",undefined,"review");review.appendChild(node("h2",`待审核：${{data.pending_approval.step}}`));
+  review.appendChild(node("p",data.pending_approval.instructions));const fields={{}};
+  for(const [name,value] of Object.entries(data.pending_approval.fields)){{const label=node("label",name);label.htmlFor=`field-${{name}}`;const input=node("textarea");input.id=`field-${{name}}`;input.value=display(value);review.append(label,input);fields[name]={{input,original:value}};}}
+  const message=node("p","");message.className="error";
+  async function decide(action,includeFields=false){{try{{const payload={{action}};if(action==="approve"&&includeFields){{const values={{}};for(const [name,field] of Object.entries(fields)){{const text=field.input.value;values[name]=typeof field.original==="string"?text:JSON.parse(text);}}payload.fields=values;}}
+   const result=await fetch(`/api/canvas/runs/${{runId}}/decision`,{{method:"POST",headers:{{"Content-Type":"application/json"}},body:JSON.stringify(payload)}});
+   const responseBody=await result.json();if(!result.ok)throw new Error(responseBody.error||"审核失败");await reload();
+  }}catch(error){{message.textContent=error.message;}}}}
+  const approve=node("button","批准","primary");approve.addEventListener("click",()=>decide("approve"));
+  const edit=node("button","修改后批准","primary");edit.addEventListener("click",()=>decide("approve",true));
+  const reject=node("button","拒绝执行","reject");reject.addEventListener("click",()=>decide("reject"));review.append(message,approve,edit,reject);content.appendChild(review);
+ }}
+ for(const event of data.events||[]){{if(!event.step)continue;const section=node("section");section.appendChild(node("h2",`${{event.step}} · ${{statusLabel(event.status)}}`));section.appendChild(node("pre",display(event.output)));content.appendChild(section);}}
+ if(data.status==="running"||data.status==="queued")setTimeout(()=>reload().catch(showError),1200);
+}}
+function showError(error){{statusEl.textContent=error.message;statusEl.className="error";}}
+reload().catch(showError);
+</script></html>"""
+            self._send(200, "text/html; charset=utf-8", body.encode("utf-8"))
+
         def _import_canvas(self, payload):
             if not isinstance(payload, dict) or not isinstance(payload.get("yaml"), str):
                 raise TypeError("Provide workflow YAML as text")
@@ -859,7 +1101,10 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
         def log_message(self, format, *args):
             return
 
-    return ThreadingHTTPServer((host, port), Handler)
+    server = ThreadingHTTPServer((host, port), Handler)
+    for record in canvas_runs.recoverable():
+        start_canvas_job(record["id"], record["checkpoint"])
+    return server
 
 
 __all__ = ["dump_workflow", "execute_step", "execute_workflow", "load_workflow", "make_server",

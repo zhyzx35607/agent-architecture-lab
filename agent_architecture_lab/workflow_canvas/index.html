@@ -88,12 +88,14 @@
     if (type === "prompt") return {...base, model:"gpt-4o-mini", template:"请总结这条支持工单：{{ticket}}"};
     if (type === "tool") return {...base, tool:"classify_ticket"};
     if (type === "router") return {...base, field:"priority", routes:{high:"urgent", normal:"standard"}};
+    if (type === "condition") return {...base, field:"amount", operator:"greater_than_or_equal", value:1000};
     if (type === "reviewer") return {...base, criteria:["category", "priority"]};
     if (type === "approval") return {...base, instructions:"请检查待执行内容，确认无误后批准。", editable_fields:["content"]};
     if (type === "file_write") return {...base, path:"draft.txt", template:"{{input}}"};
     return {...base, template:"工单处理结果：{{input}}"};
   }
   function safeText(value) { return value == null ? "" : typeof value === "string" ? value : JSON.stringify(value, null, 2); }
+  function comparisonValue(value) { return value === null ? "null" : value === undefined ? "未提供" : safeText(value); }
   function nodeCaption(node) {
     const detail = node.type === "prompt" ? (node.template || "提示模板") :
       node.type === "tool" ? (node.tool === "classify_ticket" ? "工单分类工具" : node.tool || "工具") :
@@ -104,6 +106,70 @@
     return String(detail).slice(0, 92);
   }
   function nodeById(id) { return workflow.nodes.find(node => node.id === id); }
+  function operatorLabel(operator) {
+    return ({equals:"等于",contains:"包含",greater_than:"大于",less_than:"小于",greater_than_or_equal:"大于等于",less_than_or_equal:"小于等于"})[operator] || "等于";
+  }
+  function branchValue(event) {
+    const branch = event && (event.branch || event.comparison && event.comparison.branch || event.output && event.output.branch);
+    return branch == null ? "" : String(branch).toLowerCase();
+  }
+  function pathsIn(value, prefix="") {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return prefix ? [prefix] : [];
+    return Object.entries(value).flatMap(([key, child]) => {
+      const path = prefix ? `${prefix}.${key}` : key;
+      return [path, ...pathsIn(child, path)];
+    });
+  }
+  function conditionFieldOptions(node) {
+    const fields = new Set();
+    try { pathsIn(JSON.parse(document.getElementById("rootInputs").value || "{}")).forEach(field => fields.add(field)); } catch {}
+    for (const edge of workflow.edges.filter(item => item.to === node.id)) {
+      const source = nodeById(edge.from);
+      if (!source) continue;
+      const output = statuses[source.id] && statuses[source.id].output;
+      fields.add(source.id);
+      if (edge.input) fields.add(edge.input);
+      pathsIn(output, source.id).forEach(field => fields.add(field));
+      pathsIn(output, edge.input || "input").forEach(field => fields.add(field));
+      const knownFields = source.type === "tool" && source.tool === "prepare_application" ? ["applicant","amount","purpose","summary"] :
+        source.type === "tool" && source.tool === "classify_ticket" ? ["category","priority","route"] : [];
+      for (const field of knownFields) {
+        fields.add(`${source.id}.${field}`);
+        fields.add(`${edge.input || "input"}.${field}`);
+      }
+    }
+    if (node.field) fields.add(node.field);
+    return [...fields].sort();
+  }
+  function canTargetConditionExit(condition, candidate) {
+    if (!candidate || candidate.id === condition.id) return false;
+    const outgoing = new Map(workflow.nodes.map(node => [node.id, []]));
+    for (const edge of workflow.edges) if (edge.from !== condition.id && outgoing.has(edge.from)) outgoing.get(edge.from).push(edge.to);
+    const pending = [candidate.id], visited = new Set();
+    while (pending.length) {
+      const id = pending.pop();
+      if (id === condition.id) return false;
+      if (visited.has(id)) continue;
+      visited.add(id);
+      pending.push(...(outgoing.get(id) || []));
+    }
+    return true;
+  }
+  function setConditionExit(node, branch, target) {
+    const otherBranch = branch === "true" ? "false" : "true";
+    if (target && workflow.edges.some(edge => edge.from === node.id && edge.when === otherBranch && edge.to === target)) {
+      message("条件成立和不成立需要连接不同的后续节点。", "error");
+      render();
+      return;
+    }
+    workflow.edges = workflow.edges.filter(edge => !(edge.from === node.id && edge.when === branch));
+    if (target) {
+      const destination = nodeById(target);
+      const input = destination && destination.type === "approval" ? (destination.editable_fields || ["content"])[0] : "input";
+      workflow.edges.push({from:node.id, to:target, input, when:branch});
+    }
+    render();
+  }
   function render() {
     workflow.name = workflowName.value.trim() || "untitled-workflow";
     canvas.querySelectorAll(".node").forEach(el => el.remove());
@@ -135,9 +201,16 @@
       const curve = Math.max(44, Math.abs(tx-sx)*.45);
       const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
       path.setAttribute("d", `M ${sx} ${sy} C ${sx+curve} ${sy}, ${tx-curve} ${ty}, ${tx} ${ty}`);
-      path.setAttribute("class", "edge"); svg.appendChild(path);
+      const runBranch = from.type === "condition" ? branchValue(statuses[from.id]) : "";
+      path.setAttribute("class", `edge${from.type === "condition" && runBranch ? (edge.when === runBranch ? " taken" : " not-taken") : ""}`); svg.appendChild(path);
+      if (from.type === "condition" && edge.when) {
+        const label = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        label.setAttribute("x", String((sx + tx) / 2)); label.setAttribute("y", String((sy + ty) / 2 - 8));
+        label.setAttribute("text-anchor", "middle"); label.setAttribute("class", `edge-label${runBranch === edge.when ? " taken" : ""}`);
+        label.textContent = edge.when === "true" ? "成立" : "不成立"; svg.appendChild(label);
+      }
       const arrow = document.createElementNS("http://www.w3.org/2000/svg", "path");
-      arrow.setAttribute("d", `M ${tx-8} ${ty-5} L ${tx} ${ty} L ${tx-8} ${ty+5} Z`); arrow.setAttribute("class", "edge-arrow"); svg.appendChild(arrow);
+      arrow.setAttribute("d", `M ${tx-8} ${ty-5} L ${tx} ${ty} L ${tx-8} ${ty+5} Z`); arrow.setAttribute("class", `edge-arrow${from.type === "condition" && runBranch === edge.when ? " taken" : ""}`); svg.appendChild(arrow);
     }
   }
   function refreshCard(node) {
@@ -160,11 +233,12 @@
     } else if (options.textarea) {
       control = document.createElement("textarea"); control.className = "field" + (options.code ? " code" : ""); control.value = options.list ? (Array.isArray(value) ? value.join(", ") : value || "") : value || "";
       if (options.rows) control.rows = options.rows;
-    } else { control = document.createElement("input"); control.className = "field"; control.value = value || ""; }
+    } else { control = document.createElement("input"); control.className = "field"; control.type = options.type || "text"; if (control.type === "number") control.step = "any"; control.value = value == null ? "" : String(value); }
     lab.htmlFor = `field-${key}`; control.id = `field-${key}`; row.append(lab, control); nodeInspector.appendChild(row);
     const update = () => {
       const node = nodeById(selectedId); if (!node || key === "id") return;
-      const value = options.json ? parseJsonField(control.value, key) : options.list ? control.value.split(",").map(item => item.trim()).filter(Boolean) : control.value;
+      const numericValue = key === "value" && node.type === "condition" && ["greater_than","less_than","greater_than_or_equal","less_than_or_equal"].includes(node.operator);
+      const value = options.json ? parseJsonField(control.value, key) : options.list ? control.value.split(",").map(item => item.trim()).filter(Boolean) : numericValue ? (control.value === "" ? "" : Number(control.value)) : control.value;
       if (options.json && value === undefined) return;
       node[key] = value; refreshCard(node);
     };
@@ -373,6 +447,7 @@
   document.getElementById("connectNode").addEventListener("click",()=>{if(!selectedId){message("请先选择来源节点。","error");return;}connectFrom=selectedId;message(`请选择 ${connectFrom} 的目标节点。`);render();});
   document.getElementById("validateWorkflow").addEventListener("click",validateServer);
   document.getElementById("runWorkflow").addEventListener("click",run);
+  document.getElementById("rootInputs").addEventListener("input",()=>{if(nodeById(selectedId)&&nodeById(selectedId).type==="condition")renderInspector();});
   workflowName.addEventListener("input",()=>{workflow.name=workflowName.value;});
   document.getElementById("exportYaml").addEventListener("click",async()=>{try{const result=JSON.parse(await request("/api/canvas/export",{workflow}));document.getElementById("yamlText").value=result.yaml;message("可读的工作流 YAML 已导出到下方。","success");}catch(error){message(error.message,"error");}});
   document.getElementById("importYaml").addEventListener("click",async()=>{try{const text=document.getElementById("yamlText").value;if(!text.trim())throw new Error("请先粘贴或打开工作流 YAML。");const data=JSON.parse(await request("/api/canvas/import",{yaml:text}));setWorkflow(data);message("工作流 YAML 已导入并通过检查。","success");}catch(error){message(error.message,"error");}});

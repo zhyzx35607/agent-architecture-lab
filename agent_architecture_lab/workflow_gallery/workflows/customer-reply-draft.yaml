@@ -1,0 +1,20 @@
+name: Draft a customer reply
+model: gpt-4o-mini
+parameters:
+  customer_message:
+    type: string
+    required: true
+    description: The customer’s message and relevant context
+steps:
+  - id: draft_reply
+    type: prompt_model
+    prompt: |-
+      Draft a concise, empathetic reply to the customer below. Acknowledge the
+      issue, avoid promising unconfirmed fixes, and give a useful next step.
+
+      Customer message:
+      {{input.customer_message}}
+  - id: save_reply
+    type: write_markdown
+    path: customer-reply.md
+    content: "{{draft_reply}}"

@@ -9,8 +9,8 @@ import uuid
 from copy import deepcopy
 from csv import DictWriter
 from datetime import datetime, timezone
-from io import StringIO
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from io import StringIO
 from pathlib import Path
 from time import perf_counter
 from urllib.parse import parse_qs, unquote, urlsplit
@@ -34,6 +34,9 @@ from agent_architecture_lab.workflow_canvas import (
     validate_workflow as validate_canvas_workflow,
 )
 from agent_architecture_lab.workflow_compare import ComparisonStore
+from agent_architecture_lab.workflow_gallery import (
+    list_workflows as list_gallery_workflows,
+)
 from shared_sdk.openai_stdlib import OpenAIClient
 
 _HTML = Path(__file__).with_name("index.html")
@@ -416,6 +419,8 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                 ))
             elif route.path == "/api/example":
                 self._json(200, load_workflow(Path(__file__).with_name("example.yaml")))
+            elif route.path == "/api/workflow-gallery":
+                self._json(200, list_gallery_workflows())
             elif route.path == "/api/files":
                 self._json(200, self._files())
             elif route.path == "/api/workflows":

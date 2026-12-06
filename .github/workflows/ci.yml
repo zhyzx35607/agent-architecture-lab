@@ -25,3 +25,5 @@ jobs:
         run: python run_checks.py
       - name: Smoke test isolated workflow steps
         run: python -m workflow_studio.step_playground_smoke
+      - name: Smoke test workflow gallery launch and run
+        run: python -m workflow_studio.gallery_smoke

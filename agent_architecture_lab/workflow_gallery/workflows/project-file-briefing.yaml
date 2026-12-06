@@ -1,0 +1,23 @@
+name: Brief a project file
+model: gpt-4o-mini
+parameters:
+  project_file:
+    type: string
+    required: true
+    description: Relative path to a project notes or change log file
+steps:
+  - id: read_project_file
+    type: read_file
+    path: "{{input.project_file}}"
+  - id: draft_briefing
+    type: prompt_model
+    prompt: |-
+      Write a concise project briefing in Markdown. Include key changes, risks,
+      and open questions. Use only the supplied source.
+
+      Source:
+      {{read_project_file}}
+  - id: save_briefing
+    type: write_markdown
+    path: project-briefing.md
+    content: "{{draft_briefing}}"

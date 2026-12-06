@@ -144,6 +144,73 @@ class WorkflowStudioHttpTests(TestCase):
                             for event in completed.values()))
         self.assertEqual(events[-1]["status"], "finished")
 
+    def test_canvas_conditional_application_routes_and_records_comparison(self):
+        status, _, page = self.request("GET", "/canvas")
+        self.assertEqual(status, 200)
+        self.assertIn(b'id="loadConditionalSample"', page)
+        self.assertIn("条件出口".encode(), page)
+        status, _, body = self.request("GET", "/api/canvas/conditional-branches-example")
+        self.assertEqual(status, 200)
+        sample = json.loads(body)
+        workflow = sample["workflow"]
+        condition = next(node for node in workflow["nodes"] if node["type"] == "condition")
+        self.assertEqual((condition["field"], condition["operator"], condition["value"]),
+                         ("application.amount", "greater_than", 1000))
+        status, _, exported = self.request("POST", "/api/canvas/export", {"workflow": workflow})
+        self.assertEqual(status, 200)
+        status, _, imported = self.request("POST", "/api/canvas/import", {"yaml": json.loads(exported)["yaml"]})
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(imported), workflow)
+
+        def start(inputs):
+            status, _, result = self.request("POST", "/api/canvas/runs", {"workflow": workflow, "inputs": inputs})
+            self.assertEqual(status, 202, result.decode())
+            return json.loads(result)["id"]
+
+        def wait_for(run_id, target):
+            for _ in range(100):
+                status, _, result = self.request("GET", f"/api/canvas/runs/{run_id}")
+                self.assertEqual(status, 200)
+                record = json.loads(result)
+                if record["status"] == target:
+                    return record
+                if record["status"] == "error":
+                    self.fail(record["error"])
+                sleep(.02)
+            self.fail(f"运行未能到达状态 {target}")
+
+        regular_id = start({"applicant": "林宁", "amount": 800, "purpose": "办公用品"})
+        regular = wait_for(regular_id, "complete")
+        self.assertEqual(regular["inputs"]["amount"], 800)
+        comparison = next(event["comparison"] for event in regular["events"] if "comparison" in event)
+        self.assertEqual((comparison["actual"], comparison["matched"], comparison["branch"]),
+                         (800, False, "false"))
+        self.assertEqual(regular["workflow"]["nodes"][1]["field"], "application.amount")
+        self.assertTrue((self.root / "receipts/standard-receipt.txt").is_file())
+        self.assertFalse((self.root / "receipts/high-amount-receipt.txt").exists())
+        status, _, detail_page = self.request("GET", f"/runs/{regular_id}")
+        self.assertEqual(status, 200)
+        self.assertIn("判断结果：条件".encode(), detail_page)
+
+        (self.root / "receipts/standard-receipt.txt").unlink()
+        high_id = start({"applicant": "王芳", "amount": 2400, "purpose": "设备采购"})
+        high = wait_for(high_id, "pending_approval")
+        self.assertEqual(high["pending_approval"]["step"], "review_application")
+        comparison = next(event["comparison"] for event in high["events"] if "comparison" in event)
+        self.assertEqual((comparison["actual"], comparison["matched"], comparison["branch"]),
+                         (2400, True, "true"))
+        self.assertFalse((self.root / "receipts/standard-receipt.txt").exists())
+        self.assertFalse((self.root / "receipts/high-amount-receipt.txt").exists())
+
+        status, _, result = self.request("POST", f"/api/canvas/runs/{high_id}/decision", {"action": "approve"})
+        self.assertEqual(status, 202, result.decode())
+        high = wait_for(high_id, "complete")
+        self.assertTrue((self.root / "receipts/high-amount-receipt.txt").is_file())
+        self.assertFalse((self.root / "receipts/standard-receipt.txt").exists())
+        status, _, detail_page = self.request("GET", f"/runs/{high_id}")
+        self.assertEqual(status, 200)
+        self.assertIn("执行路径：条件".encode(), detail_page)
+
     def test_canvas_approval_survives_restart_and_resumes_or_rejects(self):
         workflow = {
             "name": "人工确认文件",

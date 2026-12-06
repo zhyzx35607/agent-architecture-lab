@@ -1144,6 +1144,67 @@ reload().catch(showError);
 </script></html>"""
             self._send(200, "text/html; charset=utf-8", body.encode("utf-8"))
 
+        def _canvas_run_detail(self, record):
+            import html
+
+            run_id = json.dumps(record["id"])
+            pending = record.get("pending_approval")
+            initial_content = ""
+            initial_status = "运行详情正在加载。"
+            if pending:
+                initial_status = "状态：待人工确认"
+                fields = "".join(
+                    f'<label for="field-{html.escape(name, quote=True)}">{html.escape(name)}</label>'
+                    f'<textarea id="field-{html.escape(name, quote=True)}">'
+                    f'{html.escape(value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, indent=2))}'
+                    f"</textarea>"
+                    for name, value in pending["fields"].items()
+                )
+                initial_content = (
+                    '<section class="review"><h2>待审核内容</h2>'
+                    f'<p>{html.escape(pending["instructions"])}</p>{fields}</section>'
+                )
+            body = f"""<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>工作流运行详情</title>
+<style>body{{font:15px/1.55 system-ui,sans-serif;max-width:900px;margin:32px auto;padding:0 18px;color:#172033}}a{{color:#2458b5}}section,.review{{border:1px solid #d7dfeb;border-radius:9px;padding:14px;margin:14px 0}}pre,textarea{{white-space:pre-wrap;overflow-wrap:anywhere;background:#f5f7fb;padding:12px;border-radius:6px;width:100%;box-sizing:border-box}}textarea{{min-height:150px;font:inherit}}button{{padding:9px 13px;border:1px solid #bcc8d9;border-radius:7px;background:white;cursor:pointer;margin:8px 8px 0 0}}button.primary{{background:#2458b5;color:white;border-color:#2458b5}}button.reject{{color:#a12f36}}.muted{{color:#65728a}}.error{{color:#a12f36}}.comparison{{border:1px solid #dce5f0;border-radius:8px;background:#f7f9fc;padding:10px;margin:8px 0;color:#34435e}}.comparison p{{margin:3px 0}}.comparison strong{{color:#192a45}}</style>
+<p><a href="/canvas">返回工作流画布</a></p><h1 id="title">工作流运行</h1><p id="status" class="muted">{html.escape(initial_status)}</p><main id="content">{initial_content}</main>
+<script>
+const runId={run_id};
+const statusEl=document.getElementById("status"), content=document.getElementById("content");
+function node(tag,text,cls){{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(cls)el.className=cls;return el;}}
+function display(value){{return typeof value==="string"?value:JSON.stringify(value,null,2);}}
+function statusLabel(status){{return ({{queued:"排队中",running:"运行中",pending_approval:"待人工确认",complete:"已完成",rejected:"已拒绝",error:"失败",skipped:"已跳过"}})[status]||status||"未知";}}
+function operatorLabel(operator){{return ({{equals:"等于",contains:"包含",greater_than:"大于",less_than:"小于",greater_than_or_equal:"大于等于",less_than_or_equal:"小于等于"}})[operator]||operator;}}
+async function reload(){{
+ const response=await fetch(`/api/canvas/runs/${{runId}}`);const data=await response.json();
+ if(!response.ok)throw new Error(data.error||"无法读取运行详情");
+ document.getElementById("title").textContent=`${{data.workflow_name||data.workflow&&data.workflow.name||"工作流"}} · 运行详情`;
+ statusEl.textContent=`状态：${{statusLabel(data.status)}}${{data.error?" · "+data.error:""}}`;
+ content.replaceChildren();
+ if(data.pending_approval){{
+  const review=node("section",undefined,"review");review.appendChild(node("h2",`待审核：${{data.pending_approval.step}}`));
+  review.appendChild(node("p",data.pending_approval.instructions));const fields={{}};
+  for(const [name,value] of Object.entries(data.pending_approval.fields)){{const label=node("label",name);label.htmlFor=`field-${{name}}`;const input=node("textarea");input.id=`field-${{name}}`;input.value=display(value);review.append(label,input);fields[name]={{input,original:value}};}}
+  const message=node("p","");message.className="error";
+  async function decide(action,includeFields=false){{try{{const payload={{action}};if(action==="approve"&&includeFields){{const values={{}};for(const [name,field] of Object.entries(fields)){{const text=field.input.value;values[name]=typeof field.original==="string"?text:JSON.parse(text);}}payload.fields=values;}}
+   const result=await fetch(`/api/canvas/runs/${{runId}}/decision`,{{method:"POST",headers:{{"Content-Type":"application/json"}},body:JSON.stringify(payload)}});
+   const responseBody=await result.json();if(!result.ok)throw new Error(responseBody.error||"审核失败");await reload();
+  }}catch(error){{message.textContent=error.message;}}}}
+  const approve=node("button","批准","primary");approve.addEventListener("click",()=>decide("approve"));
+  const edit=node("button","修改后批准","primary");edit.addEventListener("click",()=>decide("approve",true));
+  const reject=node("button","拒绝执行","reject");reject.addEventListener("click",()=>decide("reject"));review.append(message,approve,edit,reject);content.appendChild(review);
+ }}
+ for(const event of data.events||[]){{if(!event.step)continue;const section=node("section");section.appendChild(node("h2",`${{event.step}} · ${{statusLabel(event.status)}}`));
+  if(event.comparison){{const result=event.comparison;const comparison=node("div",undefined,"comparison");comparison.appendChild(node("p",`比较字段：${{result.field}}`));comparison.appendChild(node("p",`实际值：${{display(result.actual)}}`));comparison.appendChild(node("p",`比较规则：${{operatorLabel(result.operator)}} ${{display(result.expected)}}`));comparison.appendChild(node("p",`判断结果：条件${{result.matched?"成立":"不成立"}}`));comparison.appendChild(node("p",`执行路径：条件${{result.branch==="true"?"成立":"不成立"}}出口`));section.appendChild(comparison);}}
+  else section.appendChild(node("pre",display(event.output)));
+  content.appendChild(section);}}
+ if(data.status==="running"||data.status==="queued")setTimeout(()=>reload().catch(showError),1200);
+}}
+function showError(error){{statusEl.textContent=error.message;statusEl.className="error";}}
+reload().catch(showError);
+</script></html>"""
+            self._send(200, "text/html; charset=utf-8", body.encode("utf-8"))
+
         def _import_canvas(self, payload):
             if not isinstance(payload, dict) or not isinstance(payload.get("yaml"), str):
                 raise TypeError("Provide workflow YAML as text")

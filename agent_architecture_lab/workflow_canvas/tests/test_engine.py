@@ -1,5 +1,6 @@
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from agent_architecture_lab.workflow_canvas import (
     dump_workflow,
@@ -8,6 +9,7 @@ from agent_architecture_lab.workflow_canvas import (
     topological_order,
     validate_workflow,
 )
+from agent_architecture_lab.workflow_canvas.engine import ApprovalRequired
 
 
 ROOT = Path(__file__).resolve().parents[1]

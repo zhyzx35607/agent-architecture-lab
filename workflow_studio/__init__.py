@@ -508,6 +508,14 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                 self._json(200, load_canvas_workflow(
                     Path(__file__).parents[1] / "agent_architecture_lab" / "workflow_canvas" / "human_approval_example.yaml"
                 ))
+            elif route.path == "/api/canvas/conditional-branches-example":
+                self._json(200, {
+                    "workflow": load_canvas_workflow(
+                        Path(__file__).parents[1] / "agent_architecture_lab" / "workflow_canvas"
+                        / "conditional_branches_example.yaml"
+                    ),
+                    "inputs": {"applicant": "林宁", "amount": 800, "purpose": "办公用品"},
+                })
             elif route.path == "/api/canvas/runs":
                 with state_lock:
                     records = canvas_runs.list()
@@ -999,7 +1007,7 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                 )
             body = f"""<!doctype html><html lang="zh-CN"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>工作流运行详情</title>
-<style>body{{font:15px/1.55 system-ui,sans-serif;max-width:900px;margin:32px auto;padding:0 18px;color:#172033}}a{{color:#2458b5}}section,.review{{border:1px solid #d7dfeb;border-radius:9px;padding:14px;margin:14px 0}}pre,textarea{{white-space:pre-wrap;overflow-wrap:anywhere;background:#f5f7fb;padding:12px;border-radius:6px;width:100%;box-sizing:border-box}}textarea{{min-height:150px;font:inherit}}button{{padding:9px 13px;border:1px solid #bcc8d9;border-radius:7px;background:white;cursor:pointer;margin:8px 8px 0 0}}button.primary{{background:#2458b5;color:white;border-color:#2458b5}}button.reject{{color:#a12f36}}.muted{{color:#65728a}}.error{{color:#a12f36}}</style>
+<style>body{{font:15px/1.55 system-ui,sans-serif;max-width:900px;margin:32px auto;padding:0 18px;color:#172033}}a{{color:#2458b5}}section,.review{{border:1px solid #d7dfeb;border-radius:9px;padding:14px;margin:14px 0}}pre,textarea{{white-space:pre-wrap;overflow-wrap:anywhere;background:#f5f7fb;padding:12px;border-radius:6px;width:100%;box-sizing:border-box}}textarea{{min-height:150px;font:inherit}}button{{padding:9px 13px;border:1px solid #bcc8d9;border-radius:7px;background:white;cursor:pointer;margin:8px 8px 0 0}}button.primary{{background:#2458b5;color:white;border-color:#2458b5}}button.reject{{color:#a12f36}}.muted{{color:#65728a}}.error{{color:#a12f36}}.comparison{{border:1px solid #dce5f0;border-radius:8px;background:#f7f9fc;padding:10px;margin:8px 0;color:#34435e}}.comparison p{{margin:3px 0}}.comparison strong{{color:#192a45}}</style>
 <p><a href="/canvas">返回工作流画布</a></p><h1 id="title">工作流运行</h1><p id="status" class="muted">{html.escape(initial_status)}</p><main id="content">{initial_content}</main>
 <script>
 const runId={run_id};
@@ -1007,6 +1015,7 @@ const statusEl=document.getElementById("status"), content=document.getElementByI
 function node(tag,text,cls){{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(cls)el.className=cls;return el;}}
 function display(value){{return typeof value==="string"?value:JSON.stringify(value,null,2);}}
 function statusLabel(status){{return ({{queued:"排队中",running:"运行中",pending_approval:"待人工确认",complete:"已完成",rejected:"已拒绝",error:"失败",skipped:"已跳过"}})[status]||status||"未知";}}
+function operatorLabel(operator){{return ({{equals:"等于",contains:"包含",greater_than:"大于",less_than:"小于",greater_than_or_equal:"大于等于",less_than_or_equal:"小于等于"}})[operator]||operator;}}
 async function reload(){{
  const response=await fetch(`/api/canvas/runs/${{runId}}`);const data=await response.json();
  if(!response.ok)throw new Error(data.error||"无法读取运行详情");
@@ -1026,7 +1035,10 @@ async function reload(){{
   const edit=node("button","修改后批准","primary");edit.addEventListener("click",()=>decide("approve",true));
   const reject=node("button","拒绝执行","reject");reject.addEventListener("click",()=>decide("reject"));review.append(message,approve,edit,reject);content.appendChild(review);
  }}
- for(const event of data.events||[]){{if(!event.step)continue;const section=node("section");section.appendChild(node("h2",`${{event.step}} · ${{statusLabel(event.status)}}`));section.appendChild(node("pre",display(event.output)));content.appendChild(section);}}
+ for(const event of data.events||[]){{if(!event.step)continue;const section=node("section");section.appendChild(node("h2",`${{event.step}} · ${{statusLabel(event.status)}}`));
+  if(event.comparison){{const result=event.comparison;const comparison=node("div",undefined,"comparison");comparison.appendChild(node("p",`比较字段：${{result.field}}`));comparison.appendChild(node("p",`实际值：${{display(result.actual)}}`));comparison.appendChild(node("p",`比较规则：${{operatorLabel(result.operator)}} ${{display(result.expected)}}`));comparison.appendChild(node("p",`判断结果：条件${{result.matched?"成立":"不成立"}}`));comparison.appendChild(node("p",`执行路径：条件${{result.branch==="true"?"成立":"不成立"}}出口`));section.appendChild(comparison);}}
+  else section.appendChild(node("pre",display(event.output)));
+  content.appendChild(section);}}
  if(data.status==="running"||data.status==="queued")setTimeout(()=>reload().catch(showError),1200);
 }}
 function showError(error){{statusEl.textContent=error.message;statusEl.className="error";}}

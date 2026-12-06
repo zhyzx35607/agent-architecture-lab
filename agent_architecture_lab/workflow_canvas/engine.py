@@ -4,6 +4,7 @@ import json
 import math
 import os
 import re
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from time import perf_counter
 
@@ -12,9 +13,14 @@ import yaml
 from shared_sdk.openai_stdlib import OpenAIClient
 
 _ID = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*$")
+_FIELD = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*(?:\.[A-Za-z][A-Za-z0-9_-]*)*$")
 _TEMPLATE = re.compile(r"\{\{\s*([A-Za-z][A-Za-z0-9_-]*(?:\.[A-Za-z][A-Za-z0-9_-]*)*)\s*\}\}")
-_TYPES = {"prompt", "tool", "router", "reviewer", "approval", "file_write", "output"}
-_TOOLS = {"classify_ticket"}
+_TYPES = {"prompt", "tool", "router", "condition", "reviewer", "approval", "file_write", "output"}
+_TOOLS = {"classify_ticket", "prepare_application"}
+_CONDITION_OPERATORS = {
+    "equals", "contains", "greater_than", "less_than",
+    "greater_than_or_equal", "less_than_or_equal",
+}
 
 
 class ApprovalRequired(Exception):
@@ -77,6 +83,18 @@ def validate_workflow(workflow):
                     raise ValueError(f"Node {identifier} needs a non-empty {field}")
         if kind == "tool" and node.get("tool") not in _TOOLS:
             raise ValueError(f"Node {identifier} needs a supported tool ({', '.join(sorted(_TOOLS))})")
+        if kind == "condition":
+            if not isinstance(node.get("field"), str) or not _FIELD.fullmatch(node["field"]):
+                raise ValueError(f"条件节点 {identifier} 需要比较字段，可填写如 application.amount")
+            if node.get("operator") not in _CONDITION_OPERATORS:
+                raise ValueError(f"条件节点 {identifier} 的比较规则无效")
+            value = node.get("value")
+            if value is None or not isinstance(value, (str, int, float, bool)):
+                raise ValueError(f"条件节点 {identifier} 的比较值必须是文本或数字")
+            if node["operator"] in {
+                "greater_than", "less_than", "greater_than_or_equal", "less_than_or_equal",
+            }:
+                _number(value, identifier, "比较值")
         if kind == "router":
             if "field" in node and not isinstance(node["field"], str):
                 raise ValueError(f"Node {identifier} router field must be a name")
@@ -112,6 +130,13 @@ def validate_workflow(workflow):
         if slot in occupied_inputs:
             raise ValueError(f"Node {target} has more than one edge for input '{port}'")
         occupied_inputs.add(slot)
+
+    for node in nodes:
+        if node["type"] != "condition":
+            continue
+        branches = [edge.get("when") for edge in edges if edge.get("from") == node["id"]]
+        if len(branches) != 2 or set(branches) != {"false", "true"}:
+            raise ValueError(f"条件节点 {node['id']} 需要各配置且仅配置一个成立出口和一个不成立出口")
 
     topological_order(workflow)
     return workflow
@@ -172,6 +197,64 @@ def _string(value):
     return json.dumps(value, ensure_ascii=False, sort_keys=True)
 
 
+def _number(value, node_id, label):
+    if isinstance(value, bool):
+        raise ValueError(f"节点 {node_id} 的{label}必须是有限数字")
+    try:
+        number = Decimal(str(value))
+    except (InvalidOperation, TypeError, ValueError):
+        raise ValueError(f"节点 {node_id} 的{label}必须是有限数字") from None
+    if not number.is_finite():
+        raise ValueError(f"节点 {node_id} 的{label}必须是有限数字")
+    return number
+
+
+def _field_value(field, values, node_id):
+    value = values
+    for key in field.split("."):
+        if not isinstance(value, dict) or key not in value:
+            raise ValueError(f"条件节点 {node_id} 引用的字段“{field}”不可用")
+        value = value[key]
+    return value
+
+
+def _condition_matches(node, values):
+    node_id = node["id"]
+    actual = _field_value(node["field"], values, node_id)
+    expected = node["value"]
+    operator = node["operator"]
+    if operator == "equals":
+        matched = actual == expected
+    elif operator == "contains":
+        if isinstance(actual, str) and isinstance(expected, str):
+            matched = expected in actual
+        elif isinstance(actual, (dict, list, tuple)):
+            matched = expected in actual
+        else:
+            raise ValueError(f"条件节点 {node_id} 的“包含”规则仅支持文本、列表或对象")
+    else:
+        actual_number = _number(actual, node_id, "实际值")
+        expected_number = _number(expected, node_id, "比较值")
+        if operator == "greater_than":
+            matched = actual_number > expected_number
+        elif operator == "less_than":
+            matched = actual_number < expected_number
+        elif operator == "greater_than_or_equal":
+            matched = actual_number >= expected_number
+        else:
+            matched = actual_number <= expected_number
+    branch = "true" if matched else "false"
+    return {
+        "field": node["field"],
+        "actual": actual,
+        "operator": operator,
+        "expected": expected,
+        "matched": matched,
+        "branch": branch,
+        "route": branch,
+    }
+
+
 def _render(template, values, node_id):
     def replace(match):
         path = match.group(1).split(".")
@@ -197,6 +280,22 @@ def _classify_ticket(values):
     else:
         category, priority, reason = "general", "low", "No urgent support signal was found."
     return {"category": category, "priority": priority, "reason": reason, "request": request}
+
+
+def _prepare_application(values):
+    source = values.get("input", values.get("application", values))
+    if not isinstance(source, dict):
+        raise ValueError("申请准备节点需要申请字段映射")
+    amount = source.get("amount")
+    _number(amount, "prepare_application", "申请金额")
+    applicant = source.get("applicant", "申请人")
+    purpose = source.get("purpose", "未填写")
+    return {
+        "applicant": applicant,
+        "amount": amount,
+        "purpose": purpose,
+        "summary": f"申请人：{applicant}\n申请金额：{_string(amount)} 元\n申请事由：{purpose}",
+    }
 
 
 def _route(node, values):
@@ -231,7 +330,9 @@ def _edge_matches(edge, outputs):
         return False
     if "when" not in edge:
         return True
-    route = source.get("route") if isinstance(source, dict) else source
+    route = source.get("route", source.get("branch")) if isinstance(source, dict) else source
+    if route is None:
+        route = source
     return route == edge["when"]
 
 
@@ -307,9 +408,14 @@ def run_workflow(workflow, inputs=None, on_event=lambda event: None, *, workspac
                 else:
                     output = prompt
             elif kind == "tool":
-                output = _classify_ticket(values)
+                if node["tool"] == "classify_ticket":
+                    output = _classify_ticket(values)
+                else:
+                    output = _prepare_application(values)
             elif kind == "router":
                 output = _route(node, values)
+            elif kind == "condition":
+                output = _condition_matches(node, values)
             elif kind == "reviewer":
                 output = _review(values, node.get("criteria", ["category", "priority"]))
             elif kind == "approval":
@@ -353,9 +459,14 @@ def run_workflow(workflow, inputs=None, on_event=lambda event: None, *, workspac
             "step": identifier,
             "type": kind,
             "status": status,
-            "output": output if status == "complete" else "Not selected by router",
+            "output": output if status == "complete" else "未被所选分支执行",
             "duration_ms": round((perf_counter() - started) * 1000, 2),
         }
+        if kind == "condition" and status == "complete":
+            event["comparison"] = {key: output[key] for key in (
+                "field", "actual", "operator", "expected", "matched", "branch",
+            )}
+            event["branch"] = output["branch"]
         if artifact_path is not None:
             event["path"] = artifact_path
         on_event(event)

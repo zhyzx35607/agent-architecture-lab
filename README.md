@@ -18,7 +18,7 @@
 | [06 MCTS 搜索](06-mcts-tree-search-agent/) | UCB1 选择、批量预留与奖励验证 | 搜索预算与无效分支剪枝 |
 | [07 分层记忆](07-hierarchical-memory-agent/) | 工作、情景、语义与程序记忆 | 租户隔离检索与事实校验 |
 | [08 事件驱动协作总线](08-event-driven-swarm-bus/) | 异步订阅、租约与因果追踪 | 背压、租约过期与循环限制 |
-| [Workflow Studio](workflow_studio/) | 本地可视化编辑与运行 | 项目文件工作流、连线画布和人工确认 |
+| [Workflow Studio](workflow_studio/) | 本地可视化编辑与运行 | 项目文件工作流、条件分支、运行路径和人工确认 |
 
 每个实验都可以单独运行。在实验目录执行 `python demo.py` 可运行离线示例；添加 `--trace path.json` 可保存事件轨迹。
 
@@ -84,7 +84,7 @@ python -m workflow_studio.step_playground_smoke
 
 ### 连线画布与人工确认
 
-打开 `http://127.0.0.1:8766/canvas` 可编辑提示、工具、路由、审核、人工确认、文件写入和输出节点。节点位置、输入连线和配置都可以导入或导出为 YAML。人工确认节点会暂停工作流，在运行详情中展示待审核字段；审核者可以直接批准、修改后批准或拒绝。待审核运行会持久保存，刷新页面或重启 Workflow Studio 后仍可从运行列表恢复并继续处理。
+打开 `http://127.0.0.1:8766/canvas` 可编辑提示、工具、路由、条件、审核、人工确认、文件写入和输出节点。节点位置、输入连线和配置都可以导入或导出为 YAML。条件节点按指定上游字段和比较规则选择 true 或 false 出口，运行详情会记录实际比较值、判断结果和执行路径。人工确认节点会暂停工作流，在运行详情中展示待审核字段，审核者可以直接批准、修改后批准或拒绝。待审核运行会持久保存，刷新页面或重启 Workflow Studio 后仍可从运行列表恢复并继续处理。
 
 画布中的“人工确认文件示例”会生成本地草稿文件，在人工确认处暂停，再将批准后的内容写入最终文件。第一次运行时，草稿已写出而最终文件尚不存在；编辑待审核内容并批准后，最终文件采用批准后的值。示例只操作所选项目目录，不需要 API 密钥。节点配置和工作流格式见[画布节点说明](agent_architecture_lab/workflow_canvas/README.md)。
 
@@ -94,7 +94,7 @@ python -m workflow_studio.step_playground_smoke
 python scripts/smoke_human_approval.py
 ```
 
-画布的离线支持工单示例仍可从编辑器载入；它使用 `classify_ticket` 本地工具。提示节点没有配置模型或密钥时只展示渲染后的提示，不会调用外部服务。
+画布的离线支持工单示例仍可从编辑器载入；它使用 `classify_ticket` 本地工具。新增的“申请金额分流示例”使用本地 `prepare_application` 工具生成申请数据，条件节点按金额将高额申请送交人工确认、将普通申请直接写入回执，全程无需外部模型密钥。提示节点没有配置模型或密钥时只展示渲染后的提示，不会调用外部服务。节点配置与比较规则见[画布节点说明](agent_architecture_lab/workflow_canvas/README.md)。
 
 ### 已发布工作流与 CSV 批量运行
 

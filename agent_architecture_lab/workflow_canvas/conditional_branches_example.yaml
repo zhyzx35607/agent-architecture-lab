@@ -1,0 +1,61 @@
+name: 申请金额分流
+nodes:
+  - id: application
+    type: tool
+    tool: prepare_application
+    label: 准备申请信息
+    x: 100
+    y: 170
+  - id: amount_condition
+    type: condition
+    label: 判断是否需要人工确认
+    field: application.amount
+    operator: greater_than
+    value: 1000
+    x: 360
+    y: 170
+  - id: review_application
+    type: approval
+    label: 高金额人工确认
+    instructions: 请核对申请金额与事由，批准后生成回执。
+    editable_fields:
+      - application
+    x: 650
+    y: 70
+  - id: standard_receipt
+    type: file_write
+    label: 生成普通申请回执
+    path: receipts/standard-receipt.txt
+    template: |-
+      申请回执
+
+      {{application.summary}}
+      处理路径：普通申请自动生成
+    x: 650
+    y: 280
+  - id: high_receipt
+    type: file_write
+    label: 生成人工确认回执
+    path: receipts/high-amount-receipt.txt
+    template: |-
+      申请回执
+
+      {{review_application.application.summary}}
+      处理路径：高金额申请已人工确认
+    x: 940
+    y: 70
+edges:
+  - from: application
+    to: amount_condition
+    input: application
+  - from: amount_condition
+    to: review_application
+    input: gate
+    when: 'true'
+  - from: amount_condition
+    to: standard_receipt
+    input: gate
+    when: 'false'
+  - from: review_application
+    to: high_receipt
+    input: approved

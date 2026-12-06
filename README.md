@@ -1,107 +1,110 @@
-# Agent Architecture Lab
+# Agent 架构实验室
 
-[![CI](https://github.com/zhyzx35607/agent-architecture-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/zhyzx35607/agent-architecture-lab/actions/workflows/ci.yml)
+[![持续集成](https://github.com/zhyzx35607/agent-architecture-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/zhyzx35607/agent-architecture-lab/actions/workflows/ci.yml)
 ![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
-![Core experiments use the standard library](https://img.shields.io/badge/Core%20Experiments-Stdlib%20Only-10B981)
+![核心实验无需依赖](https://img.shields.io/badge/核心实验-无需第三方依赖-10B981)
 
-Eight standalone Python 3.12 experiments in stateful graphs, handoffs, browser research, safe coding, debate, Monte Carlo tree search, hierarchical memory and event-driven swarms. Each project uses the standard library, deterministic offline collaborators and local tests. The optional OpenAI-compatible client is opt-in and requires no additional packages. Workflow Studio adds a local visual editor for file-to-briefing workflows.
+这是一个 Python 3.12 Agent 架构实验仓库，包含状态图、Agent 交接、浏览器研究、安全代码、辩论、蒙特卡洛树搜索、分层记忆、事件驱动协作，以及本地工作流编辑器。各实验提供离线示例和测试；可选的 OpenAI 兼容客户端仅在配置密钥并运行模型步骤时使用。
 
-八个可独立运行的 Python 3.12 标准库实验，涵盖状态图、Agent 交接、浏览器研究、安全代码、辩论、蒙特卡洛树搜索、分层记忆和事件驱动协作。每个项目都提供确定性的离线演示与测试。可选的 OpenAI 兼容客户端只有显式调用时才访问服务，不需要第三方包。
+## 功能一览
 
-## Projects
-
-| Project | Architecture | Main boundary |
+| 项目 | 架构主题 | 主要能力 |
 | --- | --- | --- |
-| [01 StateGraph](01-stategraph-agent/) | Conditional state transitions and resumable checkpoints | Graph validation and step limits |
-| [02 Handoff Runtime](02-agent-handoff-runtime/) | Roles, agent handoffs and tool execution | Explicit allow-lists, approval, call budgets |
-| [03 Browser Research](03-browser-research-agent/) | Bounded multi-page evidence collection | HTTPS host allow-list and page budget |
-| [04 Safe Coding](04-safe-coding-agent/) | Reviewed repository-local patches | Path confinement and single-use digest approvals |
-| [05 Multi-Agent Debate](05-multi-agent-debate/) | Proposer, critic, examination and jury rounds | Bounded rounds, provenance, confidence validation |
-| [06 MCTS Search](06-mcts-tree-search-agent/) | UCB1 selection, batched reservations and verified rewards | Search budgets and invalid branch pruning |
-| [07 Hierarchical Memory](07-hierarchical-memory-agent/) | Working, episodic, semantic and procedural stores | Tenant-scoped recall and validated fact updates |
-| [08 Event-Driven Swarm](08-event-driven-swarm-bus/) | Async subscriptions, leases and causal traces | Backpressure, lease expiry and cycle limits |
-| [Workflow Studio](workflow_studio/) | Local visual workflow editor and runner | File-to-briefing steps plus a connected agent graph canvas |
+| [01 状态图 Agent](01-stategraph-agent/) | 条件状态迁移与可恢复检查点 | 图校验与步骤上限 |
+| [02 Agent 交接运行时](02-agent-handoff-runtime/) | 角色交接与工具执行 | 显式允许列表、批准与调用预算 |
+| [03 浏览器研究 Agent](03-browser-research-agent/) | 多页面证据收集 | HTTPS 主机白名单与页面预算 |
+| [04 安全编码 Agent](04-safe-coding-agent/) | 审核仓库内补丁 | 路径限制与一次性摘要批准 |
+| [05 多 Agent 辩论](05-multi-agent-debate/) | 提案、质询、审查与裁决 | 轮数限制、来源记录与置信度校验 |
+| [06 MCTS 搜索](06-mcts-tree-search-agent/) | UCB1 选择、批量预留与奖励验证 | 搜索预算与无效分支剪枝 |
+| [07 分层记忆](07-hierarchical-memory-agent/) | 工作、情景、语义与程序记忆 | 租户隔离检索与事实校验 |
+| [08 事件驱动协作总线](08-event-driven-swarm-bus/) | 异步订阅、租约与因果追踪 | 背压、租约过期与循环限制 |
+| [Workflow Studio](workflow_studio/) | 本地可视化编辑与运行 | 项目文件工作流、连线画布和人工确认 |
 
-## Compare configured agent personas
+每个实验都可以单独运行。在实验目录执行 `python demo.py` 可运行离线示例；添加 `--trace path.json` 可保存事件轨迹。
 
-Run two or more local adapters against the same task and shared context. The comparison CLI records each persona's answer, separate event trace, tool activity, elapsed time and generated files, then writes JSON and Markdown reports. The browser workspace is available from the local replay server.
+## 安装与一键运行
 
-```console
-python -m agent_architecture_lab.agent_comparison personas
-python -m agent_architecture_lab.agent_comparison run \
-  --task "Inspect this repository and summarize its entry points." \
-  --personas architecture_mapper code_scout \
-  --context "Focus on evidence for maintainers." \
-  --workspace . --timeout 30 --max-tool-calls 10 --output-dir comparisons
-```
-
-The command writes `comparisons/<id>.json` and `comparisons/<id>.md`, with each persona's generated files under `comparisons/<id>/<persona>/`. Add `--json` to print the full report to stdout.
-
-Start the browser workspace separately:
-
-```console
-mkdir -p traces
-python -m replay_viewer --traces ./traces
-```
-
-Open `http://127.0.0.1:8765/` for the comparison workspace and `http://127.0.0.1:8765/replay` for trace replay. Browser reports and generated persona files are saved under `traces/comparisons/`. The deterministic adapters and a repository-inspection walkthrough are in [agent_comparison](agent_architecture_lab/agent_comparison/WALKTHROUGH.md).
-
-Run an individual offline demo with `python demo.py` inside its project directory. Every demo also accepts `--trace path.json`.
-
-## Verification and replay
-
-Run the same command used by Windows and Linux CI:
-
-```console
-python run_checks.py
-```
-
-It discovers each standard-library unittest suite, runs the offline demos, validates their JSON traces, checks the replay HTTP interface, measures per-project source-line coverage and writes [the architecture matrix](docs/architecture-matrix.md). The suite requires at least 200 tests. Save generated traces with `python run_checks.py --traces ./traces`.
-
-Start the local replay server against a directory of JSON traces:
-
-```console
-python -m replay_viewer --traces ./traces
-```
-
-Open the loopback URL printed by the server. A trace can also be loaded through the file picker. The viewer includes event navigation, search-tree layout, agent lanes and sandbox patch diffs. Its Workflow Studio panel opens the editor after you start it in another terminal.
-
-## Workflow Studio
-
-Install the editor’s YAML dependency, then start it from the repository root. The current directory is the files root by default. Set `OPENAI_API_KEY` when a workflow includes a `prompt_model` step; local steps do not need provider credentials.
+核心实验仅需 Python 3.12。Workflow Studio 使用 PyYAML 读取 YAML 工作流；从仓库根目录安装依赖并启动本地编辑器：
 
 ```console
 python -m pip install -r workflow_studio/requirements.txt
 python -m workflow_studio serve
 ```
 
-To use another project’s notes, pass its directory while running the command from the repository root with `python -m workflow_studio serve --directory /path/to/project`. The editor opens at `http://127.0.0.1:8766/`. It uses `gpt-4o-mini` by default. Set `OPENAI_BASE_URL` to an HTTPS OpenAI-compatible API base when needed, and change the model in the workflow YAML. The model call uses the repository’s `OpenAIClient` and may incur provider charges.
+打开终端输出的本地地址（默认 `http://127.0.0.1:8766/`）。默认项目目录是启动命令时的当前目录。需要操作其他目录时，使用 `python -m workflow_studio serve --directory /path/to/project`。编辑器支持本地文件工作流、运行结果查看、CSV 批量运行、工作流比较和 API 发布；画布还支持人工确认节点。
 
-Load [the example workflow](workflow_studio/example.yaml), choose a notes file from the project directory, and run it to inspect the file contents, model response and written Markdown. The example writes `release-briefing.md`. Save and reload workflows from the editor’s `workflows/` directory, then open the generated Markdown from the run output. Start the editor in a separate terminal before using the Workflow Studio link in the replay viewer.
+## Agent 人设比较
 
-For an offline example, open `workflows/step-playground-text.yaml` in the editor. It reads the local support-ticket sample, classifies the supplied ticket, and writes `step-playground-output.md` without contacting a model provider. Select the middle `triage_ticket` step and choose **Try step** to edit its input and inspect the exact saved step configuration. The input picker can reuse a ticket from an earlier full workflow run. Playground attempts are kept separate from full-run history; use **Apply** to save any reviewed configuration edits before running the full workflow.
+可将多个本地适配器放到同一任务和上下文中比较。比较 CLI 会保存各个人设的回答、独立事件轨迹、工具调用、耗时及生成文件；浏览器工作区用于查看报告。
 
-The editor keeps the most recent 25 full runs for the current Workflow Studio session, including each run’s inputs and step outputs. For a CLI step whose configuration references earlier steps, provide their outputs with `--outputs-json`.
+```console
+python -m agent_architecture_lab.agent_comparison personas
+python -m agent_architecture_lab.agent_comparison run \
+  --task "检查仓库入口并总结各自职责。" \
+  --personas architecture_mapper code_scout \
+  --context "请给出维护者可核对的证据。" \
+  --workspace . --timeout 30 --max-tool-calls 10 --output-dir comparisons
+```
 
-Run that same middle step from the CLI with custom input:
+报告保存在 `comparisons/<id>.json` 与 `comparisons/<id>.md`，人设生成文件位于 `comparisons/<id>/<persona>/`。添加 `--json` 可将完整报告输出到标准输出。若要打开浏览器工作区，可单独启动回放服务器：
+
+```console
+mkdir -p traces
+python -m replay_viewer --traces ./traces
+```
+
+打开 `http://127.0.0.1:8765/` 查看比较工作区，或打开 `/replay` 查看轨迹。浏览器报告和生成文件保存在 `traces/comparisons/`。确定性适配器和仓库检查示例见 [人设比较说明](agent_architecture_lab/agent_comparison/WALKTHROUGH.md)。
+
+## Workflow Studio
+
+从仓库根目录启动编辑器后，打开 `http://127.0.0.1:8766/`。Workflow Studio 默认以当前目录作为工作流可读写的项目目录。文件到简报示例见 `workflow_studio/example.yaml`；如果其中包含 `prompt_model` 步骤，需要设置 `OPENAI_API_KEY`。本地步骤和下面的人工确认示例无需外部密钥。
+
+```console
+python -m pip install -r workflow_studio/requirements.txt
+python -m workflow_studio serve
+```
+
+编辑器可以将工作流保存在项目目录的 `workflows/` 中。主编辑器支持 `read_file`、`offline_triage`、`write_markdown` 和 `prompt_model` 步骤；文件读写限制在所选项目目录内。`offline_triage` 不联网，`prompt_model` 使用配置的 OpenAI 兼容服务，可能产生服务费用。模型默认为 `gpt-4o-mini`；可按工作流调整模型，并通过 `OPENAI_BASE_URL` 设置兼容服务地址。
+
+运行已保存工作流的指定步骤时，可用 `--outputs-json` 提供前序步骤的结果：
 
 ```console
 ./agent-lab try-step \
   --workflow workflows/step-playground-text.yaml \
   --step triage_ticket \
-  --input-json '{"ticket":"I was charged twice for my invoice."}' \
+  --input-json '{"ticket":"发票被重复扣款了。"}' \
   --directory .
 ```
 
-Run the focused real-server and CLI smoke with `python -m workflow_studio.step_playground_smoke`.
+中间步骤试跑可复用先前完整运行的输入；试跑结果与完整工作流历史分开保存。修改过的步骤配置需先应用到工作流，再运行整个流程。运行 HTTP 与 CLI 的真实步骤试跑检查：
 
-The isolated runner supports `read_file`, `offline_triage`, `write_markdown`, and `prompt_model` steps. File steps use the selected project directory and its normal path rules; `write_markdown` writes its configured file. `offline_triage` runs locally without credentials. `prompt_model` uses the configured OpenAI-compatible provider and needs its credentials.
+```console
+python -m workflow_studio.step_playground_smoke
+```
 
-You can publish a saved workflow as a local API from the workspace or command line. Add `parameters` to its YAML and reference them with `{{input.name}}`; see the [published workflow guide](agent_architecture_lab/published_workflows/README.md) for the invocation form, OpenAPI URL, run history, and deterministic curl smoke. From the repository root, run `./agent-lab publish workflow workflows/release-briefing-from-project-notes --name release-briefing-api` while Workflow Studio is running.
+### 连线画布与人工确认
 
-To exercise the replay viewer launch link and the serve command end to end, run `python -m workflow_studio.smoke` with `OPENAI_API_KEY` set. This live smoke makes two model requests and writes its outputs only to temporary directories.
+打开 `http://127.0.0.1:8766/canvas` 可编辑提示、工具、路由、审核、人工确认、文件写入和输出节点。节点位置、输入连线和配置都可以导入或导出为 YAML。人工确认节点会暂停工作流，在运行详情中展示待审核字段；审核者可以直接批准、修改后批准或拒绝。待审核运行会持久保存，刷新页面或重启 Workflow Studio 后仍可从运行列表恢复并继续处理。
 
-Run a saved workflow across a CSV from Workflow Studio with **Run with CSV**. The screen previews rows, maps each invocation parameter to a CSV column, reports per-row status and outputs, and links to run details. Rerun selected rows or export a CSV that keeps the original columns and adds step outputs and any row error. The offline support-ticket example and sample data are `workflows/offline-ticket-triage.yaml` and `workflow_studio/support-tickets.csv`. To run it from the command line:
+画布中的“人工确认文件示例”会生成本地草稿文件，在人工确认处暂停，再将批准后的内容写入最终文件。第一次运行时，草稿已写出而最终文件尚不存在；编辑待审核内容并批准后，最终文件采用批准后的值。示例只操作所选项目目录，不需要 API 密钥。节点配置和工作流格式见[画布节点说明](agent_architecture_lab/workflow_canvas/README.md)。
+
+运行真实服务端冒烟检查：
+
+```console
+python scripts/smoke_human_approval.py
+```
+
+画布的离线支持工单示例仍可从编辑器载入；它使用 `classify_ticket` 本地工具。提示节点没有配置模型或密钥时只展示渲染后的提示，不会调用外部服务。
+
+### 已发布工作流与 CSV 批量运行
+
+主编辑器可将工作流发布成本地 API。为 YAML 添加 `parameters`，并用 `{{input.name}}` 引用调用方输入。调用形式、OpenAPI 地址、运行历史和确定性 curl 示例见[已发布工作流说明](agent_architecture_lab/published_workflows/README.md)。编辑器运行期间，可从仓库根目录执行：
+
+```console
+./agent-lab publish workflow workflows/release-briefing-from-project-notes --name release-briefing-api
+```
+
+在 Workflow Studio 中选择“使用 CSV 运行”可将已保存工作流应用到 CSV 每一行、映射输入列、查看运行输出、重跑选中行，并导出保留原始列和步骤输出的 CSV。离线示例工作流是 `workflows/offline-ticket-triage.yaml`，样例数据是 `workflow_studio/support-tickets.csv`。也可以从命令行运行：
 
 ```console
 python -m workflow_studio run-csv \
@@ -111,28 +114,44 @@ python -m workflow_studio run-csv \
   --output batch-results.csv
 ```
 
-Choose **Compare Workflows** in Workflow Studio to run two saved designs on the same text input. The page previews how that input maps to each workflow, links both normal run-detail pages, shows final outputs, a text diff, executed steps and runner-provided usage, and lets you name/save a comparison or export Markdown. The deterministic examples are `workflows/compare-quick-triage.yaml` and `workflows/compare-review-brief.yaml`; exercise the live HTTP flow with `python scripts/smoke-workflow-compare.py`.
-
-### Agent Workflow Canvas
-
-Open `http://127.0.0.1:8766/canvas` after starting Workflow Studio. The canvas edits prompt, tool, router, reviewer, and output nodes; node positions and input mappings are saved as readable YAML. Load the support-triage sample, edit the root `ticket` input, and run it to inspect each node’s output and duration. Prompt nodes can call their selected model when `OPENAI_API_KEY` is set; without a key they show the rendered prompt, so the sample still runs offline. Import and export YAML from the canvas.
-
-Run the end-to-end canvas route, sample load, and workflow check with:
+选择“比较工作流”可用相同文本输入运行两套已保存设计。页面会显示输入映射、常规运行详情链接、最终输出、文本差异、已执行步骤及运行方提供的用量信息，也可命名并保存比较或导出 Markdown。示例为 `workflows/compare-quick-triage.yaml` 和 `workflows/compare-review-brief.yaml`。真实 HTTP 检查命令：
 
 ```console
-python -m agent_architecture_lab.workflow_canvas.smoke
+python scripts/smoke-workflow-compare.py
 ```
 
-The smoke command runs the real Workflow Studio HTTP server on a temporary local port and verifies the sample produces an output for every configured node.
+## 检查与回放
 
-## Optional OpenAI-compatible API
+运行与 Windows、Linux CI 相同的完整检查：
 
-`shared_sdk.openai_stdlib.OpenAIClient` uses `urllib` and supports non-streaming Chat Completions, Responses and function calling. It obtains credentials from the `OPENAI_API_KEY` environment variable when no key is passed to the constructor. Calls require network access and may incur provider charges. Offline demos and tests never call the client. Streaming is currently unsupported. Token counts are provider-reported when available, with `estimate_tokens` providing a rough offline estimate.
+```console
+python run_checks.py
+```
 
-## References and limits
+该命令会发现并运行标准库测试、离线示例、轨迹校验、回放 HTTP 检查及源代码覆盖统计，并更新[架构矩阵](docs/architecture-matrix.md)。测试总数必须不少于 200。使用 `python run_checks.py --traces ./traces` 可保存生成的轨迹。
 
-[Source research](sources/AGENT_PROJECTS.md) lists 27 GitHub repository metadata snapshots and license identifiers. Upstream projects are architecture references. This repository does not claim compatibility with them or reproduce their implementations. These examples are educational prototypes, not claims about model quality or production isolation.
+启动本地回放服务器以查看一组 JSON 轨迹：
 
-## License
+```console
+python -m replay_viewer --traces ./traces
+```
 
-MIT, see [LICENSE](LICENSE).
+打开终端输出的本地地址，或在浏览器中选择轨迹文件。查看器提供事件导航、搜索树布局、Agent 泳道和沙箱补丁差异。启动 Workflow Studio 后，也可从查看器中的入口打开编辑器。
+
+CI 还会运行隔离工作流步骤检查：
+
+```console
+python -m workflow_studio.step_playground_smoke
+```
+
+## 可选的 OpenAI 兼容 API
+
+`shared_sdk.openai_stdlib.OpenAIClient` 基于 `urllib`，支持非流式 Chat Completions、Responses 和函数调用。未显式传入密钥时，它从环境变量 `OPENAI_API_KEY` 读取。模型调用需要网络，且可能产生服务费用；离线示例和测试不会调用模型。当前不支持流式响应；若服务返回 token 用量会记录该值，否则可使用离线估算。
+
+## 参考资料与适用范围
+
+[研究来源](sources/AGENT_PROJECTS.md)记录了 27 个 GitHub 仓库的元数据快照和许可证标识。上游项目仅作为架构参考；本仓库不宣称与它们兼容，也不复制其实现。这些示例用于学习，不代表模型效果或生产隔离能力。
+
+## 许可证
+
+MIT，详见 [LICENSE](LICENSE)。

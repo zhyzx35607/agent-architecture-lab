@@ -113,8 +113,9 @@ class WorkflowStudioHttpTests(TestCase):
     def test_canvas_load_export_import_and_run_reports_every_node(self):
         status, _, page = self.request("GET", "/canvas")
         self.assertEqual(status, 200)
-        self.assertIn(b"Workflow Canvas", page)
-        self.assertIn(b"Run output", page)
+        self.assertIn("工作流画布".encode(), page)
+        self.assertIn("运行详情".encode(), page)
+        self.assertIn("修改后批准".encode(), page)
         self.assertIn(b'id="runList"', page)
 
         status, _, body = self.request("GET", "/api/canvas/example")
@@ -142,6 +143,78 @@ class WorkflowStudioHttpTests(TestCase):
         self.assertTrue(all(isinstance(event.get("duration_ms"), (float, int))
                             for event in completed.values()))
         self.assertEqual(events[-1]["status"], "finished")
+
+    def test_canvas_approval_survives_restart_and_resumes_or_rejects(self):
+        workflow = {
+            "name": "人工确认文件",
+            "nodes": [
+                {"id": "draft", "type": "prompt", "template": "草稿：{{source}}"},
+                {"id": "draft_file", "type": "file_write", "path": "draft.txt", "template": "{{draft}}"},
+                {"id": "approval", "type": "approval", "instructions": "请检查草稿。",
+                 "editable_fields": ["content"]},
+                {"id": "final_file", "type": "file_write", "path": "final.txt",
+                 "template": "{{approval.content}}"},
+            ],
+            "edges": [
+                {"from": "draft", "to": "draft_file", "input": "input"},
+                {"from": "draft", "to": "approval", "input": "content"},
+                {"from": "approval", "to": "final_file", "input": "approved"},
+            ],
+        }
+
+        def create_run(source):
+            status, _, body = self.request("POST", "/api/canvas/runs",
+                                          {"workflow": workflow, "inputs": {"source": source}})
+            self.assertEqual(status, 202, body.decode())
+            run_id = json.loads(body)["id"]
+            for _ in range(100):
+                status, _, body = self.request("GET", f"/api/canvas/runs/{run_id}")
+                self.assertEqual(status, 200)
+                run = json.loads(body)
+                if run["status"] == "pending_approval":
+                    return run_id, run
+                sleep(.02)
+            self.fail("工作流没有进入待人工确认状态")
+
+        run_id, run = create_run("请修改这一段")
+        self.assertEqual(run["pending_approval"]["fields"]["content"], "草稿：请修改这一段")
+        self.assertEqual((self.root / "draft.txt").read_text(encoding="utf-8"), "草稿：请修改这一段")
+        self.assertFalse((self.root / "final.txt").exists())
+
+        self.server.shutdown()
+        self.thread.join()
+        self.server.server_close()
+        self.server = make_server(self.root, port=0)
+        self.thread = Thread(target=self.server.serve_forever, kwargs={"poll_interval": .01}, daemon=True)
+        self.thread.start()
+        status, _, body = self.request("GET", "/api/canvas/runs")
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body)[0]["id"], run_id)
+        status, _, page = self.request("GET", f"/runs/{run_id}")
+        self.assertEqual(status, 200)
+        self.assertIn("待审核", page.decode("utf-8"))
+        for action in ("批准", "修改后批准", "拒绝执行"):
+            self.assertIn(action, page.decode("utf-8"))
+
+        status, _, body = self.request("POST", f"/api/canvas/runs/{run_id}/decision",
+                                       {"action": "approve", "fields": {"content": "审核后定稿"}})
+        self.assertEqual(status, 202, body.decode())
+        for _ in range(100):
+            status, _, body = self.request("GET", f"/api/canvas/runs/{run_id}")
+            run = json.loads(body)
+            if run["status"] == "complete":
+                break
+            sleep(.02)
+        self.assertEqual(run["status"], "complete")
+        self.assertEqual((self.root / "final.txt").read_text(encoding="utf-8"), "审核后定稿")
+
+        (self.root / "final.txt").unlink()
+        rejected_id, _ = create_run("拒绝这份草稿")
+        status, _, body = self.request("POST", f"/api/canvas/runs/{rejected_id}/decision",
+                                       {"action": "reject"})
+        self.assertEqual(status, 200, body.decode())
+        self.assertEqual(json.loads(body)["status"], "rejected")
+        self.assertFalse((self.root / "final.txt").exists())
 
     def test_publish_invoke_poll_and_list_run_history(self):
         workflow = {
@@ -244,7 +317,7 @@ class WorkflowStudioHttpTests(TestCase):
                 "--csv", str(repository / "workflow_studio" / "support-tickets.csv"),
                 "--map", "ticket=description", "--directory", temporary, "--output", str(output),
             ], cwd=repository, capture_output=True, text=True, check=True)
-            self.assertIn("2 complete, 1 failed", result.stdout)
+            self.assertIn("成功 2 行，失败 1 行", result.stdout)
             with output.open(encoding="utf-8", newline="") as stream:
                 cli_rows = list(csv.DictReader(stream))
             self.assertEqual([row["ticket_id"] for row in cli_rows], ["T-100", "T-101", "T-102"])

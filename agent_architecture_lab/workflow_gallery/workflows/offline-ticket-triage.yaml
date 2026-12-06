@@ -1,0 +1,24 @@
+name: Triage a support ticket
+model: offline
+parameters:
+  ticket:
+    type: string
+    required: true
+    description: The customer’s support ticket
+steps:
+  - id: classify_ticket
+    type: offline_triage
+    ticket: "{{input.ticket}}"
+  - id: save_handoff
+    type: write_markdown
+    path: ticket-triage.md
+    content: |-
+      # Support ticket handoff
+
+      ## Ticket
+
+      {{input.ticket}}
+
+      ## Triage
+
+      {{classify_ticket}}

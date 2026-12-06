@@ -78,26 +78,26 @@ def run_step(workflow_path, step_id, input_json, outputs_json, directory):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="启动本地工作流编辑器并运行工作流")
+    parser = argparse.ArgumentParser(description="启动本地工作流编辑器，配置中文运行表单并执行工作流")
     commands = parser.add_subparsers(dest="command", required=True)
-    serve = commands.add_parser("serve", help="启动可视化工作流编辑器")
+    serve = commands.add_parser("serve", help="启动工作流编辑器")
     serve.add_argument("--directory", type=Path, default=Path.cwd(),
                        help="工作流可读写文件的项目目录")
     serve.add_argument("--port", type=int, default=8766, help="本地服务端口（默认：8766）")
-    batch = commands.add_parser("run-csv", help="对 CSV 的每一行运行已保存的工作流")
+    batch = commands.add_parser("run-csv", help="按 CSV 每行运行已保存的工作流")
     batch.add_argument("--workflow", type=Path, required=True, help="工作流 YAML 文件路径")
     batch.add_argument("--csv", type=Path, required=True, help="输入 CSV 文件路径")
-    batch.add_argument("--map", action="append", default=[], metavar="INPUT=COLUMN",
-                       help="将工作流输入映射到 CSV 列；可重复指定")
+    batch.add_argument("--map", action="append", default=[], metavar="输入=列名",
+                       help="将工作流输入对应到 CSV 列，可重复指定")
     batch.add_argument("--directory", type=Path, default=Path.cwd(),
                        help="工作流步骤可读写文件的项目目录")
     batch.add_argument("--output", type=Path, default=Path("batch-results.csv"),
                        help="CSV 结果文件路径（默认：batch-results.csv）")
-    step = commands.add_parser("try-step", help="只执行工作流中的指定步骤")
+    step = commands.add_parser("try-step", help="只执行工作流中的一个步骤")
     step.add_argument("--workflow", type=Path, required=True, help="工作流 YAML 文件路径")
     step.add_argument("--step", required=True, help="要执行的步骤 ID")
-    step.add_argument("--input-json", default="{}", help="提供给 {{input.name}} 的 JSON 对象")
-    step.add_argument("--outputs-json", default="{}", help="提供前序步骤输出的 JSON 对象")
+    step.add_argument("--input-json", default="{}", help="工作流输入对象，例如 '{\"ticket\":\"发票重复扣款\"}'")
+    step.add_argument("--outputs-json", default="{}", help="前序工作流步骤的输出对象")
     step.add_argument("--directory", type=Path, default=Path.cwd(),
                       help="该步骤可读写文件的项目目录")
     args = parser.parse_args()

@@ -66,6 +66,23 @@ python -m workflow_studio serve
 
 编辑器可以将工作流保存在项目目录的 `workflows/` 中。主编辑器支持 `read_file`、`offline_triage`、`write_markdown` 和 `prompt_model` 步骤；文件读写限制在所选项目目录内。`offline_triage` 不联网，`prompt_model` 使用配置的 OpenAI 兼容服务，可能产生服务费用。模型默认为 `gpt-4o-mini`；可按工作流调整模型，并通过 `OPENAI_BASE_URL` 设置兼容服务地址。
 
+#### 用填写表单运行工作流
+
+在编辑器载入或保存工作流后，可为已有输入设置中文字段名称、填写提示、默认值及单选项，并在预览中检查使用者将看到的表单。保存设置后，使用“打开运行表单”进入本地填写入口；使用者只需填写业务信息并提交，应用会沿用现有工作流步骤执行，随后打开真实运行结果。表单通过原工作流输入映射，工作流 YAML 格式无需更改。
+
+“文本整理”示例无需 API 密钥。载入示例、填写标题、选择整理方式后即可运行，输出写入项目目录并可在结果页查看。工作流文件保存在 `workflows/`，表单字段和示例素材保存在项目目录的 `.agent-lab/workflow_forms/`；重新启动 Studio 后会继续使用已保存的设置和默认值。没有配置运行表单的工作流仍可使用编辑器原有运行入口。
+
+```console
+python -m pip install -r workflow_studio/requirements.txt
+python -m workflow_studio serve
+```
+
+从编辑器点击“载入文本整理示例”后，设置三项字段并保存，打开表单预览并填写标题和整理方式即可检查完整流程。也可运行真实服务端检查，验证实际输入、输出文件、运行结果页、重启后的表单设置及未配置表单的旧工作流入口：
+
+```console
+python scripts/smoke_workflow_forms.py
+```
+
 运行已保存工作流的指定步骤时，可用 `--outputs-json` 提供前序步骤的结果：
 
 ```console

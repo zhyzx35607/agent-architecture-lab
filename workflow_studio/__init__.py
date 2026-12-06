@@ -39,11 +39,14 @@ from agent_architecture_lab.workflow_compare import ComparisonStore
 from agent_architecture_lab.workflow_gallery import (
     list_workflows as list_gallery_workflows,
 )
+from agent_architecture_lab.workflow_forms import WorkflowFormStore, map_inputs as map_form_inputs
 from shared_sdk.openai_stdlib import OpenAIClient
 
 _HTML = Path(__file__).with_name("index.html")
 _CANVAS_HTML = Path(__file__).parents[1] / "agent_architecture_lab" / "workflow_canvas" / "index.html"
 _COMPARE_HTML = Path(__file__).parents[1] / "agent_architecture_lab" / "workflow_compare" / "index.html"
+_FORM_HTML = Path(__file__).parents[1] / "agent_architecture_lab" / "workflow_forms" / "index.html"
+_FORM_EDITOR_JS = Path(__file__).parents[1] / "agent_architecture_lab" / "workflow_forms" / "editor.js"
 _WORKFLOW_DIR = "workflows"
 _STEP_ID = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*$")
 _TEMPLATE = re.compile(r"\{\{\s*((?:input\.)?[A-Za-z][A-Za-z0-9_-]*)\s*\}\}")
@@ -313,6 +316,7 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
     batch_runs = {}
     full_runs = {}
     canvas_runs = HumanApprovalRunStore(root)
+    forms = WorkflowFormStore(root)
     for record in initial_full_runs or ():
         if not isinstance(record, dict) or not isinstance(record.get("id"), str) or not record["id"]:
             raise ValueError("Initial full-run records must be mappings with an id")
@@ -500,6 +504,22 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                 self._send(200, "text/html; charset=utf-8", _COMPARE_HTML.read_bytes())
             elif route.path == "/canvas":
                 self._send(200, "text/html; charset=utf-8", _CANVAS_HTML.read_bytes())
+            elif route.path == "/workflow-forms/editor.js":
+                self._send(200, "text/javascript; charset=utf-8", _FORM_EDITOR_JS.read_bytes())
+            elif route.path.startswith("/forms/"):
+                name = unquote(route.path.removeprefix("/forms/"))
+                if not _WORKFLOW_NAME.fullmatch(name):
+                    self._json(400, {"error": "工作流名称无效"})
+                elif not self._saved_workflow_or_missing(name):
+                    self._json(404, {"error": "未找到已保存的工作流"})
+                elif not forms.get(name)["fields"]:
+                    self._json(404, {"error": "此工作流尚未配置运行表单"})
+                else:
+                    self._send(200, "text/html; charset=utf-8", _FORM_HTML.read_bytes())
+            elif route.path == "/api/workflow-forms/example":
+                self._json(200, forms.install_example())
+            elif route.path.startswith("/api/workflow-forms/"):
+                self._get_workflow_form(unquote(route.path.removeprefix("/api/workflow-forms/")))
             elif route.path == "/api/canvas/example":
                 self._json(200, load_canvas_workflow(
                     Path(__file__).parents[1] / "agent_architecture_lab" / "workflow_canvas" / "example.yaml"
@@ -581,6 +601,11 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                 route = urlsplit(self.path)
                 if route.path == "/api/workflows":
                     self._save_workflow(payload)
+                elif route.path.startswith("/api/workflow-forms/") and route.path.endswith("/runs"):
+                    name = unquote(route.path.removeprefix("/api/workflow-forms/").removesuffix("/runs").rstrip("/"))
+                    self._run_workflow_form(name, payload)
+                elif route.path.startswith("/api/workflow-forms/"):
+                    self._save_workflow_form(unquote(route.path.removeprefix("/api/workflow-forms/")), payload)
                 elif route.path == "/api/run":
                     self._run(payload)
                 elif route.path == "/api/step":
@@ -650,6 +675,86 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
             except (OSError, TypeError, ValueError, yaml.YAMLError, RecursionError):
                 self._json(422, {"error": "Workflow YAML is invalid"})
 
+        def _saved_workflow_or_missing(self, name):
+            if not _WORKFLOW_NAME.fullmatch(name):
+                return False
+            folder = root / _WORKFLOW_DIR
+            if folder.is_symlink():
+                return False
+            path = folder / f"{name}.yaml"
+            if not path.is_file() and (folder / f"{name}.yml").is_file():
+                path = folder / f"{name}.yml"
+            return path.is_file() and not path.is_symlink()
+
+        def _get_workflow_form(self, name):
+            if not self._saved_workflow_or_missing(name):
+                self._json(404, {"error": "未找到已保存的工作流"})
+                return
+            workflow = self._saved_workflow(name)
+            config = forms.get(name)
+            parameters = workflow.get("parameters", {})
+            inputs = []
+            for input_name in workflow_inputs(workflow):
+                parameter = parameters.get(input_name, {})
+                item = {"name": input_name,
+                        "type": parameter.get("type", "string"),
+                        "required": parameter.get("required", "default" not in parameter),
+                        "description": parameter.get("description", "")}
+                if "default" in parameter:
+                    item["default"] = parameter["default"]
+                inputs.append(item)
+            self._json(200, {"name": name, "workflow": workflow, "inputs": inputs,
+                             "fields": config["fields"]})
+
+        def _save_workflow_form(self, name, payload):
+            if not isinstance(payload, dict) or not isinstance(payload.get("fields"), list):
+                raise TypeError("请提供表单字段列表")
+            if not self._saved_workflow_or_missing(name):
+                self._json(404, {"error": "请先保存工作流"})
+                return
+            workflow = self._saved_workflow(name)
+            result = forms.save(name, workflow, workflow_inputs(workflow), payload["fields"])
+            self._json(200, result)
+
+        def _run_workflow_form(self, name, payload):
+            if not isinstance(payload, dict):
+                raise TypeError("请填写运行表单")
+            if not self._saved_workflow_or_missing(name):
+                self._json(404, {"error": "未找到已保存的工作流"})
+                return
+            workflow = self._saved_workflow(name)
+            config = forms.get(name)
+            if not config["fields"]:
+                self._json(409, {"error": "此工作流尚未配置运行表单"})
+                return
+            inputs = map_form_inputs(workflow, workflow_inputs(workflow),
+                                     config["fields"], payload.get("inputs", {}))
+            run_id = uuid.uuid4().hex
+            record = {"id": run_id, "workflow": workflow["name"], "status": "running",
+                      "createdAt": datetime.now(timezone.utc).isoformat(), "inputs": deepcopy(inputs),
+                      "outputs": {}, "events": [], "error": ""}
+            with state_lock:
+                full_runs[run_id] = record
+                while len(full_runs) > 25:
+                    oldest = min(full_runs, key=lambda key: full_runs[key]["createdAt"])
+                    del full_runs[oldest]
+
+            def record_event(event):
+                with state_lock:
+                    record["events"].append(deepcopy(event))
+                    if event.get("status") == "complete" and event.get("step"):
+                        record["outputs"][event["step"]] = deepcopy(event.get("output", ""))
+
+            try:
+                outputs = execute_workflow(workflow, root, record_event, input_values=inputs)
+                with state_lock:
+                    record.update(status="complete", outputs=deepcopy(outputs))
+            except Exception as exc:
+                message = str(exc).strip() or type(exc).__name__
+                with state_lock:
+                    record.update(status="error", error=message[:500])
+            self._json(201, {"run_id": run_id, "result_url": f"/runs/{run_id}"})
+
         def _save_workflow(self, payload):
             if not isinstance(payload, dict):
                 raise TypeError("Expected a workflow and file name")
@@ -715,7 +820,9 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                 self._json(404, {"error": "Route not found"})
 
         def _get_run(self, run_id):
-            record = published.get_run(run_id) or comparisons.get_run(run_id)
+            with state_lock:
+                record = deepcopy(full_runs.get(run_id))
+            record = record or published.get_run(run_id) or comparisons.get_run(run_id)
             if record is None:
                 self._json(404, {"error": "Run not found"})
             else:
@@ -956,6 +1063,8 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                 return
             with state_lock:
                 run = deepcopy(batch_runs.get(run_id))
+                if run is None:
+                    run = deepcopy(full_runs.get(run_id))
             if run is None:
                 run = comparisons.get_run(run_id)
             if run is None:
@@ -963,18 +1072,19 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                 return
             import html
             sections = []
-            for event in run["events"]:
+            for event in run.get("events", []):
                 if event.get("step") and event.get("status") == "complete":
                     sections.append(f'<section><h2>{html.escape(event["step"])}</h2>'
                                     f'<pre>{html.escape(str(event.get("output", "")))}</pre></section>')
             if run.get("error"):
                 sections.append(f'<p class="error">{html.escape(run["error"])}</p>')
-            body = ("<!doctype html><meta charset=\"utf-8\"><title>Workflow run</title>"
+            body = ("<!doctype html><html lang=\"zh-CN\"><meta charset=\"utf-8\"><title>工作流运行结果</title>"
                     "<style>body{font:15px/1.5 system-ui;max-width:900px;margin:36px auto;padding:0 18px;color:#172521}"
                     "section{border:1px solid #d7e1dc;border-radius:8px;padding:14px;margin:12px 0}"
                     "pre{white-space:pre-wrap;overflow-wrap:anywhere}.error{color:#a33e43}</style>"
-                    f'<p><a href="/">Workflow Studio</a></p><h1>{html.escape(run["workflow"])} run</h1>'
-                    f'<p>Status: {html.escape(run["status"])}</p>{"".join(sections)}')
+                    f'<p><a href="/">返回 Workflow Studio</a></p><h1>{html.escape(run["workflow"])} · 运行结果</h1>'
+                    f'<p>状态：{html.escape(run["status"])}</p>{"".join(sections)}'
+                    f'<p><a href="/api/runs/{html.escape(run["id"])}">查看运行数据</a></p></html>')
             self._send(200, "text/html; charset=utf-8", body.encode("utf-8"))
 
         def _canvas_run_detail(self, record):
@@ -1096,7 +1206,7 @@ reload().catch(showError);
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Content-Security-Policy",
-                             "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
+                             "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; "
                              "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")
             for name, value in (extra or {}).items():
                 self.send_header(name, value)

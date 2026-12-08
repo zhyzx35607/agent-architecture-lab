@@ -217,7 +217,7 @@ def _run_browser_smoke(url, root, workflow, inputs, target_date):
         page.locator("#approvalPanel").wait_for(state="visible", timeout=15000)
         records = _json_request(url, "GET", "/api/canvas/runs")
         run_id = next((record.get("id") for record in records
-                       if record.get("workflow") == workflow.get("name")
+                       if record.get("workflow") == WORKFLOW_NAME
                        and record.get("status") == "pending_human_edit"), None)
         if not run_id:
             raise RuntimeError("浏览器运行没有到达待人工编辑状态")

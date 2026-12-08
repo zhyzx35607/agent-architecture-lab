@@ -40,6 +40,27 @@ edges:
 python scripts/smoke_conditional_branches.py
 ```
 
+## 顺序列表循环节点
+
+列表循环节点使用 `type: list_iteration`，`items` 指向根输入或前序节点的列表字段，`item_variable` 是子流程内引用当前项的变量名。`subflow` 使用画布现有的节点与连线格式；子流程可引用当前项变量以及从 1 开始的 `iteration_index`。列表支持数组或多行文本，按输入顺序运行，不支持嵌套列表循环。
+
+```yaml
+- id: names_loop
+  type: list_iteration
+  label: 逐项生成登记回执
+  items: names
+  item_variable: name
+  subflow:
+    name: 姓名登记回执
+    nodes:
+      - id: receipt
+        type: output
+        template: '第 {{iteration_index}} 项：{{name}}，已收到登记信息。'
+    edges: []
+```
+
+结果按原始序号汇总，运行详情逐项显示输入、状态和输出；空列表显示“无待处理项”。免密钥名单格式化示例和冒烟命令见 [`examples/list_iteration/README.md`](../../examples/list_iteration/README.md)。
+
 ## 人工确认节点
 
 人工确认节点使用 `type: approval`。`instructions` 是运行时展示给审核者的说明，`editable_fields` 列出审核者可以修改的字段。字段值来自汇总输入：将上游节点连到人工确认节点，并把连线的 `input` 设为对应字段名。

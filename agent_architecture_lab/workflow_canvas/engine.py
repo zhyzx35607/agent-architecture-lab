@@ -14,7 +14,8 @@ from shared_sdk.openai_stdlib import OpenAIClient
 
 _ID = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*$")
 _TEMPLATE = re.compile(r"\{\{\s*([A-Za-z][A-Za-z0-9_-]*(?:\.[A-Za-z][A-Za-z0-9_-]*)*)\s*\}\}")
-_TYPES = {"prompt", "tool", "router", "condition", "reviewer", "approval", "file_write", "output"}
+_TYPES = {"prompt", "tool", "router", "condition", "reviewer", "approval", "file_write", "output",
+          "list_iteration"}
 _TOOLS = {"classify_ticket", "prepare_application"}
 _FIELD = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*(?:\.[A-Za-z][A-Za-z0-9_-]*)*$")
 _CONDITION_OPERATORS = {"equals", "greater_than", "contains"}
@@ -110,6 +111,31 @@ def validate_workflow(workflow):
             or any(not isinstance(field, str) for field in node["criteria"])
         ):
             raise ValueError(f"Node {identifier} criteria must be a list of required field names")
+        if kind == "list_iteration":
+            source = node.get("items")
+            if not isinstance(source, str) or not _FIELD.fullmatch(source):
+                raise ValueError(f"列表循环节点 {identifier} 需要列表来源字段，例如 names")
+            item_variable = node.get("item_variable")
+            if not isinstance(item_variable, str) or not _ID.fullmatch(item_variable):
+                raise ValueError(f"列表循环节点 {identifier} 需要有效的当前项变量名")
+            if item_variable == "iteration_index":
+                raise ValueError(f"列表循环节点 {identifier} 的当前项变量不能使用 iteration_index")
+            subflow = node.get("subflow")
+            if not isinstance(subflow, dict):
+                raise ValueError(f"列表循环节点 {identifier} 需要子流程图")
+            subflow_name = subflow.get("name", f"{identifier} 子流程")
+            if not isinstance(subflow_name, str) or not subflow_name.strip():
+                raise ValueError(f"列表循环节点 {identifier} 的子流程需要名称")
+            subflow_nodes = subflow.get("nodes")
+            if not isinstance(subflow_nodes, list) or any(
+                isinstance(child, dict) and child.get("type") == "list_iteration" for child in subflow_nodes
+            ):
+                raise ValueError("首版列表循环不支持嵌套循环")
+            validate_workflow({
+                "name": subflow_name,
+                "nodes": subflow_nodes,
+                "edges": subflow.get("edges", []),
+            })
 
     edges = workflow.get("edges", [])
     if not isinstance(edges, list):
@@ -356,6 +382,29 @@ def _workspace_file(root, value, node_id):
     return resolved
 
 
+def _iteration_items(value, node_id, source):
+    if value is _MISSING or value is None:
+        return []
+    if isinstance(value, list):
+        return list(enumerate(value, 1))
+    if isinstance(value, str):
+        return [
+            (index, line.strip())
+            for index, line in enumerate(value.splitlines(), 1)
+            if line.strip()
+        ]
+    raise ValueError(f"列表循环节点 {node_id} 的来源“{source}”必须是数组或多行文本")
+
+
+def _iteration_output(subflow, outputs):
+    outgoing = {edge["from"] for edge in subflow.get("edges", [])}
+    leaves = [node["id"] for node in subflow["nodes"] if node["id"] not in outgoing]
+    leaf_outputs = {identifier: outputs[identifier] for identifier in leaves if identifier in outputs}
+    if len(leaf_outputs) == 1:
+        return next(iter(leaf_outputs.values()))
+    return leaf_outputs
+
+
 def run_workflow(workflow, inputs=None, on_event=lambda event: None, *, workspace_root=None,
                  checkpoint=None, pause_on_approval=False):
     """Run a graph, optionally stopping at a human approval checkpoint."""
@@ -442,6 +491,101 @@ def run_workflow(workflow, inputs=None, on_event=lambda event: None, *, workspac
                         "output": review_fields, "instructions": node["instructions"],
                     })
                     raise ApprovalRequired(identifier, node["instructions"], review_fields, outputs)
+            elif kind == "list_iteration":
+                source = node["items"]
+                items = _iteration_items(_field_value(source, values), identifier, source)
+                subflow = {
+                    "name": node["subflow"].get("name", f"{identifier} 子流程"),
+                    "nodes": node["subflow"]["nodes"],
+                    "edges": node["subflow"].get("edges", []),
+                }
+                output = []
+                for iteration_index, item in items:
+                    running_item = {
+                        "index": iteration_index,
+                        "input": item,
+                        "status": "running",
+                        "outputs": {},
+                    }
+                    on_event({
+                        "step": identifier,
+                        "type": "list_iteration",
+                        "status": "running",
+                        "iteration": iteration_index,
+                        "iterations": [*output, running_item],
+                    })
+                    on_event({
+                        "step": identifier,
+                        "type": "list_iteration_item",
+                        "status": "running",
+                        "iteration": iteration_index,
+                        "input": item,
+                    })
+                    iteration_inputs = {
+                        **values,
+                        node["item_variable"]: item,
+                        "iteration_index": iteration_index,
+                    }
+                    try:
+                        iteration_outputs = run_workflow(
+                            subflow,
+                            iteration_inputs,
+                            workspace_root=workspace_root,
+                        )
+                    except Exception as exc:
+                        message = str(exc).strip() or type(exc).__name__
+                        result = {
+                            "index": iteration_index,
+                            "input": item,
+                            "status": "error",
+                            "outputs": {},
+                            "output": message[:500],
+                            "error": message[:500],
+                        }
+                        output.append(result)
+                        on_event({
+                            "step": identifier,
+                            "type": "list_iteration",
+                            "status": "running",
+                            "iteration": iteration_index,
+                            "iterations": list(output),
+                        })
+                        on_event({
+                            "step": identifier,
+                            "type": "list_iteration_item",
+                            "status": "error",
+                            "iteration": iteration_index,
+                            "input": item,
+                            "outputs": {},
+                            "output": message[:500],
+                            "error": message[:500],
+                        })
+                        continue
+                    item_output = _iteration_output(subflow, iteration_outputs)
+                    result = {
+                        "index": iteration_index,
+                        "input": item,
+                        "status": "complete",
+                        "outputs": iteration_outputs,
+                        "output": item_output,
+                    }
+                    output.append(result)
+                    on_event({
+                        "step": identifier,
+                        "type": "list_iteration",
+                        "status": "running",
+                        "iteration": iteration_index,
+                        "iterations": list(output),
+                    })
+                    on_event({
+                        "step": identifier,
+                        "type": "list_iteration_item",
+                        "status": "complete",
+                        "iteration": iteration_index,
+                        "input": item,
+                        "outputs": iteration_outputs,
+                        "output": item_output,
+                    })
             elif kind == "file_write":
                 content = _render(node["template"], values, identifier)
                 root = Path.cwd() if workspace_root is None else Path(workspace_root)
@@ -470,5 +614,9 @@ def run_workflow(workflow, inputs=None, on_event=lambda event: None, *, workspac
             event["selected_route"] = output["route"]
         if artifact_path is not None:
             event["path"] = artifact_path
+        if kind == "list_iteration" and status == "complete" and not output:
+            event["message"] = "无待处理项"
+        if kind == "list_iteration" and status == "complete":
+            event["iterations"] = list(output)
         on_event(event)
     return outputs

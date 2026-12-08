@@ -31,3 +31,5 @@ jobs:
         run: python scripts/smoke_human_approval.py
       - name: Smoke test conditional canvas branches
         run: python scripts/smoke_conditional_branches.py
+      - name: Smoke test ordered list iteration
+        run: python examples/list_iteration/smoke.py

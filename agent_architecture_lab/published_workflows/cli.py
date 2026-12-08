@@ -1,4 +1,4 @@
-"""Command line actions for local published workflows."""
+"""本地工作流发布与单步试运行命令。"""
 
 import argparse
 import json
@@ -8,6 +8,23 @@ from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
+
+
+class ChineseHelpFormatter(argparse.HelpFormatter):
+    def _format_usage(self, usage, actions, groups, prefix=None):
+        return super()._format_usage(usage, actions, groups,
+                                     prefix="用法：" if prefix is None else prefix)
+
+
+class ChineseArgumentParser(argparse.ArgumentParser):
+    def __init__(self, *args, **kwargs):
+        kwargs.setdefault("formatter_class", ChineseHelpFormatter)
+        super().__init__(*args, **kwargs)
+        self._positionals.title = "位置参数"
+        self._optionals.title = "选项"
+        for action in self._actions:
+            if action.option_strings == ["-h", "--help"]:
+                action.help = "显示帮助信息并退出"
 
 
 def _request(base_url, method, path, payload=None):
@@ -26,9 +43,9 @@ def _request(base_url, method, path, payload=None):
             detail = json.loads(error.read().decode("utf-8")).get("error", error.reason)
         except (ValueError, AttributeError):
             detail = error.reason
-        raise ValueError(f"Workflow Studio returned HTTP {error.code}: {detail}") from None
+        raise ValueError(f"Workflow Studio 返回 HTTP {error.code}：{detail}") from None
     except URLError as error:
-        raise ValueError(f"Could not reach Workflow Studio at {base_url}: {error.reason}") from None
+        raise ValueError(f"无法连接 Workflow Studio（{base_url}）：{error.reason}") from None
 
 
 def _source_workflow(source, base_url):
@@ -64,7 +81,7 @@ def _example_inputs(schema):
 def _publish(args):
     source = args.file or args.source
     if source is None:
-        raise ValueError("Provide a saved workflow name or --file path")
+        raise ValueError("请提供已保存的工作流名称或 --file 文件路径")
     workflow, source_name, label = _source_workflow(Path(source), args.url)
     record = _request(args.url, "POST", "/api/published-workflows", {
         "name": args.name,
@@ -72,11 +89,11 @@ def _publish(args):
         "workflowName": source_name,
     })
     endpoint = record.get("endpoint", f"/api/published-workflows/{quote(args.name, safe='')}/runs")
-    print(f"Published {label} as {args.name}")
+    print(f"已将工作流“{label}”发布为 {args.name}")
     body = json.dumps({"inputs": _example_inputs(record.get("schema", {}))}, ensure_ascii=False)
-    print(f"Invoke with: curl -X POST {shlex.quote(args.url.rstrip('/') + endpoint)} "
+    print(f"调用命令：curl -X POST {shlex.quote(args.url.rstrip('/') + endpoint)} "
           f"-H 'Content-Type: application/json' -d {shlex.quote(body)}")
-    print(f"OpenAPI: {args.url.rstrip('/')}/api/published-workflows/{quote(args.name, safe='')}/openapi.json")
+    print(f"OpenAPI 文档：{args.url.rstrip('/')}/api/published-workflows/{quote(args.name, safe='')}/openapi.json")
 
 
 def _try_step(args):
@@ -87,9 +104,9 @@ def _try_step(args):
         try:
             value = json.loads(raw)
         except json.JSONDecodeError as error:
-            raise ValueError(f"{label} is invalid JSON: {error.msg}") from None
+            raise ValueError(f"{label} 不是有效 JSON：{error.msg}") from None
         if not isinstance(value, dict):
-            raise ValueError(f"{label} must be a JSON object")
+            raise ValueError(f"{label} 必须是 JSON 对象")
         if label == "--input-json":
             inputs = value
         else:
@@ -100,33 +117,33 @@ def _try_step(args):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(prog="agent-lab", description="Manage local Agent Architecture Lab workflows")
+    parser = ChineseArgumentParser(prog="agent-lab", description="管理本地工作流，可发布工作流或试运行单个步骤")
     commands = parser.add_subparsers(dest="command", required=True)
-    publish = commands.add_parser("publish", help="publish a workflow as a local HTTP endpoint")
+    publish = commands.add_parser("publish", help="将工作流发布为本地 HTTP 接口")
     publish_commands = publish.add_subparsers(dest="publish_command", required=True)
-    workflow = publish_commands.add_parser("workflow", help="publish an existing workflow definition")
-    workflow.add_argument("source", nargs="?", help="saved workflow name or YAML file path")
-    workflow.add_argument("--file", type=Path, help="workflow YAML file")
-    workflow.add_argument("--name", required=True, help="name for the published endpoint")
-    workflow.add_argument("--url", default="http://127.0.0.1:8766", help="Workflow Studio base URL")
-    step = commands.add_parser("try-step", help="execute one workflow step through Workflow Studio")
-    step.add_argument("--workflow", type=Path, required=True, help="workflow YAML path")
-    step.add_argument("--step", required=True, help="step id to execute")
-    step.add_argument("--input-json", default="{}", help="JSON object for {{input.name}} values")
-    step.add_argument("--outputs-json", default="{}", help="JSON object for previous step outputs")
+    workflow = publish_commands.add_parser("workflow", help="发布已有工作流定义")
+    workflow.add_argument("source", nargs="?", help="已保存的工作流名称或 YAML 文件路径")
+    workflow.add_argument("--file", type=Path, help="工作流 YAML 文件")
+    workflow.add_argument("--name", required=True, help="发布后的接口名称")
+    workflow.add_argument("--url", default="http://127.0.0.1:8766", help="Workflow Studio 服务地址")
+    step = commands.add_parser("try-step", help="通过 Workflow Studio 执行工作流中的一个步骤")
+    step.add_argument("--workflow", type=Path, required=True, help="工作流 YAML 文件路径")
+    step.add_argument("--step", required=True, help="要执行的步骤 ID")
+    step.add_argument("--input-json", default="{}", help="包含 {{input.name}} 输入值的 JSON 对象")
+    step.add_argument("--outputs-json", default="{}", help="包含前序步骤输出的 JSON 对象")
     step.add_argument("--directory", type=Path, default=Path.cwd(),
-                      help="project directory whose files the step may read or write")
+                      help="该步骤可读写文件的项目目录")
     args = parser.parse_args(argv)
     try:
         if args.command == "publish" and args.publish_command == "workflow":
             if args.file and args.source:
-                raise ValueError("Use either a saved workflow name or --file, not both")
+                raise ValueError("已保存的工作流名称和 --file 只能提供其中一项")
             _publish(args)
             return 0
         if args.command == "try-step":
             return _try_step(args)
     except (OSError, ValueError, TypeError, KeyError) as error:
-        print(f"agent-lab: {error}", file=sys.stderr)
+        print(f"agent-lab：{error}", file=sys.stderr)
         return 1
     return 2
 

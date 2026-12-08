@@ -23,6 +23,12 @@ function workflowFormInputDefinitions(currentWorkflow) {
         for (const match of value.matchAll(/\{\{\s*input\.([A-Za-z][A-Za-z0-9_-]*)\s*\}\}/g)) found.add(match[1]);
       }
     }
+    const nodeIds = new Set((currentWorkflow.nodes || []).map(node => node.id));
+    for (const node of currentWorkflow.nodes || []) {
+      if (node.type !== "list_iteration" || typeof node.items !== "string") continue;
+      const rootInput = node.items.split(".", 1)[0];
+      if (!nodeIds.has(rootInput)) found.add(rootInput);
+    }
     names = [...found];
   }
   return names.map(name => {
@@ -46,7 +52,7 @@ function workflowFormDefaults(inputs, existing = []) {
     if (saved) {
       const compatible = input.type === "boolean" ? saved.type === "select"
         : input.type === "number" || input.type === "integer" ? saved.type === "number"
-          : saved.type === "text" || saved.type === "select";
+          : saved.type === "text" || saved.type === "textarea" || saved.type === "select";
       if (compatible) return {...saved};
       const adjusted = {...saved, type};
       delete adjusted.default;
@@ -103,8 +109,8 @@ function renderWorkflowFormEditor() {
     const type = document.createElement("select");
     const supportedTypes = inputInfo?.type === "boolean" ? ["select"]
       : inputInfo?.type === "number" || inputInfo?.type === "integer" ? ["number"]
-        : ["text", "select"];
-    const typeLabels = {text: "文本", number: "数字", select: "单选"};
+      : ["text", "textarea", "select"];
+    const typeLabels = {text: "单行文本", textarea: "多行文本", number: "数字", select: "单选"};
     for (const value of supportedTypes) {
       const label = typeLabels[value];
       type.add(new Option(label, value));
@@ -125,7 +131,9 @@ function renderWorkflowFormEditor() {
     description.oninput = () => { field.description = description.value; };
     row.append(workflowFormLabel("填写说明", description, "wide"));
 
-    const value = document.createElement(field.type === "select" ? "select" : "input");
+    const value = document.createElement(field.type === "select" ? "select"
+      : field.type === "textarea" ? "textarea" : "input");
+    if (field.type === "textarea") value.rows = 4;
     if (field.type === "select") {
       value.add(new Option("不设置默认值", ""));
       for (const option of field.options || []) value.add(new Option(option, option));
@@ -173,9 +181,13 @@ function workflowFormBuildForm(target, {preview = false} = {}) {
       control.add(new Option("请选择", ""));
       for (const option of field.options || []) control.add(new Option(option, option));
     } else {
-      control = document.createElement("input");
-      control.type = field.type === "number" ? "number" : "text";
-      if (field.type === "number") control.step = inputInfo.type === "integer" ? "1" : "any";
+      control = document.createElement(field.type === "textarea" ? "textarea" : "input");
+      if (field.type !== "textarea") {
+        control.type = field.type === "number" ? "number" : "text";
+        if (field.type === "number") control.step = inputInfo.type === "integer" ? "1" : "any";
+      } else {
+        control.rows = 8;
+      }
     }
     control.name = field.input;
     control.required = inputInfo.required;

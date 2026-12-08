@@ -14,8 +14,11 @@ from shared_sdk.openai_stdlib import OpenAIClient
 
 _ID = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*$")
 _TEMPLATE = re.compile(r"\{\{\s*([A-Za-z][A-Za-z0-9_-]*(?:\.[A-Za-z][A-Za-z0-9_-]*)*)\s*\}\}")
-_TYPES = {"prompt", "tool", "router", "reviewer", "approval", "file_write", "output"}
-_TOOLS = {"classify_ticket"}
+_TYPES = {"prompt", "tool", "router", "condition", "reviewer", "approval", "file_write", "output"}
+_TOOLS = {"classify_ticket", "prepare_application"}
+_FIELD = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*(?:\.[A-Za-z][A-Za-z0-9_-]*)*$")
+_CONDITION_OPERATORS = {"equals", "greater_than", "contains"}
+_MISSING = object()
 
 
 class ApprovalRequired(Exception):
@@ -84,11 +87,15 @@ def validate_workflow(workflow):
             if node.get("operator") not in _CONDITION_OPERATORS:
                 raise ValueError(f"条件节点 {identifier} 的比较规则无效")
             value = node.get("value")
-            if value is None or not isinstance(value, (str, int, float, bool)):
-                raise ValueError(f"条件节点 {identifier} 的比较值必须是文本或数字")
-            if node["operator"] in {
-                "greater_than", "less_than", "greater_than_or_equal", "less_than_or_equal",
-            }:
+            if node["operator"] == "greater_than":
+                _number(value, identifier, "比较值")
+            elif node["operator"] == "contains" and not isinstance(value, str):
+                raise ValueError(f"条件节点 {identifier} 的“包含”比较值必须是文本")
+            elif node["operator"] == "equals" and (
+                value is None or not isinstance(value, (str, int, float, bool))
+            ):
+                raise ValueError(f"条件节点 {identifier} 的比较值必须是文本、数字或布尔值")
+            elif node["operator"] == "equals" and isinstance(value, (int, float)) and not isinstance(value, bool):
                 _number(value, identifier, "比较值")
         if kind == "router":
             if "field" in node and not isinstance(node["field"], str):
@@ -130,8 +137,8 @@ def validate_workflow(workflow):
         if node["type"] != "condition":
             continue
         branches = [edge.get("when") for edge in edges if edge.get("from") == node["id"]]
-        if len(branches) != 2 or set(branches) != {"false", "true"}:
-            raise ValueError(f"条件节点 {node['id']} 需要各配置且仅配置一个成立出口和一个不成立出口")
+        if len(branches) != 2 or set(branches) not in ({"false", "true"}, {"default", "true"}):
+            raise ValueError(f"条件节点 {node['id']} 需要各配置且仅配置一个成立出口和一个默认出口")
 
     topological_order(workflow)
     return workflow
@@ -204,44 +211,39 @@ def _number(value, node_id, label):
     return number
 
 
-def _field_value(field, values, node_id):
+def _field_value(field, values):
     value = values
     for key in field.split("."):
         if not isinstance(value, dict) or key not in value:
-            raise ValueError(f"条件节点 {node_id} 引用的字段“{field}”不可用")
+            return _MISSING
         value = value[key]
     return value
 
 
 def _condition_matches(node, values):
     node_id = node["id"]
-    actual = _field_value(node["field"], values, node_id)
+    actual = _field_value(node["field"], values)
     expected = node["value"]
     operator = node["operator"]
-    if operator == "equals":
-        matched = actual == expected
+    available = actual is not _MISSING
+    if not available:
+        actual = None
+        matched = False
+    elif operator == "equals":
+        matched = actual == expected and isinstance(actual, bool) == isinstance(expected, bool)
     elif operator == "contains":
-        if isinstance(actual, str) and isinstance(expected, str):
-            matched = expected in actual
-        elif isinstance(actual, (dict, list, tuple)):
-            matched = expected in actual
-        else:
-            raise ValueError(f"条件节点 {node_id} 的“包含”规则仅支持文本、列表或对象")
+        if not isinstance(actual, str):
+            raise ValueError(f"条件节点 {node_id} 的“文本包含”规则需要文本字段")
+        matched = expected in actual
     else:
         actual_number = _number(actual, node_id, "实际值")
         expected_number = _number(expected, node_id, "比较值")
-        if operator == "greater_than":
-            matched = actual_number > expected_number
-        elif operator == "less_than":
-            matched = actual_number < expected_number
-        elif operator == "greater_than_or_equal":
-            matched = actual_number >= expected_number
-        else:
-            matched = actual_number <= expected_number
-    branch = "true" if matched else "false"
+        matched = actual_number > expected_number
+    branch = "true" if matched else "default"
     return {
         "field": node["field"],
         "actual": actual,
+        "field_available": available,
         "operator": operator,
         "expected": expected,
         "matched": matched,
@@ -328,7 +330,10 @@ def _edge_matches(edge, outputs):
     route = source.get("route", source.get("branch")) if isinstance(source, dict) else source
     if route is None:
         route = source
-    return route == edge["when"]
+    condition_result = isinstance(source, dict) and "matched" in source and "branch" in source
+    selected = source["branch"] if condition_result else route
+    requested = "default" if condition_result and edge["when"] == "false" else edge["when"]
+    return selected == requested
 
 
 def _workspace_file(root, value, node_id):
@@ -449,7 +454,10 @@ def run_workflow(workflow, inputs=None, on_event=lambda event: None, *, workspac
             else:
                 output = _render(node["template"], values, identifier)
             status = "complete"
-        outputs[identifier] = output
+        if status == "complete":
+            outputs[identifier] = output
+        else:
+            outputs.pop(identifier, None)
         event = {
             "step": identifier,
             "type": kind,
@@ -457,6 +465,9 @@ def run_workflow(workflow, inputs=None, on_event=lambda event: None, *, workspac
             "output": output if status == "complete" else "未被所选分支执行",
             "duration_ms": round((perf_counter() - started) * 1000, 2),
         }
+        if kind == "condition" and status == "complete":
+            event["comparison"] = output
+            event["selected_route"] = output["route"]
         if artifact_path is not None:
             event["path"] = artifact_path
         on_event(event)

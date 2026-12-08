@@ -81,24 +81,24 @@ def _canvas_form_inputs(workflow):
 def validate_workflow(workflow):
     """Validate the deliberately small YAML workflow format."""
     if not isinstance(workflow, dict):
-        raise TypeError("Workflow must be a YAML mapping")
+        raise TypeError("工作流必须是 YAML 映射")
     if not isinstance(workflow.get("name"), str) or not workflow["name"].strip():
-        raise ValueError("Workflow needs a name")
+        raise ValueError("工作流需要填写名称")
     if not isinstance(workflow.get("model", "gpt-4o-mini"), str) or not workflow.get("model", "gpt-4o-mini").strip():
-        raise ValueError("Workflow needs a model name")
+        raise ValueError("工作流需要填写模型名称")
     steps = workflow.get("steps")
     if not isinstance(steps, list) or not steps:
-        raise ValueError("Workflow needs at least one step")
+        raise ValueError("工作流至少需要包含一个步骤")
 
     seen = set()
     for step in steps:
         if not isinstance(step, dict):
-            raise TypeError("Each step must be a YAML mapping")
+            raise TypeError("每个步骤都必须是 YAML 映射")
         identifier = step.get("id")
         if not isinstance(identifier, str) or not _STEP_ID.fullmatch(identifier):
-            raise ValueError("Step ids must start with a letter and contain only letters, digits, _ or -")
+            raise ValueError("步骤 ID 必须以字母开头，且只能包含字母、数字、下划线或连字符")
         if identifier in seen:
-            raise ValueError(f"Duplicate step id: {identifier}")
+            raise ValueError(f"步骤 ID 重复：{identifier}")
         seen.add(identifier)
         kind = step.get("type")
         if kind == "read_file":
@@ -110,11 +110,12 @@ def validate_workflow(workflow):
         elif kind == "write_markdown":
             field = "path"
             if not isinstance(step.get("content"), str):
-                raise ValueError(f"Step {identifier} needs Markdown content")
+                raise ValueError(f"步骤 {identifier} 需要填写 Markdown 内容")
         else:
-            raise ValueError(f"Step {identifier} has an unsupported type")
+            raise ValueError(f"步骤 {identifier} 的类型不受支持")
         if not isinstance(step.get(field), str) or not step[field].strip():
-            raise ValueError(f"Step {identifier} needs {field}")
+            field_name = {"path": "文件路径", "prompt": "提示词", "ticket": "工单内容"}[field]
+            raise ValueError(f"步骤 {identifier} 需要填写{field_name}")
     return workflow
 
 
@@ -148,21 +149,21 @@ def dump_workflow(workflow):
 
 def _confined_path(root, value, *, must_exist=False):
     if not isinstance(value, str) or not value.strip():
-        raise ValueError("Choose a file path")
+        raise ValueError("请选择文件路径")
     relative = Path(value)
     if relative.is_absolute() or ".." in relative.parts:
-        raise ValueError("File paths must stay inside the selected project directory")
+        raise ValueError("文件路径必须位于所选项目目录内")
     candidate = root / relative
     resolved = candidate.resolve(strict=must_exist)
     try:
         resolved.relative_to(root)
     except ValueError:
-        raise ValueError("File paths must stay inside the selected project directory") from None
+        raise ValueError("文件路径必须位于所选项目目录内") from None
     current = root
     for part in relative.parts:
         current /= part
         if current.is_symlink():
-            raise ValueError("Symbolic links are not available in the editor")
+            raise ValueError("编辑器不支持符号链接")
     return resolved
 
 
@@ -172,11 +173,11 @@ def _render(template, outputs, input_values=None):
         if key.startswith("input."):
             name = key.removeprefix("input.")
             if input_values is None or name not in input_values:
-                raise ValueError(f"Step references an input that is not available: {name}")
+                raise ValueError(f"步骤引用了不可用的输入：{name}")
             value = input_values[name]
             return "" if value is None else str(value)
         if key not in outputs:
-            raise ValueError(f"Step references an output that is not available yet: {key}")
+            raise ValueError(f"步骤引用了尚未生成的输出：{key}")
         return outputs[key]
 
     return _TEMPLATE.sub(replace, template)
@@ -189,7 +190,7 @@ def _execute_step(step, workflow, root, outputs, input_values=None, client=None)
     if kind == "read_file":
         path = _confined_path(root, _render(step["path"], outputs, input_values), must_exist=True)
         if not path.is_file():
-            raise ValueError(f"Step {identifier} must point to a file")
+            raise ValueError(f"步骤 {identifier} 必须指向一个文件")
         output = path.read_text(encoding="utf-8")
         event = {"step": identifier, "type": kind, "status": "complete", "output": output}
     elif kind == "prompt_model":
@@ -204,7 +205,7 @@ def _execute_step(step, workflow, root, outputs, input_values=None, client=None)
     elif kind == "offline_triage":
         ticket = _render(step["ticket"], outputs, input_values).strip()
         if not ticket:
-            raise ValueError("Ticket text is required")
+            raise ValueError("必须填写工单内容")
         text = ticket.casefold()
         if any(word in text for word in ("refund", "invoice", "billing", "payment", "charge")):
             category = "billing"
@@ -235,23 +236,23 @@ def _execute_step(step, workflow, root, outputs, input_values=None, client=None)
 def execute_step(workflow, step_id, directory, input_values=None, outputs=None):
     """Execute exactly one selected step through Workflow Studio's real executor."""
     if not isinstance(workflow, dict) or not isinstance(workflow.get("steps"), list):
-        raise TypeError("Workflow must contain a steps list")
+        raise TypeError("工作流必须包含步骤列表")
     if not isinstance(step_id, str):
-        raise TypeError("Step id must be a string")
+        raise TypeError("步骤 ID 必须是字符串")
     step = next((item for item in workflow["steps"]
                  if isinstance(item, dict) and item.get("id") == step_id), None)
     if step is None:
-        raise ValueError(f"Step not found: {step_id}")
+        raise ValueError(f"未找到步骤：{step_id}")
     selected_workflow = {**workflow, "steps": [step]}
     validate_workflow(selected_workflow)
     if input_values is None:
         input_values = {}
     if not isinstance(input_values, dict):
-        raise TypeError("Step inputs must be a JSON object")
+        raise TypeError("步骤输入必须是 JSON 对象")
     if outputs is None:
         outputs = {}
     if not isinstance(outputs, dict):
-        raise TypeError("Previous step outputs must be a JSON object")
+        raise TypeError("之前步骤的输出必须是 JSON 对象")
     root = Path(directory).resolve(strict=True)
     started = perf_counter()
     try:
@@ -284,10 +285,10 @@ def execute_workflow(workflow, directory, on_event=lambda event: None, input_val
 def _row_inputs(workflow, original, mapping):
     names = workflow_inputs(workflow)
     if set(mapping) != set(names):
-        raise ValueError("Map every workflow input to a CSV column")
+        raise ValueError("请为每个工作流输入映射一个 CSV 列")
     missing = [column for column in mapping.values() if column not in original]
     if missing:
-        raise ValueError(f"CSV column not found: {missing[0]}")
+        raise ValueError(f"未找到 CSV 列：{missing[0]}")
     return {name: original[column] for name, column in mapping.items()}
 
 
@@ -320,7 +321,7 @@ def _batch_export(batch, workflow):
 def _read_json(handler):
     length = int(handler.headers.get("Content-Length", "0"))
     if length < 1 or length > 1024 * 1024:
-        raise ValueError("Request body must be between 1 byte and 1 MB")
+        raise ValueError("请求正文大小必须介于 1 字节和 1 MB 之间")
     return json.loads(handler.rfile.read(length))
 
 
@@ -328,7 +329,7 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
     """Create the loopback-only Workflow Studio server."""
     root = Path(directory).resolve(strict=True)
     if not root.is_dir():
-        raise ValueError("Expected a project directory")
+        raise ValueError("所选路径必须是项目目录")
     host = str(ipaddress.IPv4Address(0x7F000001))
     published = PublishedWorkflowStore(root, execute_workflow)
     comparisons = ComparisonStore(root, execute_workflow)
@@ -340,7 +341,7 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
     forms = WorkflowFormStore(root)
     for record in initial_full_runs or ():
         if not isinstance(record, dict) or not isinstance(record.get("id"), str) or not record["id"]:
-            raise ValueError("Initial full-run records must be mappings with an id")
+            raise ValueError("初始运行记录必须是包含 ID 的映射")
         full_runs[record["id"]] = deepcopy(record)
     state_lock = threading.RLock()
 
@@ -555,16 +556,16 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
         validate_workflow(workflow)
         if not isinstance(mapping, dict) or any(not isinstance(key, str) or not isinstance(value, str)
                                                 for key, value in mapping.items()):
-            raise ValueError("Mapping must pair workflow inputs with CSV columns")
+            raise ValueError("映射必须将工作流输入对应到 CSV 列")
         names = workflow_inputs(workflow)
         if set(mapping) != set(names):
-            raise ValueError("Map every workflow input to a CSV column")
+            raise ValueError("请为每个工作流输入映射一个 CSV 列")
         if not isinstance(originals, list) or not originals or len(originals) > 500:
-            raise ValueError("Choose between 1 and 500 CSV rows")
+            raise ValueError("CSV 行数必须介于 1 到 500 行之间")
         rows = []
         for index, original in enumerate(originals):
             if not isinstance(original, dict) or any(not isinstance(key, str) for key in original):
-                raise ValueError(f"CSV row {index + 1} must be a mapping of columns to values")
+                raise ValueError(f"CSV 第 {index + 1} 行必须是列和值的映射")
             normalized = {key: "" if value is None else str(value) for key, value in original.items()}
             _row_inputs(workflow, normalized, mapping)
             rows.append({"index": index, "status": "queued", "original": normalized,
@@ -582,7 +583,7 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
             if self.headers.get("Host") not in {
                 f"{host}:{self.server.server_port}", f"localhost:{self.server.server_port}"
             }:
-                self._send(403, "text/plain; charset=utf-8", b"Invalid Host")
+                    self._send(403, "text/plain; charset=utf-8", "主机地址无效".encode("utf-8"))
                 return
             route = urlsplit(self.path)
             if route.path == "/":
@@ -670,12 +671,12 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
             elif route.path.startswith("/api/canvas/runs/"):
                 run_id = route.path.removeprefix("/api/canvas/runs/")
                 if not _RUN_ID.fullmatch(run_id):
-                    self._json(400, {"error": "Invalid run id"})
+                    self._json(400, {"error": "运行编号无效"})
                 else:
                     with state_lock:
                         record = canvas_runs.get(run_id)
                     if record is None:
-                        self._json(404, {"error": "Run not found"})
+                        self._json(404, {"error": "未找到运行记录"})
                     else:
                         self._json(200, canvas_run_view(record, detail=True))
             elif route.path == "/api/example":
@@ -725,13 +726,13 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
             elif route.path == "/api/open":
                 self._open(parse_qs(route.query).get("path", [""])[0])
             else:
-                self._json(404, {"error": "Route not found"})
+                self._json(404, {"error": "未找到请求的接口"})
 
         def do_POST(self):
             if self.headers.get("Host") not in {
                 f"{host}:{self.server.server_port}", f"localhost:{self.server.server_port}"
             }:
-                self._send(403, "text/plain; charset=utf-8", b"Invalid Host")
+                self._send(403, "text/plain; charset=utf-8", "主机地址无效".encode("utf-8"))
                 return
             try:
                 payload = _read_json(self)
@@ -772,7 +773,7 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                 elif route.path.startswith("/api/published-workflows/") and route.path.endswith("/runs"):
                     self._start_published_run(route.path.removeprefix("/api/published-workflows/").removesuffix("/runs").rstrip("/"), payload)
                 else:
-                    self._json(404, {"error": "Route not found"})
+                    self._json(404, {"error": "未找到请求的接口"})
             except (ValueError, TypeError, yaml.YAMLError, UnicodeDecodeError) as exc:
                 self._json(400, {"error": str(exc)})
 
@@ -800,22 +801,22 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
 
         def _get_workflow(self, name):
             if not _WORKFLOW_NAME.fullmatch(name):
-                self._json(400, {"error": "Invalid workflow name"})
+                self._json(400, {"error": "工作流名称无效"})
                 return
             folder = root / _WORKFLOW_DIR
             if folder.is_symlink():
-                self._json(404, {"error": "Workflow not found"})
+                self._json(404, {"error": "未找到工作流"})
                 return
             path = folder / f"{name}.yaml"
             if not path.is_file() and (folder / f"{name}.yml").is_file():
                 path = folder / f"{name}.yml"
             if not path.is_file() or path.is_symlink():
-                self._json(404, {"error": "Workflow not found"})
+                self._json(404, {"error": "未找到工作流"})
                 return
             try:
                 self._json(200, load_workflow(path))
             except (OSError, TypeError, ValueError, yaml.YAMLError, RecursionError):
-                self._json(422, {"error": "Workflow YAML is invalid"})
+                self._json(422, {"error": "工作流 YAML 无效"})
 
         def _saved_workflow_or_missing(self, name):
             if not _WORKFLOW_NAME.fullmatch(name):
@@ -949,54 +950,54 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
 
         def _save_workflow(self, payload):
             if not isinstance(payload, dict):
-                raise TypeError("Expected a workflow and file name")
+                raise TypeError("请提供工作流和文件名")
             name = payload.get("name")
             workflow = validate_workflow(payload.get("workflow"))
             if not isinstance(name, str) or not _WORKFLOW_NAME.fullmatch(name):
-                raise ValueError("Choose a file name using letters, digits, _ or -")
+                raise ValueError("文件名只能包含字母、数字、下划线或连字符")
             folder = root / _WORKFLOW_DIR
             if folder.is_symlink():
-                raise ValueError("Workflow directory cannot be a symbolic link")
+                raise ValueError("工作流目录不能是符号链接")
             folder.mkdir(exist_ok=True)
             path = folder / f"{name}.yaml"
             if path.is_symlink():
-                raise ValueError("Cannot overwrite a symbolic link")
+                raise ValueError("不能覆盖符号链接")
             path.write_text(dump_workflow(workflow), encoding="utf-8")
             self._json(200, {"name": name})
 
         def _publish_workflow(self, payload):
             if not isinstance(payload, dict):
-                raise TypeError("Expected an endpoint name and workflow")
+                raise TypeError("请提供接口名称和工作流")
             workflow_name = payload.get("workflowName", payload.get("source_workflow"))
             workflow = payload.get("workflow")
             if workflow is None:
                 if not isinstance(workflow_name, str) or not _WORKFLOW_NAME.fullmatch(workflow_name):
-                    raise ValueError("Choose a saved workflow or provide a workflow definition")
+                    raise ValueError("请选择已保存的工作流，或提供工作流定义")
                 folder = root / _WORKFLOW_DIR
                 if folder.is_symlink():
-                    raise ValueError("Workflow directory cannot be a symbolic link")
+                    raise ValueError("工作流目录不能是符号链接")
                 path = folder / f"{workflow_name}.yaml"
                 if not path.is_file() and (folder / f"{workflow_name}.yml").is_file():
                     path = folder / f"{workflow_name}.yml"
                 if not path.is_file() or path.is_symlink():
-                    raise ValueError("Workflow not found")
+                    raise ValueError("未找到工作流")
                 workflow = load_workflow(path)
             else:
                 workflow = validate_workflow(workflow)
                 if workflow_name is not None and (not isinstance(workflow_name, str)
                                                    or not _WORKFLOW_NAME.fullmatch(workflow_name)):
-                    raise ValueError("Invalid source workflow name")
+                    raise ValueError("源工作流名称无效")
             record = published.publish(payload.get("name"), workflow, workflow_name)
             self._json(200, record)
 
         def _get_published(self, route, query):
             parts = [unquote(part) for part in route.split("/") if part]
             if not parts:
-                self._json(404, {"error": "Published workflow not found"})
+                self._json(404, {"error": "未找到已发布的工作流"})
                 return
             record = published.get(parts[0])
             if record is None:
-                self._json(404, {"error": "Published workflow not found"})
+                self._json(404, {"error": "未找到已发布的工作流"})
                 return
             if len(parts) == 1:
                 self._json(200, record)
@@ -1009,14 +1010,14 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
             elif len(parts) == 2 and parts[1] == "openapi.json":
                 self._json(200, openapi_document(record, f"http://127.0.0.1:{self.server.server_port}"))
             else:
-                self._json(404, {"error": "Route not found"})
+                self._json(404, {"error": "未找到请求的接口"})
 
         def _get_run(self, run_id):
             with state_lock:
                 record = deepcopy(full_runs.get(run_id))
             record = record or published.get_run(run_id) or comparisons.get_run(run_id)
             if record is None:
-                self._json(404, {"error": "Run not found"})
+                self._json(404, {"error": "未找到运行记录"})
             else:
                 self._json(200, record)
 
@@ -1110,25 +1111,25 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
 
         def _saved_workflow(self, name):
             if not isinstance(name, str) or not _WORKFLOW_NAME.fullmatch(name):
-                raise ValueError("Choose a saved workflow")
+                raise ValueError("请选择已保存的工作流")
             folder = root / _WORKFLOW_DIR
             if folder.is_symlink():
-                raise ValueError("Workflow directory cannot be a symbolic link")
+                raise ValueError("工作流目录不能是符号链接")
             path = folder / f"{name}.yaml"
             if not path.is_file() and (folder / f"{name}.yml").is_file():
                 path = folder / f"{name}.yml"
             if not path.is_file() or path.is_symlink():
-                raise ValueError(f"Saved workflow not found: {name}")
+                raise ValueError(f"未找到已保存的工作流：{name}")
             return load_workflow(path)
 
         def _create_comparison(self, payload):
             if not isinstance(payload, dict):
-                raise TypeError("Choose two saved workflows and provide shared input text")
+                raise TypeError("请选择两个已保存的工作流，并提供共享输入文本")
             left_name = payload.get("left_name")
             right_name = payload.get("right_name")
             shared_input = payload.get("shared_input")
             if not isinstance(shared_input, str):
-                raise TypeError("Shared input must be text")
+                raise TypeError("共享输入必须是文本")
             left_workflow = self._saved_workflow(left_name)
             right_workflow = self._saved_workflow(right_name)
             result = comparisons.compare(left_name, left_workflow, right_name, right_workflow, shared_input)
@@ -1137,52 +1138,52 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
         def _get_comparison(self, comparison_id):
             parts = [unquote(part) for part in comparison_id.split("/") if part]
             if not parts:
-                self._json(404, {"error": "Comparison not found"})
+                self._json(404, {"error": "未找到比较记录"})
                 return
             comparison = comparisons.get(parts[0])
             if comparison is None:
-                self._json(404, {"error": "Comparison not found"})
+                self._json(404, {"error": "未找到比较记录"})
             elif len(parts) == 2 and parts[1] == "save":
-                self._json(405, {"error": "Use POST to save a comparison"})
+                self._json(405, {"error": "请使用 POST 保存比较结果"})
             elif len(parts) == 1:
                 self._json(200, comparison)
             else:
-                self._json(404, {"error": "Route not found"})
+                self._json(404, {"error": "未找到请求的接口"})
 
         def _save_comparison(self, comparison_id, payload):
             if not isinstance(payload, dict) or not isinstance(payload.get("name"), str):
-                raise TypeError("Enter a name for this comparison")
+                raise TypeError("请填写比较名称")
             comparison = comparisons.save(comparison_id, payload["name"])
             if comparison is None:
-                self._json(404, {"error": "Comparison not found"})
+                self._json(404, {"error": "未找到比较记录"})
             else:
                 self._json(200, comparison)
 
         def _export_comparison(self, comparison_id):
             body = comparisons.export_markdown(comparison_id)
             if body is None:
-                self._json(404, {"error": "Comparison not found"})
+                self._json(404, {"error": "未找到比较记录"})
                 return
             self._send(200, "text/markdown; charset=utf-8", body.encode("utf-8"),
                        extra={"Content-Disposition": f'attachment; filename="comparison-{comparison_id}.md"'})
 
         def _start_published_run(self, name, payload):
             if not isinstance(payload, dict):
-                raise TypeError("Expected an inputs object")
+                raise TypeError("输入必须是对象")
             record = published.start_run(unquote(name), payload.get("inputs", {}))
             if record is None:
-                self._json(404, {"error": "Published workflow not found"})
+                self._json(404, {"error": "未找到已发布的工作流"})
                 return
             self._json(202, {"run_id": record["run_id"], "status": record["status"],
                              "result_url": f"/api/runs/{record['run_id']}"})
 
         def _run(self, payload):
             if not isinstance(payload, dict):
-                raise TypeError("Expected a workflow mapping")
+                raise TypeError("工作流必须是映射对象")
             workflow = validate_workflow(payload.get("workflow"))
             inputs = payload.get("inputs", {})
             if not isinstance(inputs, dict):
-                raise TypeError("Workflow inputs must be a JSON object")
+                raise TypeError("工作流输入必须是 JSON 对象")
             run_id = uuid.uuid4().hex
             record = {"id": run_id, "workflow": workflow["name"], "status": "running",
                       "createdAt": datetime.now(timezone.utc).isoformat(), "inputs": deepcopy(inputs),
@@ -1224,14 +1225,14 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
 
         def _run_step(self, payload):
             if not isinstance(payload, dict):
-                raise TypeError("Expected a workflow, step id and inputs object")
+                raise TypeError("请提供工作流、步骤 ID 和输入对象")
             result = execute_step(payload.get("workflow"), payload.get("stepId"), root,
                                   payload.get("inputs", {}), payload.get("outputs", {}))
             self._json(200, result)
 
         def _create_batch(self, payload):
             if not isinstance(payload, dict):
-                raise ValueError("Expected a workflow, CSV rows and column mapping")
+                raise ValueError("请提供工作流、CSV 行和列映射")
             batch = new_batch(payload.get("workflow"), payload.get("rows"), payload.get("mapping"))
             self._json(202, batch_view(batch))
 
@@ -1239,25 +1240,25 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
             with state_lock:
                 batch = batches.get(batch_id)
             if batch is None:
-                self._json(404, {"error": "Batch not found"})
+                self._json(404, {"error": "未找到批次记录"})
                 return
             self._json(200, batch_view(batch))
 
         def _rerun_batch(self, batch_id, payload):
             if not isinstance(payload, dict) or not isinstance(payload.get("indices"), list):
-                raise ValueError("Choose row indexes to rerun")
+                raise ValueError("请选择要重新运行的行")
             with state_lock:
                 batch = batches.get(batch_id)
                 if batch is None:
-                    self._json(404, {"error": "Batch not found"})
+                    self._json(404, {"error": "未找到批次记录"})
                     return
                 indices = payload["indices"]
                 if not indices or any(type(index) is not int or index < 0 or index >= len(batch["rows"])
                                       for index in indices):
-                    raise ValueError("Choose valid row indexes to rerun")
+                    raise ValueError("请选择有效的行号以重新运行")
                 indices = list(dict.fromkeys(indices))
                 if any(batch["rows"][index]["status"] in {"queued", "running"} for index in indices):
-                    raise ValueError("Wait for selected rows to finish before rerunning")
+                    raise ValueError("请等待所选行运行结束后再重新运行")
                 for index in indices:
                     batch["rows"][index].update(status="queued", outputs={}, error="", run_id="", run_url="")
                 batch["status"] = "queued"
@@ -1269,7 +1270,7 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                 batch = batches.get(batch_id)
                 snapshot = deepcopy(batch) if batch is not None else None
             if snapshot is None:
-                self._json(404, {"error": "Batch not found"})
+                self._json(404, {"error": "未找到批次记录"})
                 return
             body = _batch_export(snapshot, snapshot["workflow"])
             self._send(200, "text/csv; charset=utf-8", body,
@@ -1277,7 +1278,7 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
 
         def _run_detail(self, run_id):
             if not _RUN_ID.fullmatch(run_id):
-                self._json(400, {"error": "Invalid run id"})
+                self._json(400, {"error": "运行编号无效"})
                 return
             with state_lock:
                 run = deepcopy(batch_runs.get(run_id))
@@ -1286,7 +1287,7 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
             if run is None:
                 run = comparisons.get_run(run_id)
             if run is None:
-                self._json(404, {"error": "Run not found"})
+                self._json(404, {"error": "未找到运行记录"})
                 return
             import html
             sections = []
@@ -1300,7 +1301,7 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                     "<style>body{font:15px/1.5 system-ui;max-width:900px;margin:36px auto;padding:0 18px;color:#172521}"
                     "section{border:1px solid #d7e1dc;border-radius:8px;padding:14px;margin:12px 0}"
                     "pre{white-space:pre-wrap;overflow-wrap:anywhere}.error{color:#a33e43}</style>"
-                    f'<p><a href="/">返回 Workflow Studio</a></p><h1>{html.escape(run["workflow"])} · 运行结果</h1>'
+                    f'<p><a href="/">返回工作流工作台</a></p><h1>{html.escape(run["workflow"])} · 运行结果</h1>'
                     f'<p>状态：{html.escape(run["status"])}</p>{"".join(sections)}'
                     f'<p><a href="/api/runs/{html.escape(run["id"])}">查看运行数据</a></p></html>')
             self._send(200, "text/html; charset=utf-8", body.encode("utf-8"))
@@ -1382,22 +1383,22 @@ reload().catch(showError);
 
         def _import_canvas(self, payload):
             if not isinstance(payload, dict) or not isinstance(payload.get("yaml"), str):
-                raise TypeError("Provide workflow YAML as text")
+                raise TypeError("请以文本形式提供工作流 YAML")
             self._json(200, load_canvas_workflow(payload["yaml"]))
 
         def _export_canvas(self, payload):
             if not isinstance(payload, dict):
-                raise TypeError("Provide a workflow mapping")
+                raise TypeError("请提供工作流映射")
             workflow = validate_canvas_workflow(payload.get("workflow"))
             self._json(200, {"yaml": dump_canvas_workflow(workflow)})
 
         def _run_canvas(self, payload):
             if not isinstance(payload, dict):
-                raise TypeError("Provide a workflow mapping")
+                raise TypeError("请提供工作流映射")
             workflow = validate_canvas_workflow(payload.get("workflow"))
             inputs = payload.get("inputs", {})
             if not isinstance(inputs, dict):
-                raise TypeError("Workflow inputs must be a JSON object")
+                raise TypeError("工作流输入必须是 JSON 对象")
             self.send_response(200)
             self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
@@ -1423,10 +1424,10 @@ reload().catch(showError);
             try:
                 path = _confined_path(root, value, must_exist=True)
                 if not path.is_file() or path.suffix.lower() != ".md":
-                    raise ValueError("Markdown output not found")
+                    raise ValueError("未找到 Markdown 输出文件")
                 content = path.read_bytes()
             except (OSError, ValueError):
-                self._json(404, {"error": "Markdown output not found"})
+                self._json(404, {"error": "未找到 Markdown 输出文件"})
                 return
             self._send(200, "text/markdown; charset=utf-8", content,
                        extra={"Content-Disposition": f'inline; filename="{path.name}"'})

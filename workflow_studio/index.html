@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>工作流工作台 · Agent Architecture Lab</title>
+<title>工作流工作台</title>
 <style>
 :root{color-scheme:light;--ink:#172521;--muted:#61716b;--line:#d7e1dc;--paper:#fff;--canvas:#f3f6f4;--green:#166b54;--mint:#e2f3ec;--red:#a33e43;--gold:#8a5b13}
 *{box-sizing:border-box}body{margin:0;background:var(--canvas);color:var(--ink);font:15px/1.45 "DM Sans",system-ui,sans-serif}button,input,select,textarea{font:inherit;color:inherit}button{border:1px solid var(--line);background:var(--paper);border-radius:7px;padding:8px 12px;cursor:pointer}button:hover{border-color:#9ab6a9}button:disabled{opacity:.55;cursor:wait}button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid #8dcab2;outline-offset:1px}header{background:#132c25;color:white;padding:18px clamp(18px,4vw,50px);display:flex;align-items:center;justify-content:space-between;gap:20px}header h1{font-size:22px;margin:0;font-weight:650;letter-spacing:-.02em}header p{color:#bdcec6;margin:3px 0 0;font-size:13px}header a{color:#d2f0e1;text-decoration:none;border-bottom:1px solid #769d8c;font-size:13px;white-space:nowrap}main{max-width:1440px;margin:auto;padding:22px clamp(14px,3vw,38px) 40px}.toolbar,.settings,.panel{background:var(--paper);border:1px solid var(--line);border-radius:11px}.toolbar{padding:12px;display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-bottom:14px}.toolbar select{min-width:180px}.toolbar input{width:180px}.toolbar .spacer{flex:1}input,select,textarea{border:1px solid var(--line);background:#fff;border-radius:6px;padding:8px 10px}label{display:grid;gap:5px;font-size:12px;color:var(--muted);font-weight:650;letter-spacing:.02em}.settings{padding:12px 14px;display:flex;gap:16px;align-items:end;margin-bottom:14px}.settings label:first-child{flex:1}.settings input{width:100%}.settings label:last-child{width:min(220px,40%)}.primary{background:var(--green);color:white;border-color:var(--green);font-weight:650}.run{padding-inline:20px}.layout{display:grid;grid-template-columns:minmax(320px,1.05fr) minmax(320px,.95fr);gap:14px;align-items:start}.panel{padding:16px}.panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}.panel h2{font-size:17px;margin:0}.panel-head p{font-size:12px;color:var(--muted);margin:4px 0 0}.steps{display:grid;gap:10px}.step{border:1px solid var(--line);border-radius:9px;padding:12px;background:#fcfdfc}.step-head{display:flex;align-items:center;gap:8px;margin-bottom:10px}.step-num{width:25px;height:25px;border-radius:50%;background:var(--mint);color:var(--green);display:grid;place-items:center;font-weight:700;font-size:12px}.step-name{font-weight:650;flex:1}.step-type{font-size:11px;color:var(--muted);background:#f0f3f1;border-radius:99px;padding:3px 8px}.move{padding:4px 8px;font-size:13px}.remove{padding:4px 8px;color:var(--red)}.step-fields{display:grid;gap:9px}.step-fields input,.step-fields textarea{width:100%}.step-fields textarea{min-height:84px;resize:vertical}.add-row{display:flex;gap:8px;margin-top:11px}.add-row select{flex:1}.muted{color:var(--muted);font-size:13px}.outputs{display:grid;gap:10px}.empty{border:1px dashed #bdcbc3;border-radius:8px;padding:20px;color:var(--muted);text-align:center}.output{border:1px solid var(--line);border-radius:8px;overflow:hidden}.output-head{display:flex;align-items:center;gap:9px;padding:9px 11px;background:#f7faf8;border-bottom:1px solid var(--line)}.output-head strong{flex:1;font-size:13px}.badge{font-size:11px;color:var(--muted)}.badge.running{color:var(--gold)}.badge.complete{color:var(--green)}.badge.error{color:var(--red)}.output pre{margin:0;padding:12px;max-height:340px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.55 "IBM Plex Mono",ui-monospace,monospace}.output a{color:var(--green);font-size:12px}.status{min-height:20px;color:var(--muted);font-size:13px;margin:0 0 12px}.status.error{color:var(--red)}.status.success{color:var(--green)}@media(max-width:850px){.layout{grid-template-columns:1fr}.settings{align-items:stretch;flex-direction:column}.settings label:last-child{width:100%}}@media(max-width:540px){header{align-items:flex-start;flex-direction:column;gap:7px}.toolbar .spacer{display:none}.toolbar>*{flex:1}.toolbar input,.toolbar select{width:100%;min-width:0}.step-head{flex-wrap:wrap}.step-name{min-width:100px}}
@@ -39,11 +39,11 @@
     <div id="gallery-cards" class="gallery-grid" aria-live="polite"><p class="muted">正在载入工作流示例…</p></div>
   </section>
   <div class="settings">
-    <label>Workflow name<input id="workflow-name" autocomplete="off"></label>
-    <label>Model<input id="model" autocomplete="off" value="gpt-4o-mini"></label>
+    <label>工作流名称<input id="workflow-name" autocomplete="off"></label>
+    <label>模型<input id="model" autocomplete="off" value="gpt-4o-mini"></label>
   </div>
   <section class="panel parameters-panel">
-    <div class="panel-head"><div><h2>Invocation parameters</h2><p class="muted">Add values callers can supply as <code>{{input.name}}</code> in step paths, prompts, or content.</p></div><button id="add-parameter" type="button">Add parameter</button></div>
+    <div class="panel-head"><div><h2>调用参数</h2><p class="muted">添加调用方可提供的值，可在步骤路径、提示词或内容中使用 <code>{{input.name}}</code>。</p></div><button id="add-parameter" type="button">添加参数</button></div>
     <div id="parameters" class="parameter-list"></div>
   </section>
   <section id="workflow-form-panel" class="panel workflow-form-panel" aria-labelledby="workflow-form-heading">
@@ -54,67 +54,67 @@
     <div id="workflow-form-preview" class="workflow-form-preview" hidden></div>
   </section>
   <section id="batch-panel" class="panel batch-panel hidden" aria-labelledby="batch-heading">
-    <div class="panel-head"><div><h2 id="batch-heading">Run this workflow across a CSV</h2><p class="muted">Preview rows, map each invocation parameter to a CSV column, and review actual outputs.</p></div><button id="close-batch">Close</button></div>
+    <div class="panel-head"><div><h2 id="batch-heading">使用 CSV 批量运行此工作流</h2><p class="muted">预览数据行，将每个调用参数映射到 CSV 列，并查看实际输出。</p></div><button id="close-batch">关闭</button></div>
     <div class="batch-controls">
-      <label>Support-ticket CSV<input id="csv-file" type="file" accept=".csv,text/csv"></label>
-      <p id="csv-summary" class="muted">Select a CSV with a header row to preview and map its columns.</p>
+      <label>支持工单 CSV 文件<input id="csv-file" type="file" accept=".csv,text/csv"></label>
+      <p id="csv-summary" class="muted">选择包含标题行的 CSV 文件，以预览并映射各列。</p>
     </div>
     <div id="csv-mappings" class="mappings"></div>
     <div id="csv-preview" class="table-wrap hidden"></div>
     <div class="batch-actions">
-      <button id="run-batch" class="primary" disabled>Run all rows</button>
-      <button id="rerun-selected" disabled>Rerun selected rows</button>
-      <a id="export-batch" class="run-link hidden" download>Export results CSV</a>
+      <button id="run-batch" class="primary" disabled>运行全部数据行</button>
+      <button id="rerun-selected" disabled>重新运行所选行</button>
+      <a id="export-batch" class="run-link hidden" download>导出结果 CSV</a>
       <span class="spacer"></span><span id="batch-progress" class="muted" role="status" aria-live="polite"></span>
     </div>
     <div id="batch-results" class="table-wrap hidden"></div>
   </section>
   <div class="layout">
     <section class="panel">
-      <div class="panel-head"><div><h2>Steps</h2><p class="muted">Each step receives outputs from earlier steps as <code>{{step_id}}</code>.</p></div></div>
+      <div class="panel-head"><div><h2>步骤</h2><p class="muted">每个步骤都可以通过 <code>{{step_id}}</code> 获取之前步骤的输出。</p></div></div>
       <div id="steps" class="steps"></div>
-      <div class="add-row"><select id="new-type" aria-label="Step type"><option value="read_file">Read file</option><option value="prompt_model">Prompt model</option><option value="offline_triage">Offline triage</option><option value="write_markdown">Write Markdown</option></select><button id="add">Add step</button></div>
+      <div class="add-row"><select id="new-type" aria-label="步骤类型"><option value="read_file">读取文件</option><option value="prompt_model">调用模型</option><option value="offline_triage">离线分类</option><option value="write_markdown">写入 Markdown</option></select><button id="add">添加步骤</button></div>
     </section>
     <section class="panel">
-      <div class="panel-head"><div><h2>Step outputs</h2><p class="muted">Live status and actual output from this run.</p></div></div>
-      <div id="outputs" class="outputs"><div class="empty">Run the workflow to inspect each step’s output.</div></div>
+      <div class="panel-head"><div><h2>步骤输出</h2><p class="muted">实时查看运行状态和实际输出。</p></div></div>
+      <div id="outputs" class="outputs"><div class="empty">运行工作流后，可查看每个步骤的输出。</div></div>
     </section>
   </div>
   <section class="panel playground-panel" aria-labelledby="playground-heading">
-    <div class="panel-head"><div><h2 id="playground-heading">Try one step</h2><p class="muted">Run only the selected step through its real implementation. This experiment stays separate from full workflow runs.</p></div></div>
+    <div class="panel-head"><div><h2 id="playground-heading">试运行单个步骤</h2><p class="muted">使用真实实现单独运行所选步骤。此试验与完整工作流运行相互独立。</p></div></div>
     <div class="playground-controls">
-      <label>Step to try<select id="playground-step" aria-label="Step to try"></select></label>
-      <label>Reuse input from a previous full run<select id="playground-run" aria-label="Previous full run input"><option value="">Choose a previous full run</option></select></label>
+      <label>要试运行的步骤<select id="playground-step" aria-label="要试运行的步骤"></select></label>
+      <label>复用之前完整运行的输入<select id="playground-run" aria-label="之前完整运行的输入"><option value="">选择之前的完整运行记录</option></select></label>
     </div>
     <div class="playground-grid">
-      <label>Input (JSON object; also used by Run workflow)<textarea id="playground-inputs" spellcheck="false" aria-label="Step playground input">{}</textarea></label>
-      <label>Exact step configuration<textarea id="playground-config" spellcheck="false" aria-label="Step configuration preview"></textarea><span id="playground-config-status" class="playground-config-status" role="status" aria-live="polite">Matches the selected workflow step.</span></label>
+      <label>输入（JSON 对象；运行工作流时也会使用）<textarea id="playground-inputs" spellcheck="false" aria-label="步骤试运行输入">{}</textarea></label>
+      <label>步骤完整配置<textarea id="playground-config" spellcheck="false" aria-label="步骤配置预览"></textarea><span id="playground-config-status" class="playground-config-status" role="status" aria-live="polite">与所选工作流步骤一致。</span></label>
     </div>
     <div class="playground-actions">
-      <button id="apply-step-config" type="button" disabled>Apply configuration to workflow</button>
-      <button id="try-step" type="button" class="primary">Try step</button>
-      <span class="spacer"></span><span id="playground-status" class="muted" role="status" aria-live="polite">Experiments do not create full workflow runs.</span>
+      <button id="apply-step-config" type="button" disabled>将配置应用到工作流</button>
+      <button id="try-step" type="button" class="primary">试运行步骤</button>
+      <span class="spacer"></span><span id="playground-status" class="muted" role="status" aria-live="polite">试验不会创建完整工作流运行记录。</span>
     </div>
     <div id="playground-result" class="playground-result" aria-live="polite">
-      <div class="playground-result-head"><strong>Experiment output</strong><span id="playground-elapsed" class="badge"></span></div>
-      <pre id="playground-output">Choose a step and try it to see its output here.</pre>
+      <div class="playground-result-head"><strong>试验输出</strong><span id="playground-elapsed" class="badge"></span></div>
+      <pre id="playground-output">选择一个步骤并试运行，输出将在此处显示。</pre>
     </div>
   </section>
   <section class="panel published-panel">
-    <div class="panel-head"><div><h2>Publish as a local endpoint</h2><p class="muted">Turn this workflow into a reusable API with an invocation form and run history.</p></div></div>
+    <div class="panel-head"><div><h2>发布为本地接口</h2><p class="muted">将此工作流发布为可复用的 API，并提供调用表单和运行历史。</p></div></div>
     <div class="publish-controls">
-      <label>Endpoint name<input id="publish-name" autocomplete="off" value="release-briefing"></label>
-      <button id="publish" class="primary" type="button">Publish workflow</button>
-      <label>Published endpoint<select id="published-select"><option value="">Choose an endpoint</option></select></label>
-      <button id="load-published" type="button">Open</button>
+      <label>接口名称<input id="publish-name" autocomplete="off" value="release-briefing"></label>
+      <button id="publish" class="primary" type="button">发布工作流</button>
+      <label>已发布的接口<select id="published-select"><option value="">选择接口</option></select></label>
+      <button id="load-published" type="button">打开</button>
     </div>
     <p id="publish-status" class="status" role="status" aria-live="polite"></p>
     <div id="published-detail" hidden>
-      <div class="published-tools"><strong id="endpoint-title"></strong><a id="openapi-link" target="_blank" rel="noopener">OpenAPI JSON ↗</a><span id="source-workflow" class="muted"></span><a id="source-workflow-link" target="_blank" rel="noopener" hidden>Original workflow ↗</a></div>
-      <div class="curl-example"><pre id="curl-command"></pre><button id="copy-curl" type="button">Copy curl</button></div>
+      <div class="published-tools"><strong id="endpoint-title"></strong><a id="openapi-link" target="_blank" rel="noopener">OpenAPI JSON 文档 ↗</a><span id="source-workflow" class="muted"></span><a id="source-workflow-link" target="_blank" rel="noopener" hidden>原始工作流 ↗</a></div>
+      <div class="curl-example"><pre id="curl-command"></pre><button id="copy-curl" type="button">复制 curl 命令</button></div>
       <div class="invoke-layout">
-        <section><h3>Invoke endpoint</h3><form id="invoke-form" class="invoke-form"></form></section>
-        <section><h3>Latest result</h3><div id="invoke-result" class="invoke-result" role="status" aria-live="polite">Submit the form to start a run.</div><h3>Recent runs</h3><ul id="run-history" class="history"></ul></section>
+        <section><h3>调用接口</h3><form id="invoke-form" class="invoke-form"></form></section>
+        <section><h3>最新结果</h3><div id="invoke-result" class="invoke-result" role="status" aria-live="polite">提交表单以开始运行。</div><h3>最近运行记录</h3><ul id="run-history" class="history"></ul></section>
       </div>
     </div>
   </section>
@@ -192,16 +192,16 @@ function parseCSV(text) {
       row.push(value); records.push(row); row = []; value = "";
     } else value += char;
   }
-  if (quoted) throw new Error("The CSV has an unclosed quoted field.");
+  if (quoted) throw new Error("CSV 中有未闭合的引号字段。");
   row.push(value);
   if (row.length > 1 || row[0] !== "" || records.length === 0) records.push(row);
   while (records.length && records.at(-1).length === 1 && records.at(-1)[0] === "") records.pop();
-  if (records.length < 2) throw new Error("The CSV needs a header row and at least one data row.");
+  if (records.length < 2) throw new Error("CSV 至少需要一行标题和一行数据。");
   const headers = records[0].map(header => header.trim());
-  if (headers.some(header => !header)) throw new Error("Every CSV column needs a header.");
-  if (new Set(headers).size !== headers.length) throw new Error("CSV column headers must be unique.");
+  if (headers.some(header => !header)) throw new Error("CSV 的每一列都必须有标题。");
+  if (new Set(headers).size !== headers.length) throw new Error("CSV 列标题必须唯一。");
   const rows = records.slice(1).map((record, index) => {
-    if (record.length !== headers.length) throw new Error(`CSV row ${index + 2} has ${record.length} columns; expected ${headers.length}.`);
+    if (record.length !== headers.length) throw new Error(`CSV 第 ${index + 2} 行有 ${record.length} 列，应为 ${headers.length} 列。`);
     return Object.fromEntries(headers.map((header, column) => [header, record[column]]));
   });
   return {headers, rows};
@@ -217,16 +217,16 @@ function renderMapping() {
   target.replaceChildren();
   const names = workflowInputNames();
   if (!names.length) {
-    target.append(element("p", "Add an invocation parameter above, or use {{input.name}} in a step. Then map each input to a CSV column.", "muted"));
+    target.append(element("p", "请先添加调用参数，或在步骤中使用 {{input.name}}，然后将每个输入映射到 CSV 列。", "muted"));
     updateBatchControls();
     return;
   }
   for (const name of names) {
     const label = element("label", undefined, "mapping");
-    label.append(element("span", `Workflow input: ${name}`));
+    label.append(element("span", `工作流输入：${name}`));
     const select = document.createElement("select");
-    select.setAttribute("aria-label", `CSV column for ${name}`);
-    select.append(new Option("Choose a CSV column", ""), ...csvHeaders.map(header => new Option(header, header)));
+    select.setAttribute("aria-label", `对应 CSV 列：${name}`);
+    select.append(new Option("选择 CSV 列", ""), ...csvHeaders.map(header => new Option(header, header)));
     select.value = columnMapping[name] || "";
     select.onchange = () => { columnMapping[name] = select.value; updateBatchControls(); };
     label.append(select);
@@ -249,7 +249,7 @@ function renderPreview() {
     body.append(tr);
   }
   table.append(body); target.append(table); target.classList.remove("hidden");
-  byId("csv-summary").textContent = `${csvName} · ${csvRows.length} data rows · previewing ${Math.min(5, csvRows.length)}`;
+  byId("csv-summary").textContent = `${csvName} · ${csvRows.length} 行数据 · 当前预览 ${Math.min(5, csvRows.length)} 行`;
 }
 function selectedRowIndexes() {
   return [...byId("batch-results").querySelectorAll("input[data-row-index]:checked")].map(input => Number(input.dataset.rowIndex));
@@ -274,7 +274,7 @@ function suggestedInputs() {
     const parameter = workflow.parameters?.[name] || {};
     const value = Object.prototype.hasOwnProperty.call(parameter, "default") ? parameter.default
       : parameter.type === "boolean" ? false
-        : parameter.type === "number" || parameter.type === "integer" ? 1 : `Example ${name}`;
+        : parameter.type === "number" || parameter.type === "integer" ? 1 : `示例 ${name}`;
     return [name, value];
   }));
 }
@@ -290,7 +290,7 @@ function loadPlaygroundConfiguration() {
   const step = workflow.steps.find(item => item.id === playgroundStepId);
   byId("playground-config").value = step ? JSON.stringify(step, null, 2) : "";
   playgroundConfigDirty = false;
-  byId("playground-config-status").textContent = "Matches the current step configuration.";
+  byId("playground-config-status").textContent = "与当前步骤配置一致。";
   byId("playground-config-status").className = "playground-config-status";
   byId("apply-step-config").disabled = true;
 }
@@ -300,9 +300,9 @@ function syncPlaygroundConfiguration(step) {
 function readPlaygroundInputs() {
   let inputs;
   try { inputs = JSON.parse(byId("playground-inputs").value || "{}"); }
-  catch { throw new Error("Input must be valid JSON."); }
+  catch { throw new Error("输入必须是有效的 JSON。"); }
   if (!inputs || typeof inputs !== "object" || Array.isArray(inputs)) {
-    throw new Error("Input must be a JSON object of workflow values.");
+    throw new Error("输入必须是包含工作流参数的 JSON 对象。");
   }
   return inputs;
 }
@@ -314,9 +314,9 @@ function clearPlaygroundRunContext() {
 function renderFullRuns() {
   const select = byId("playground-run");
   const selected = select.value;
-  select.replaceChildren(new Option("Choose a previous full run", ""), ...fullRuns.map(run => {
-    const when = run.createdAt ? new Date(run.createdAt).toLocaleString() : "Previous run";
-    return new Option(`${run.workflow || "Workflow"} · ${when} · ${run.status || "complete"}`, run.id);
+  select.replaceChildren(new Option("选择之前的完整运行记录", ""), ...fullRuns.map(run => {
+    const when = run.createdAt ? new Date(run.createdAt).toLocaleString() : "之前的运行";
+    return new Option(`${run.workflow || "工作流"} · ${when} · ${run.status || "已完成"}`, run.id);
   }));
   const stillAvailable = fullRuns.some(run => run.id === selected);
   select.value = stillAvailable ? selected : "";
@@ -328,22 +328,22 @@ function renderFullRuns() {
 async function refreshFullRuns() {
   const response = await fetch("/api/full-runs");
   const result = await response.json();
-  if (!response.ok) throw new Error(result.error || "Could not load previous full runs");
+  if (!response.ok) throw new Error(result.error || "无法加载之前的完整运行记录");
   fullRuns = Array.isArray(result) ? result : [];
   renderFullRuns();
 }
 async function applyStepConfiguration() {
   try {
     const current = workflow.steps.find(item => item.id === playgroundStepId);
-    if (!current) throw new Error("Choose a step to configure.");
+    if (!current) throw new Error("请选择要配置的步骤。");
     let configuration;
     try { configuration = JSON.parse(byId("playground-config").value); }
-    catch { throw new Error("Step configuration must be valid JSON."); }
+    catch { throw new Error("步骤配置必须是有效的 JSON。"); }
     if (!configuration || typeof configuration !== "object" || Array.isArray(configuration)) {
-      throw new Error("Step configuration must be a JSON object.");
+      throw new Error("步骤配置必须是 JSON 对象。");
     }
     if (configuration.id !== current.id || configuration.type !== current.type) {
-      throw new Error("Keep the step id and type unchanged in this configuration preview.");
+      throw new Error("请勿更改此配置预览中的步骤 ID 和类型。");
     }
     const updated = JSON.parse(JSON.stringify(workflow));
     updated.steps[updated.steps.findIndex(item => item.id === current.id)] = configuration;
@@ -351,19 +351,19 @@ async function applyStepConfiguration() {
       const response = await fetch("/api/workflows", {method: "POST", headers: {"Content-Type": "application/json"},
         body: JSON.stringify({name: sourceWorkflow, workflow: updated})});
       const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "Could not apply configuration to the saved workflow");
+      if (!response.ok) throw new Error(result.error || "无法将配置应用到已保存的工作流");
       workflow = updated;
       render();
       renderPlaygroundSteps(true);
       await refreshWorkflows(sourceWorkflow);
-      setStatus(`Applied and saved ${result.name}.yaml.`, "success");
-      byId("playground-status").textContent = "Configuration is applied to the saved workflow.";
+      setStatus(`已应用并保存 ${result.name}.yaml。`, "success");
+      byId("playground-status").textContent = "配置已应用到已保存的工作流。";
     } else {
       workflow = updated;
       render();
       renderPlaygroundSteps(true);
-      setStatus("Applied configuration to the editor. Save workflow to persist it.", "success");
-      byId("playground-status").textContent = "Configuration is applied to the editor. Save workflow to persist it.";
+      setStatus("配置已应用到编辑器。请保存工作流以保留更改。", "success");
+      byId("playground-status").textContent = "配置已应用到编辑器。请保存工作流以保留更改。";
     }
   } catch (error) {
     byId("playground-status").textContent = error.message;
@@ -373,14 +373,14 @@ async function applyStepConfiguration() {
 async function tryStep() {
   if (running || playgroundRunning) return;
   const original = workflow.steps.find(item => item.id === playgroundStepId);
-  if (!original) { byId("playground-status").textContent = "Choose a step to try."; return; }
+  if (!original) { byId("playground-status").textContent = "请选择要试运行的步骤。"; return; }
   let inputs, configuration;
   try {
     inputs = readPlaygroundInputs();
     configuration = JSON.parse(byId("playground-config").value);
     if (!configuration || typeof configuration !== "object" || Array.isArray(configuration)
         || configuration.id !== original.id || configuration.type !== original.type) {
-      throw new Error("Keep the step id and type unchanged in this configuration preview.");
+      throw new Error("请勿更改此配置预览中的步骤 ID 和类型。");
     }
   } catch (error) {
     byId("playground-status").textContent = error.message;
@@ -400,10 +400,10 @@ async function tryStep() {
   byId("try-step").disabled = true;
   byId("run").disabled = true;
   byId("playground-status").className = "muted";
-  byId("playground-status").textContent = `Trying ${original.id}${run ? ` with input from ${run.workflow || "a previous full run"}` : ""}…`;
-  byId("playground-elapsed").textContent = "Running";
+  byId("playground-status").textContent = `正在试运行步骤「${original.id}」${run ? `（使用“${run.workflow || "之前的完整运行"}”的输入）` : ""}…`;
+  byId("playground-elapsed").textContent = "运行中";
   byId("playground-elapsed").className = "badge running";
-  byId("playground-output").textContent = "Running the selected step implementation…";
+  byId("playground-output").textContent = "正在运行所选步骤…";
   byId("playground-output").className = "";
   try {
     const response = await fetch("/api/step", {method: "POST", headers: {"Content-Type": "application/json"},
@@ -412,16 +412,17 @@ async function tryStep() {
     const elapsed = Number(result.elapsedMs);
     byId("playground-elapsed").textContent = Number.isFinite(elapsed) ? `${elapsed} ms` : "";
     if (!response.ok || result.status === "error" || result.error) {
-      const error = result.error || "The step request failed.";
+      const error = result.error || "步骤请求失败。";
       byId("playground-output").textContent = error;
       byId("playground-output").className = "playground-error";
-      byId("playground-status").textContent = `Step failed: ${error}`;
+      byId("playground-status").textContent = `步骤运行失败：${error}`;
       byId("playground-status").className = "playground-error";
     } else {
       byId("playground-output").textContent = formatOutput(result.output);
-      const reuse = run ? ` Reused input from ${run.workflow || "a previous full run"}`
-        + (Object.keys(outputs).length ? ` and ${Object.keys(outputs).length} preceding step output${Object.keys(outputs).length === 1 ? "" : "s"}.` : ".") : "";
-      byId("playground-status").textContent = `Step ${original.id} completed in ${Number.isFinite(elapsed) ? `${elapsed} ms` : "the reported time"}.${reuse}`;
+      const reuse = run ? `；已复用“${run.workflow || "之前的完整运行"}”的输入`
+        + (Object.keys(outputs).length ? `，并提供了 ${Object.keys(outputs).length} 个前置步骤的输出` : "") : "";
+      const duration = Number.isFinite(elapsed) ? `耗时 ${elapsed} 毫秒` : "运行成功";
+      byId("playground-status").textContent = `步骤「${original.id}」已完成（${duration}）${reuse}。`;
       byId("playground-status").className = "status success";
     }
   } catch (error) {
@@ -441,19 +442,19 @@ function renderBatchResults(data) {
   if (!data || !Array.isArray(data.rows)) { target.classList.add("hidden"); return; }
   const table = element("table", undefined, "data-table");
   const head = document.createElement("thead"), header = document.createElement("tr");
-  const selectAll = document.createElement("input"); selectAll.type = "checkbox"; selectAll.setAttribute("aria-label", "Select all rows");
+  const selectAll = document.createElement("input"); selectAll.type = "checkbox"; selectAll.setAttribute("aria-label", "选择所有数据行");
   const selectCell = element("th", undefined, "row-check"); selectCell.append(selectAll); header.append(selectCell);
-  for (const title of ["Row", "Status", "Workflow outputs", "Failure", "Run"]) header.append(element("th", title));
+  for (const title of ["行号", "状态", "工作流输出", "失败原因", "运行记录"]) header.append(element("th", title));
   head.append(header); table.append(head);
   const body = document.createElement("tbody");
   for (const row of [...data.rows].sort((a, b) => a.index - b.index)) {
     const tr = document.createElement("tr");
     const checkCell = element("td", undefined, "row-check");
     const check = document.createElement("input"); check.type = "checkbox"; check.dataset.rowIndex = row.index;
-    check.setAttribute("aria-label", `Select CSV row ${row.index + 1}`); check.disabled = batchRunning;
+    check.setAttribute("aria-label", `选择 CSV 第 ${row.index + 1} 行`); check.disabled = batchRunning;
     check.onchange = updateBatchControls; checkCell.append(check); tr.append(checkCell);
     tr.append(element("td", String(row.index + 1)));
-    tr.append(element("td", row.status || "queued", `badge ${row.status || "running"}`));
+    tr.append(element("td", runStatusLabel(row.status), `badge ${row.status || "running"}`));
     const outputCell = document.createElement("td");
     const outputs = row.outputs && typeof row.outputs === "object" ? Object.entries(row.outputs) : [];
     if (outputs.length) {
@@ -461,11 +462,11 @@ function renderBatchResults(data) {
         outputCell.append(element("strong", name));
         outputCell.append(element("pre", formatOutput(value), "batch-output"));
       }
-    } else outputCell.textContent = batchRunning ? "Waiting for this row…" : "No step output";
+    } else outputCell.textContent = batchRunning ? "正在等待此行…" : "暂无步骤输出";
     tr.append(outputCell); tr.append(element("td", row.error || "", row.error ? "row-error" : ""));
     const runCell = document.createElement("td");
     if (row.run_url) {
-      const link = element("a", "Open run ↗", "run-link"); link.href = row.run_url;
+      const link = element("a", "打开运行记录 ↗", "run-link"); link.href = row.run_url;
       link.target = "_blank"; link.rel = "noopener"; runCell.append(link);
     } else runCell.textContent = "—";
     tr.append(runCell); body.append(tr);
@@ -474,13 +475,13 @@ function renderBatchResults(data) {
   selectAll.disabled = batchRunning;
   selectAll.onchange = () => { target.querySelectorAll("input[data-row-index]").forEach(input => { input.checked = selectAll.checked; }); updateBatchControls(); };
   const complete = data.rows.filter(row => ["complete", "completed", "error", "failed"].includes(row.status)).length;
-  byId("batch-progress").textContent = `${complete} of ${data.rows.length} rows complete`;
+  byId("batch-progress").textContent = `${complete} / ${data.rows.length} 行已完成`;
   updateBatchControls();
 }
 async function jsonRequest(path, options) {
   const response = await fetch(path, options);
   const result = await response.json();
-  if (!response.ok) throw new Error(result.error || "Batch request failed");
+  if (!response.ok) throw new Error(result.error || "批量运行请求失败");
   return result;
 }
 function setBatchBusy(value) {
@@ -496,15 +497,15 @@ async function watchBatch() {
       if (batchFinished(data)) {
         setBatchBusy(false);
         const errors = data.rows.filter(row => ["error", "failed"].includes(row.status)).length;
-        setStatus(`Batch finished: ${data.rows.length - errors} succeeded, ${errors} failed.`, errors ? "error" : "success");
+        setStatus(`批量运行完成：${data.rows.length - errors} 行成功，${errors} 行失败。`, errors ? "error" : "success");
       }
     }
   } catch (error) { setBatchBusy(false); setStatus(error.message, "error"); }
 }
 async function startBatch(rows, rerunIndexes = null) {
   setBatchBusy(true);
-  byId("batch-progress").textContent = rerunIndexes ? `Rerunning ${rerunIndexes.length} selected rows…` : `Starting ${rows.length} rows…`;
-  setStatus(rerunIndexes ? "Rerunning selected rows…" : "Running workflow for CSV rows…");
+  byId("batch-progress").textContent = rerunIndexes ? `正在重新运行所选的 ${rerunIndexes.length} 行…` : `正在启动 ${rows.length} 行…`;
+  setStatus(rerunIndexes ? "正在重新运行所选数据行…" : "正在批量运行 CSV 数据行…");
   try {
     const body = rerunIndexes ? {indices: rerunIndexes}
       : {workflow, rows, mapping: Object.fromEntries(workflowInputNames().map(name => [name, columnMapping[name]]))};
@@ -515,7 +516,7 @@ async function startBatch(rows, rerunIndexes = null) {
     if (batchFinished(data)) {
       setBatchBusy(false);
       const errors = data.rows.filter(row => ["error", "failed"].includes(row.status)).length;
-      setStatus(`Batch finished: ${data.rows.length - errors} succeeded, ${errors} failed.`, errors ? "error" : "success");
+      setStatus(`批量运行完成：${data.rows.length - errors} 行成功，${errors} 行失败。`, errors ? "error" : "success");
     } else watchBatch();
   } catch (error) { setBatchBusy(false); setStatus(error.message, "error"); }
 }
@@ -543,28 +544,28 @@ function render() {
     name.textContent = step.id;
     const type = document.createElement("span");
     type.className = "step-type";
-    type.textContent = step.type === "read_file" ? "Read file" : step.type === "prompt_model" ? "Prompt model"
-      : step.type === "offline_triage" ? "Offline triage" : "Write Markdown";
+    type.textContent = step.type === "read_file" ? "读取文件" : step.type === "prompt_model" ? "调用模型"
+      : step.type === "offline_triage" ? "离线分类" : "写入 Markdown";
     const up = document.createElement("button");
     up.className = "move";
     up.textContent = "↑";
-    up.title = "Move step up";
+    up.title = "上移步骤";
     up.disabled = index === 0;
     up.onclick = () => move(index, -1);
     const down = document.createElement("button");
     down.className = "move";
     down.textContent = "↓";
-    down.title = "Move step down";
+    down.title = "下移步骤";
     down.disabled = index === workflow.steps.length - 1;
     down.onclick = () => move(index, 1);
     const remove = document.createElement("button");
     remove.className = "remove";
-    remove.textContent = "Remove";
+    remove.textContent = "移除";
     remove.onclick = () => { workflow.steps.splice(index, 1); render(); };
     head.append(number, name, type, up, down, remove);
     const fields = document.createElement("div");
     fields.className = "step-fields";
-    fields.append(field("Step id", step.id, value => {
+    fields.append(field("步骤 ID", step.id, value => {
       const previous = step.id;
       step.id = value; name.textContent = value;
       if (playgroundStepId === previous) {
@@ -574,14 +575,14 @@ function render() {
       }
     }));
     if (step.type === "read_file") {
-      fields.append(field("Project file", step.path, value => { step.path = value; syncPlaygroundConfiguration(step); }, {list: "files"}));
+      fields.append(field("项目文件", step.path, value => { step.path = value; syncPlaygroundConfiguration(step); }, {list: "files"}));
     } else if (step.type === "prompt_model") {
-      fields.append(field("Prompt", step.prompt, value => { step.prompt = value; syncPlaygroundConfiguration(step); }, {multiline: true}));
+      fields.append(field("提示词", step.prompt, value => { step.prompt = value; syncPlaygroundConfiguration(step); }, {multiline: true}));
     } else if (step.type === "offline_triage") {
-      fields.append(field("Ticket template", step.ticket, value => { step.ticket = value; syncPlaygroundConfiguration(step); }, {multiline: true}));
+      fields.append(field("工单模板", step.ticket, value => { step.ticket = value; syncPlaygroundConfiguration(step); }, {multiline: true}));
     } else {
-      fields.append(field("Output Markdown path", step.path, value => { step.path = value; syncPlaygroundConfiguration(step); }));
-      fields.append(field("Markdown content", step.content, value => { step.content = value; syncPlaygroundConfiguration(step); }, {multiline: true}));
+      fields.append(field("Markdown 输出路径", step.path, value => { step.path = value; syncPlaygroundConfiguration(step); }));
+      fields.append(field("Markdown 内容", step.content, value => { step.content = value; syncPlaygroundConfiguration(step); }, {multiline: true}));
     }
     card.append(head, fields);
     return card;
@@ -595,11 +596,11 @@ function renderParameters() {
     const row = document.createElement("div");
     row.className = "parameter-row";
     const nameField = document.createElement("label");
-    nameField.textContent = "Name";
+    nameField.textContent = "名称";
     const nameInput = document.createElement("input");
     nameInput.value = name;
     nameInput.pattern = "[A-Za-z][A-Za-z0-9_]*";
-    nameInput.title = "Start with a letter; use letters, digits, or underscores";
+    nameInput.title = "以字母开头，只能包含字母、数字或下划线";
     nameInput.onchange = () => {
       const next = nameInput.value.trim();
       if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(next) || (next !== name && workflow.parameters[next])) return;
@@ -610,7 +611,7 @@ function renderParameters() {
     };
     nameField.append(nameInput);
     const typeField = document.createElement("label");
-    typeField.textContent = "Type";
+    typeField.textContent = "类型";
     const typeSelect = document.createElement("select");
     for (const type of ["string", "number", "integer", "boolean"]) typeSelect.add(new Option(type, type));
     typeSelect.value = parameter.type || "string";
@@ -622,12 +623,12 @@ function renderParameters() {
     required.type = "checkbox";
     required.checked = parameter.required !== false;
     required.onchange = () => { parameter.required = required.checked; };
-    requiredLabel.append(required, document.createTextNode("Required"));
+    requiredLabel.append(required, document.createTextNode("必填"));
     const defaultField = document.createElement("label");
-    defaultField.textContent = "Default";
+    defaultField.textContent = "默认值";
     const defaultInput = document.createElement(parameter.type === "boolean" ? "select" : "input");
     if (parameter.type === "boolean") {
-      defaultInput.add(new Option("No default", ""));
+      defaultInput.add(new Option("无默认值", ""));
       defaultInput.add(new Option("true", "true"));
       defaultInput.add(new Option("false", "false"));
     } else if (parameter.type === "number" || parameter.type === "integer") {
@@ -635,7 +636,7 @@ function renderParameters() {
       defaultInput.step = parameter.type === "integer" ? "1" : "any";
     }
     defaultInput.value = parameter.default ?? "";
-    defaultInput.placeholder = "Optional";
+    defaultInput.placeholder = "可选";
     defaultInput.onchange = () => {
       if (defaultInput.value === "") delete parameter.default;
       else parameter.default = parameter.type === "boolean" ? defaultInput.value === "true"
@@ -644,15 +645,15 @@ function renderParameters() {
     defaultField.append(defaultInput);
     const descriptionField = document.createElement("label");
     descriptionField.className = "description-field";
-    descriptionField.textContent = "Description";
+    descriptionField.textContent = "说明";
     const description = document.createElement("input");
     description.value = parameter.description || "";
-    description.placeholder = "What this value is for";
+    description.placeholder = "填写此参数的用途";
     description.oninput = () => { parameter.description = description.value; };
     descriptionField.append(description);
     const remove = document.createElement("button");
     remove.type = "button";
-    remove.textContent = "Remove";
+    remove.textContent = "移除";
     remove.onclick = () => { delete workflow.parameters[name]; renderParameters(); };
     row.append(nameField, typeField, requiredLabel, defaultField, descriptionField, remove);
     return row;
@@ -666,7 +667,7 @@ function move(index, amount) {
   render();
 }
 function install(value, sourceName = "") {
-  if (!value || typeof value !== "object" || !Array.isArray(value.steps)) throw new Error("Invalid workflow format");
+  if (!value || typeof value !== "object" || !Array.isArray(value.steps)) throw new Error("工作流格式无效");
   if (!value.parameters || typeof value.parameters !== "object" || Array.isArray(value.parameters)) value.parameters = {};
   workflow = value;
   sourceWorkflow = sourceName;
@@ -679,17 +680,17 @@ function install(value, sourceName = "") {
   byId("playground-inputs").value = JSON.stringify(suggestedInputs(), null, 2);
   clearPlaygroundRunContext();
   renderPlaygroundSteps(true);
-  byId("playground-status").textContent = "Experiments do not create full workflow runs.";
+  byId("playground-status").textContent = "试验不会创建完整工作流运行记录。";
   byId("playground-status").className = "muted";
-  byId("playground-output").textContent = "Choose a step and try it to see its output here.";
+  byId("playground-output").textContent = "选择一个步骤并试运行，输出将在此处显示。";
   byId("playground-elapsed").textContent = "";
   clearOutputs();
-  setStatus("Workflow loaded.", "success");
+  setStatus("工作流已载入。", "success");
 }
 function clearOutputs() {
   const empty = document.createElement("div");
   empty.className = "empty";
-  empty.textContent = "Run the workflow to inspect each step’s output.";
+  empty.textContent = "运行工作流后，可查看每个步骤的输出。";
   byId("outputs").replaceChildren(empty);
 }
 function outputCard(event) {
@@ -708,14 +709,14 @@ function outputCard(event) {
     link.hidden = true;
     link.target = "_blank";
     link.rel = "noopener";
-    link.textContent = "Open Markdown ↗";
+    link.textContent = "打开 Markdown ↗";
     head.append(title, badge, link);
     const pre = document.createElement("pre");
     card.append(head, pre);
     byId("outputs").replaceChildren(...(byId("outputs").querySelector(".empty") ? [] : byId("outputs").children), card);
   }
   const badge = card.querySelector(".badge");
-  badge.textContent = event.status === "running" ? "Running" : event.status === "complete" ? "Complete" : "Error";
+  badge.textContent = event.status === "running" ? "运行中" : event.status === "complete" ? "已完成" : "失败";
   badge.className = "badge " + event.status;
   if (event.output !== undefined) card.querySelector("pre").textContent = event.output;
   if (event.file) {
@@ -728,14 +729,14 @@ async function refreshWorkflows(selected = "") {
   const response = await fetch("/api/workflows");
   const names = await response.json();
   const select = byId("saved");
-  select.replaceChildren(new Option("Load a saved workflow", ""), ...names.map(name => new Option(name, name)));
+  select.replaceChildren(new Option("载入已保存的工作流", ""), ...names.map(name => new Option(name, name)));
   select.value = selected;
 }
 async function refreshPublished(selected = "") {
   const response = await fetch("/api/published-workflows");
   const names = await response.json();
   const select = byId("published-select");
-  select.replaceChildren(new Option("Choose an endpoint", ""), ...names.map(item => {
+  select.replaceChildren(new Option("选择接口", ""), ...names.map(item => {
     const name = typeof item === "string" ? item : item.name;
     return new Option(name, name);
   }));
@@ -759,7 +760,7 @@ function renderPublished(detail) {
   const required = new Set(schema.required || []);
   byId("published-detail").hidden = false;
   byId("endpoint-title").textContent = name;
-  byId("source-workflow").textContent = "From workflow: " + (detail.source_workflow || detail.workflow?.name || "workflow");
+  byId("source-workflow").textContent = "来源工作流：" + (detail.source_workflow || detail.workflow?.name || "workflow");
   const sourceLink = byId("source-workflow-link");
   sourceLink.hidden = !detail.source_workflow;
   if (detail.source_workflow) sourceLink.href = "/api/workflows/" + encodeURIComponent(detail.source_workflow);
@@ -805,9 +806,9 @@ function renderPublished(detail) {
   const submit = document.createElement("button");
   submit.type = "submit";
   submit.className = "primary";
-  submit.textContent = "Run endpoint";
+  submit.textContent = "运行接口";
   form.append(submit);
-  byId("invoke-result").textContent = "Submit the form to start a run.";
+  byId("invoke-result").textContent = "提交表单以开始运行。";
   refreshHistory(name).catch(error => setPublishStatus(error.message, "error"));
 }
 async function openPublished(name) {
@@ -825,7 +826,7 @@ async function refreshHistory(name) {
   const list = byId("run-history");
   if (!Array.isArray(runs) || !runs.length) {
     const empty = document.createElement("li");
-    empty.textContent = "No runs yet.";
+    empty.textContent = "暂无运行记录。";
     list.replaceChildren(empty);
     return;
   }
@@ -838,7 +839,7 @@ async function refreshHistory(name) {
     link.href = "/api/runs/" + encodeURIComponent(run.run_id || run.id);
     link.target = "_blank";
     link.rel = "noopener";
-    link.textContent = "Run result ↗";
+    link.textContent = "运行结果 ↗";
     item.append(status, when, link);
     const source = run.source_workflow || activePublished?.source_workflow;
     if (source) {
@@ -855,12 +856,12 @@ async function refreshHistory(name) {
 async function loadExample() {
   setStatus("Loading example…");
   const response = await fetch("/api/example");
-  if (!response.ok) throw new Error("Could not load the example workflow");
+  if (!response.ok) throw new Error("无法加载示例工作流");
   install(await response.json());
 }
 async function loadGallery() {
   const response = await fetch("/api/workflow-gallery");
-  if (!response.ok) throw new Error("Could not load the workflow gallery");
+  if (!response.ok) throw new Error("无法加载工作流示例库");
   return response.json();
 }
 function renderGallery(entries) {
@@ -905,25 +906,25 @@ byId("playground-step").onchange = event => {
   playgroundStepId = event.target.value;
   loadPlaygroundConfiguration();
   clearPlaygroundRunContext();
-  byId("playground-status").textContent = "Step changed. The input JSON stays; choose a previous run again to reuse its preceding step outputs.";
+  byId("playground-status").textContent = "步骤已更改。输入 JSON 保持不变；如需复用前置步骤输出，请重新选择之前的运行记录。";
   byId("playground-status").className = "muted";
 };
 byId("playground-config").oninput = () => {
   playgroundConfigDirty = true;
-  byId("playground-config-status").textContent = "Edited preview. Apply to update the workflow configuration.";
+  byId("playground-config-status").textContent = "配置预览已编辑。应用后将更新工作流配置。";
   byId("playground-config-status").className = "playground-config-status dirty";
   byId("apply-step-config").disabled = false;
 };
 byId("playground-inputs").oninput = () => {
   clearPlaygroundRunContext();
-  byId("playground-status").textContent = "Input edited. Previous-run step outputs were cleared.";
+  byId("playground-status").textContent = "输入已编辑，之前运行的步骤输出已清除。";
   byId("playground-status").className = "muted";
 };
 byId("playground-run").onchange = event => {
   const run = fullRuns.find(item => item.id === event.target.value);
   if (!run) {
     clearPlaygroundRunContext();
-    byId("playground-status").textContent = "Previous-run step outputs cleared; the input JSON stays as shown.";
+    byId("playground-status").textContent = "之前运行的步骤输出已清除，输入 JSON 保持当前内容。";
     byId("playground-status").className = "muted";
     return;
   }
@@ -950,7 +951,7 @@ byId("publish").onclick = async () => {
     const response = await fetch("/api/published-workflows", {method: "POST", headers: {"Content-Type": "application/json"},
       body: JSON.stringify({name, workflowName: sourceWorkflow || undefined, workflow})});
     const result = await response.json();
-    if (!response.ok) throw new Error(result.error || "Could not publish workflow");
+    if (!response.ok) throw new Error(result.error || "无法发布工作流");
     await refreshPublished(result.name || name);
     await openPublished(result.name || name);
     setPublishStatus("Published /api/published-workflows/" + (result.name || name) + "/runs", "success");
@@ -961,8 +962,8 @@ byId("load-published").onclick = () => openPublished(byId("published-select").va
 byId("copy-curl").onclick = async () => {
   try {
     await navigator.clipboard.writeText(byId("curl-command").textContent);
-    setPublishStatus("curl example copied.", "success");
-  } catch (error) { setPublishStatus("Select and copy the curl example above.", "error"); }
+    setPublishStatus("已复制 curl 示例。", "success");
+  } catch (error) { setPublishStatus("请选中并复制上方的 curl 示例。", "error"); }
 };
 byId("invoke-form").onsubmit = async event => {
   event.preventDefault();
@@ -976,36 +977,36 @@ byId("invoke-form").onsubmit = async event => {
   }
   const name = activePublished.name;
   const resultPanel = byId("invoke-result");
-  resultPanel.textContent = "Starting run…";
+  resultPanel.textContent = "正在启动运行…";
   setPublishStatus("Invoking " + name + "…");
   try {
     const response = await fetch("/api/published-workflows/" + encodeURIComponent(name) + "/runs", {
       method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({inputs: values})
     });
     const started = await response.json();
-    if (!response.ok) throw new Error(started.error || "Could not start endpoint run");
+    if (!response.ok) throw new Error(started.error || "无法启动接口运行");
     const resultUrl = started.result_url || "/api/runs/" + encodeURIComponent(started.run_id);
     resultPanel.textContent = "Run " + started.run_id + " is running…";
     for (let attempt = 0; attempt < 600; attempt++) {
       await new Promise(resolve => setTimeout(resolve, 300));
       const poll = await fetch(resultUrl, {cache: "no-store"});
       const result = await poll.json();
-      if (!poll.ok) throw new Error(result.error || "Could not retrieve endpoint result");
+      if (!poll.ok) throw new Error(result.error || "无法获取接口运行结果");
       if (result.status === "error") {
         resultPanel.textContent = result.error || JSON.stringify(result, null, 2);
-        setPublishStatus("Run failed.", "error");
+        setPublishStatus("运行失败。", "error");
         await refreshHistory(name);
         return;
       }
       if (result.status === "finished") {
         resultPanel.textContent = JSON.stringify(result.outputs ?? result.result ?? result, null, 2);
-        setPublishStatus("Run finished.", "success");
+        setPublishStatus("运行已完成。", "success");
         await refreshHistory(name);
         return;
       }
       resultPanel.textContent = "Run " + started.run_id + " is " + (result.status || "running") + "…";
     }
-    throw new Error("Run is still in progress; reload this endpoint to check its history.");
+    throw new Error("运行仍在进行中；请重新载入此接口以查看运行历史。");
   } catch (error) {
     resultPanel.textContent = error.message;
     setPublishStatus(error.message, "error");
@@ -1025,11 +1026,11 @@ byId("add").onclick = () => {
 byId("example").onclick = () => loadExample().catch(error => setStatus(error.message, "error"));
 byId("load").onclick = async () => {
   const name = byId("saved").value;
-  if (!name) return setStatus("Choose a saved workflow first.", "error");
+  if (!name) return setStatus("请先选择一个已保存的工作流。", "error");
   try {
     const response = await fetch("/api/workflows/" + encodeURIComponent(name));
     const result = await response.json();
-    if (!response.ok) throw new Error(result.error || "Could not load workflow");
+    if (!response.ok) throw new Error(result.error || "无法加载工作流");
     install(result, name);
     byId("save-name").value = name;
   } catch (error) { setStatus(error.message, "error"); }
@@ -1039,7 +1040,7 @@ byId("save").onclick = async () => {
     const response = await fetch("/api/workflows", {method: "POST", headers: {"Content-Type": "application/json"},
       body: JSON.stringify({name: byId("save-name").value, workflow})});
     const result = await response.json();
-    if (!response.ok) throw new Error(result.error || "Could not save workflow");
+    if (!response.ok) throw new Error(result.error || "无法保存工作流");
     await refreshWorkflows(result.name);
     sourceWorkflow = result.name;
     await window.workflowFormSaved?.(result.name);
@@ -1052,12 +1053,12 @@ byId("run").onclick = async () => {
   byId("run").disabled = true;
   byId("try-step").disabled = true;
   clearOutputs();
-  setStatus("Running workflow…");
+  setStatus("正在运行工作流…");
   try {
     const inputs = readPlaygroundInputs();
     const response = await fetch("/api/run", {method: "POST", headers: {"Content-Type": "application/json"},
       body: JSON.stringify({workflow, inputs})});
-    if (!response.ok || !response.body) throw new Error("Could not start workflow");
+    if (!response.ok || !response.body) throw new Error("无法启动工作流");
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let buffer = "", failed = false;
@@ -1073,7 +1074,7 @@ byId("run").onclick = async () => {
         if (event.step) outputCard(event);
         if (event.status === "error") { failed = true; setStatus(event.error, "error"); refreshFullRuns().catch(() => {}); }
         if (event.status === "finished") {
-          setStatus("Workflow finished. Open the Markdown file from its output step.", "success");
+          setStatus("工作流已完成。请从输出步骤打开 Markdown 文件。", "success");
           refreshFullRuns().catch(error => setStatus(error.message, "error"));
         }
       }
@@ -1083,7 +1084,7 @@ byId("run").onclick = async () => {
       const event = JSON.parse(buffer);
       if (event.status === "error") { failed = true; setStatus(event.error, "error"); refreshFullRuns().catch(() => {}); }
     }
-    if (!failed && !byId("status").textContent.startsWith("Workflow finished")) setStatus("Workflow ended without a completion event.", "error");
+    if (!failed && !byId("status").textContent.startsWith("Workflow finished")) setStatus("工作流结束，但未收到完成事件。", "error");
   } catch (error) { setStatus(error.message, "error"); }
   finally { running = false; byId("run").disabled = false; byId("try-step").disabled = playgroundRunning; }
 };
@@ -1120,7 +1121,7 @@ Promise.all([fetch("/api/files").then(response => response.json()), refreshWorkf
   .then(async results => {
     const [files, , , , gallery] = results;
     const exampleResponse = await fetch("/api/example");
-    if (!exampleResponse.ok) throw new Error("Could not load the example workflow");
+    if (!exampleResponse.ok) throw new Error("无法加载示例工作流");
     const example = await exampleResponse.json();
     byId("files").replaceChildren(...files.map(file => new Option(file, file)));
     renderGallery(gallery);

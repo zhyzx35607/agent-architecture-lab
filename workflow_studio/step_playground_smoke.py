@@ -127,7 +127,7 @@ def main():
                 raise RuntimeError("Workflow Studio serve command did not open the editor")
             if status != 200:
                 raise RuntimeError("Workflow Studio did not open")
-            if (b"Try one step" not in page or b'id="apply-step-config"' not in page
+            if ("试运行单个步骤".encode("utf-8") not in page or b'id="apply-step-config"' not in page
                     or b'byId("apply-step-config").onclick = applyStepConfiguration;' not in page):
                 raise RuntimeError("Step playground or its explicit Apply action is missing")
 

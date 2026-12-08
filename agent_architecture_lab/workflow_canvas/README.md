@@ -2,6 +2,44 @@
 
 Workflow Canvas 使用 YAML 表达有向节点图。每个节点都要有唯一 `id` 和 `type`；`edges` 中的 `from`、`to` 指向节点 ID，`input` 指定目标节点使用的字段名。画布会检查节点配置和连线，并保留节点位置供下次编辑。
 
+## 条件分支节点
+
+条件节点使用 `type: condition`，字段可直接引用根输入或上游节点输出，例如 `order.total` 或 `prepare_application.amount`。首版比较方式包括 `equals`、`greater_than`（数字）和 `contains`（文本）。`when: true` 表示比较成立，`when: default` 表示不成立或字段未提供时采用的默认路线。
+
+```yaml
+name: 订单金额分流
+nodes:
+  - id: amount_condition
+    type: condition
+    label: 判断订单金额
+    field: order.total
+    operator: greater_than
+    value: 1000
+  - id: detailed_order
+    type: output
+    template: '大额订单详细处理：{{order.total}} 元'
+  - id: standard_order
+    type: output
+    template: 常规订单处理
+edges:
+  - from: amount_condition
+    to: detailed_order
+    input: route
+    when: 'true'
+  - from: amount_condition
+    to: standard_order
+    input: route
+    when: default
+```
+
+运行时只执行所选路线。条件运行记录包含字段值、比较方式、配置值和路线选择；未选节点以“未执行（未选中分支）”显示。画布导出和导入仍使用同一 YAML 节点图格式。
+
+订单分流完整配置见 [`examples/conditional_branches/order-routing.yaml`](../../examples/conditional_branches/order-routing.yaml)。启动真实 Workflow Studio 并验证匹配、默认路线及保存重开：
+
+```console
+python scripts/smoke_conditional_branches.py
+```
+
 ## 人工确认节点
 
 人工确认节点使用 `type: approval`。`instructions` 是运行时展示给审核者的说明，`editable_fields` 列出审核者可以修改的字段。字段值来自汇总输入：将上游节点连到人工确认节点，并把连线的 `input` 设为对应字段名。

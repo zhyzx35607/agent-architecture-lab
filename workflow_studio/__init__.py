@@ -528,6 +528,13 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                 self._json(200, load_canvas_workflow(
                     Path(__file__).parents[1] / "agent_architecture_lab" / "workflow_canvas" / "human_approval_example.yaml"
                 ))
+            elif route.path == "/api/canvas/conditional-branches-example":
+                self._json(200, {
+                    "workflow": load_canvas_workflow(
+                        Path(__file__).parents[1] / "examples" / "conditional_branches" / "order-routing.yaml"
+                    ),
+                    "inputs": {"order": {"id": "ORD-1001", "total": 1680}},
+                })
             elif route.path == "/api/canvas/runs":
                 with state_lock:
                     records = canvas_runs.list()
@@ -1116,7 +1123,7 @@ const runId={run_id};
 const statusEl=document.getElementById("status"), content=document.getElementById("content");
 function node(tag,text,cls){{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(cls)el.className=cls;return el;}}
 function display(value){{return typeof value==="string"?value:JSON.stringify(value,null,2);}}
-function statusLabel(status){{return ({{queued:"排队中",running:"运行中",pending_approval:"待人工确认",complete:"已完成",rejected:"已拒绝",error:"失败",skipped:"已跳过"}})[status]||status||"未知";}}
+function statusLabel(status){{return ({{queued:"排队中",running:"运行中",pending_approval:"待人工确认",complete:"已完成",rejected:"已拒绝",error:"失败",skipped:"未执行（未选中分支）"}})[status]||status||"未知";}}
 async function reload(){{
  const response=await fetch(`/api/canvas/runs/${{runId}}`);const data=await response.json();
  if(!response.ok)throw new Error(data.error||"无法读取运行详情");
@@ -1173,8 +1180,8 @@ const runId={run_id};
 const statusEl=document.getElementById("status"), content=document.getElementById("content");
 function node(tag,text,cls){{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(cls)el.className=cls;return el;}}
 function display(value){{return typeof value==="string"?value:JSON.stringify(value,null,2);}}
-function statusLabel(status){{return ({{queued:"排队中",running:"运行中",pending_approval:"待人工确认",complete:"已完成",rejected:"已拒绝",error:"失败",skipped:"已跳过"}})[status]||status||"未知";}}
-function operatorLabel(operator){{return ({{equals:"等于",contains:"包含",greater_than:"大于",less_than:"小于",greater_than_or_equal:"大于等于",less_than_or_equal:"小于等于"}})[operator]||operator;}}
+function statusLabel(status){{return ({{queued:"排队中",running:"运行中",pending_approval:"待人工确认",complete:"已完成",rejected:"已拒绝",error:"失败",skipped:"未执行（未选中分支）"}})[status]||status||"未知";}}
+function operatorLabel(operator){{return ({{equals:"等于",contains:"包含",greater_than:"大于"}})[operator]||operator;}}
 async function reload(){{
  const response=await fetch(`/api/canvas/runs/${{runId}}`);const data=await response.json();
  if(!response.ok)throw new Error(data.error||"无法读取运行详情");
@@ -1195,7 +1202,7 @@ async function reload(){{
   const reject=node("button","拒绝执行","reject");reject.addEventListener("click",()=>decide("reject"));review.append(message,approve,edit,reject);content.appendChild(review);
  }}
  for(const event of data.events||[]){{if(!event.step)continue;const section=node("section");section.appendChild(node("h2",`${{event.step}} · ${{statusLabel(event.status)}}`));
-  if(event.comparison){{const result=event.comparison;const comparison=node("div",undefined,"comparison");comparison.appendChild(node("p",`比较字段：${{result.field}}`));comparison.appendChild(node("p",`实际值：${{display(result.actual)}}`));comparison.appendChild(node("p",`比较规则：${{operatorLabel(result.operator)}} ${{display(result.expected)}}`));comparison.appendChild(node("p",`判断结果：条件${{result.matched?"成立":"不成立"}}`));comparison.appendChild(node("p",`执行路径：条件${{result.branch==="true"?"成立":"不成立"}}出口`));section.appendChild(comparison);}}
+  if(event.comparison){{const result=event.comparison;const comparison=node("div",undefined,"comparison");comparison.appendChild(node("p",`比较字段：${{result.field}}`));comparison.appendChild(node("p",`实际值：${{result.field_available===false?"未提供":display(result.actual)}}`));comparison.appendChild(node("p",`比较规则：${{operatorLabel(result.operator)}} ${{display(result.expected)}}`));comparison.appendChild(node("p",`判断结果：条件${{result.matched?"成立":"不成立"}}`));comparison.appendChild(node("p",`已选择：${{result.branch==="true"?"条件成立出口":"默认出口"}}`));section.appendChild(comparison);}}
   else section.appendChild(node("pre",display(event.output)));
   content.appendChild(section);}}
  if(data.status==="running"||data.status==="queued")setTimeout(()=>reload().catch(showError),1200);

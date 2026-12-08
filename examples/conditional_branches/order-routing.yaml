@@ -1,0 +1,40 @@
+name: 订单金额分流
+nodes:
+  - id: amount_condition
+    type: condition
+    label: 判断订单金额
+    field: order.total
+    operator: greater_than
+    value: 1000
+    x: 300
+    y: 180
+  - id: detailed_order
+    type: output
+    label: 大额订单详细处理
+    template: |-
+      大额订单详细处理
+
+      订单编号：{{order.id}}
+      订单金额：{{order.total}} 元
+      请核对商品、收货信息和付款状态。
+    x: 680
+    y: 90
+  - id: standard_order
+    type: output
+    label: 常规订单处理
+    template: |-
+      常规订单处理
+
+      订单编号：{{order.id}}
+      按标准流程处理。
+    x: 680
+    y: 300
+edges:
+  - from: amount_condition
+    to: detailed_order
+    input: route
+    when: 'true'
+  - from: amount_condition
+    to: standard_order
+    input: route
+    when: default

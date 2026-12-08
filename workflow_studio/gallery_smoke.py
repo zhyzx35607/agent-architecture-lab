@@ -96,6 +96,19 @@ def _run_starter_workflow(url):
         raise RuntimeError("无法打开模板副本的运行详情页")
 
 
+def _run_browser_workflow(url):
+    script = ROOT / "workflow_studio" / "gallery_browser_smoke.mjs"
+    try:
+        completed = subprocess.run(
+            ["node", str(script), url], cwd=ROOT, check=True, capture_output=True,
+            text=True, timeout=60,
+        )
+    except subprocess.CalledProcessError as error:
+        detail = (error.stderr or error.stdout or "浏览器 UI 冒烟验证失败").strip()
+        raise RuntimeError(detail) from None
+    print(completed.stdout.strip())
+
+
 def main():
     with TemporaryDirectory(prefix="workflow-gallery-", dir=ROOT) as temporary:
         project = Path(temporary)
@@ -120,6 +133,7 @@ def main():
             else:
                 raise RuntimeError("Studio 服务未能打开工作流画布")
             _run_starter_workflow(url)
+            _run_browser_workflow(url)
         finally:
             server.terminate()
             try:

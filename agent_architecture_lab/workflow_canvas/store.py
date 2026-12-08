@@ -6,7 +6,7 @@ from uuid import uuid4
 
 from .engine import dump_workflow, load_workflow, validate_workflow
 
-_NAME = re.compile(r"^[\w][\w-]{0,55}$", re.UNICODE)
+_NAME = re.compile(r"^[\w][\w（）-]{0,55}$", re.UNICODE)
 
 
 class CanvasWorkflowStore:
@@ -29,7 +29,7 @@ class CanvasWorkflowStore:
     @staticmethod
     def _validate_name(name):
         if not isinstance(name, str) or not _NAME.fullmatch(name):
-            raise ValueError("工作流名称只能包含字母、数字、下划线和连字符")
+            raise ValueError("工作流名称只能包含字母、数字、下划线、连字符和全角括号")
         return name
 
     def list(self):

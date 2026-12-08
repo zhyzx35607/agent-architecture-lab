@@ -583,7 +583,7 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
             if self.headers.get("Host") not in {
                 f"{host}:{self.server.server_port}", f"localhost:{self.server.server_port}"
             }:
-                    self._send(403, "text/plain; charset=utf-8", "主机地址无效".encode("utf-8"))
+                self._send(403, "text/plain; charset=utf-8", "主机地址无效".encode("utf-8"))
                 return
             route = urlsplit(self.path)
             if route.path == "/":

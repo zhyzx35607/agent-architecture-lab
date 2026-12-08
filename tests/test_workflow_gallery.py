@@ -11,6 +11,7 @@ from workflow_studio import (
     validate_workflow,
     workflow_inputs,
 )
+from agent_architecture_lab.workflow_canvas.store import CanvasWorkflowStore
 
 
 class WorkflowGalleryTests(TestCase):
@@ -54,13 +55,24 @@ class WorkflowGalleryTests(TestCase):
             starters = json.loads(response.read())
             self.assertEqual(
                 {starter["id"] for starter in starters},
-                {"support-ticket-triage", "expense-request-review", "customer-reply-draft"},
+                {
+                    "support-ticket-triage",
+                    "expense-request-review",
+                    "customer-reply-draft",
+                    "batch-ticket-triage",
+                },
             )
             for starter in starters:
                 validate_canvas_workflow(starter["workflow"])
                 self.assertTrue(starter["purpose"] and starter["preview"])
                 self.assertTrue(starter["required_inputs"])
                 self.assertTrue(starter["input_examples"])
+
+            store = CanvasWorkflowStore(Path(temporary))
+            copy_name = "批量工单分类（副本）"
+            workflow_copy = {**starters[-1]["workflow"], "name": copy_name}
+            store.save(copy_name, workflow_copy)
+            self.assertEqual(store.load(copy_name)["name"], copy_name)
 
             connection.request("GET", "/api/canvas/starters")
             response = connection.getresponse()

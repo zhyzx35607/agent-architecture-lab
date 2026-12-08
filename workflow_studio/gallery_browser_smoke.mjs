@@ -1,27 +1,44 @@
 import { spawn } from "node:child_process";
-import { access, mkdtemp, readFile, rm } from "node:fs/promises";
+import { access, mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 const baseUrl = process.argv[2];
-if (!baseUrl) throw new Error("用法：node gallery_browser_smoke.mjs http://127.0.0.1:端口");
+if (!baseUrl) throw new Error("用法：node gallery_browser_smoke.mjs http://127.0.0.1:端口 工作流名称");
 const canvasUrl = new URL("/canvas#starters", baseUrl).href;
+const homeUrl = new URL("/", baseUrl).href;
+const favoriteWorkflowName = process.argv[3];
+if (!favoriteWorkflowName) throw new Error("用法：node gallery_browser_smoke.mjs http://127.0.0.1:端口 工作流名称");
 
 async function findBrowser() {
+  const browserCache = process.env.PLAYWRIGHT_BROWSERS_PATH || (process.platform === "win32"
+    ? join(process.env.LOCALAPPDATA || join(homedir(), "AppData", "Local"), "ms-playwright")
+    : process.platform === "darwin"
+      ? join(homedir(), "Library", "Caches", "ms-playwright")
+      : join(homedir(), ".cache", "ms-playwright"));
+  const installDirectories = await readdir(browserCache, { withFileTypes: true }).catch(() => []);
+  const chromiumInstalls = installDirectories
+    .filter(entry => entry.isDirectory() && entry.name.startsWith("chromium-"))
+    .sort((left, right) => right.name.localeCompare(left.name, undefined, { numeric: true }));
+  const executableLayouts = process.platform === "win32"
+    ? [["chrome-win64", "chrome.exe"], ["chrome-win", "chrome.exe"]]
+    : process.platform === "darwin"
+      ? [["chrome-mac-arm64/Chromium.app/Contents/MacOS", "Chromium"],
+        ["chrome-mac/Chromium.app/Contents/MacOS", "Chromium"]]
+      : [["chrome-linux64", "chrome"], ["chrome-linux", "chrome"]];
   const candidates = [
     process.env.CHROME_BIN,
+    ...chromiumInstalls.flatMap(install => executableLayouts.map(([directory, executable]) =>
+      join(browserCache, install.name, directory, executable))),
     "/usr/bin/chromium",
     "/usr/bin/chromium-browser",
     "/usr/bin/google-chrome",
-    join(homedir(), ".cache/ms-playwright/chromium_headless_shell-1255/chrome-headless-shell-linux64/chrome-headless-shell"),
-    join(homedir(), ".cache/ms-playwright/chromium-*/chrome-linux/chrome"),
   ].filter(Boolean);
   for (const candidate of candidates) {
-    if (candidate.includes("*")) continue;
     try { await access(candidate); return candidate; } catch {}
   }
-  throw new Error("未找到 Chromium；请安装 Chromium 或通过 CHROME_BIN 指定浏览器路径");
+  throw new Error(`未找到 Chromium；请安装 Chromium，或检查 PLAYWRIGHT_BROWSERS_PATH=${browserCache} 和 CHROME_BIN`);
 }
 
 async function waitFor(read, description, timeout = 15000) {
@@ -35,7 +52,8 @@ async function waitFor(read, description, timeout = 15000) {
   throw new Error(`等待超时：${description}${last ? `（${last}）` : ""}`);
 }
 
-const profile = await mkdtemp(join(tmpdir(), "workflow-gallery-chrome-"));
+const profileRoot = process.platform === "linux" ? "/tmp" : tmpdir();
+const profile = await mkdtemp(join(profileRoot, "workflow-gallery-chrome-"));
 let browser;
 let socket;
 try {
@@ -43,7 +61,10 @@ try {
     "--headless=new", "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage",
     "--no-first-run", "--no-default-browser-check", "--remote-debugging-port=0",
     `--user-data-dir=${profile}`, "about:blank",
-  ], { stdio: "ignore" });
+  ], {
+    stdio: "ignore",
+    env: process.platform === "linux" ? {...process.env, TMPDIR: profileRoot} : process.env,
+  });
   const activePortFile = join(profile, "DevToolsActivePort");
   const activePort = await waitFor(async () => {
     try { return (await readFile(activePortFile, "utf8")).split("\n")[0]; }
@@ -109,12 +130,44 @@ try {
   if (!detail.content.includes("technical") || !detail.content.includes("high") || !detail.content.includes("技术支持")) {
     throw new Error(`运行详情页未显示真实分类、优先级和摘要输出：${detail.content}`);
   }
-  console.log(`浏览器 UI 冒烟验证通过：${copy}，${result.detail}，${detail.status}`);
+
+  await command("Page.navigate", { url: homeUrl });
+  const favoriteName = JSON.stringify(favoriteWorkflowName);
+  await waitFor(() => evaluate(`(() => [...document.querySelectorAll('#workflow-favorites article')]
+    .some(card => card.querySelector('h3')?.innerText === ${favoriteName}))()`), "首页显示已收藏工作流");
+  await evaluate(`(() => {
+    const card = [...document.querySelectorAll('#workflow-favorites article')]
+      .find(item => item.querySelector('h3')?.innerText === ${favoriteName});
+    const open = [...(card?.querySelectorAll('a') || [])].find(link => link.innerText.trim() === '打开配置');
+    open?.click();
+    return Boolean(open);
+  })()`);
+  const favoriteConfiguration = await waitFor(() => evaluate(`(() => {
+    const query = new URLSearchParams(window.location.search);
+    const workflowName = document.querySelector('#workflow-name')?.value || '';
+    const savedName = document.querySelector('#save-name')?.value || '';
+    const firstStep = document.querySelector('#steps .step-name')?.innerText || '';
+    return query.get('workflow') === ${favoriteName} && savedName === ${favoriteName} && workflowName && firstStep
+      ? {workflowName, savedName, firstStep} : null;
+  })()`), "从首页收藏打开工作流配置");
+  if (favoriteConfiguration.workflowName !== "Offline support ticket triage"
+      || favoriteConfiguration.firstStep !== "triage_ticket") {
+    throw new Error(`首页收藏未加载正确配置：${JSON.stringify(favoriteConfiguration)}`);
+  }
+  console.log(`浏览器 UI 冒烟验证通过：${copy}，${result.detail}，${detail.status}，首页收藏配置 ${favoriteConfiguration.savedName}`);
 } finally {
   if (socket) socket.close();
   if (browser && browser.exitCode === null) {
+    const exited = new Promise(resolve => {
+      if (browser.exitCode !== null || browser.signalCode !== null) resolve(true);
+      else browser.once("exit", () => resolve(true));
+    });
     browser.kill("SIGTERM");
-    await new Promise(resolve => browser.once("exit", resolve));
+    const stopped = await Promise.race([exited, delay(3000).then(() => false)]);
+    if (!stopped) {
+      browser.kill("SIGKILL");
+      await Promise.race([exited, delay(1000)]);
+    }
   }
-  await rm(profile, { recursive: true, force: true });
+  await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }

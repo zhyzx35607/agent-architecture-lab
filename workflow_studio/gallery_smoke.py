@@ -96,11 +96,11 @@ def _run_starter_workflow(url):
         raise RuntimeError("无法打开模板副本的运行详情页")
 
 
-def _run_browser_workflow(url):
+def _run_browser_workflow(url, favorite_workflow_name):
     script = ROOT / "workflow_studio" / "gallery_browser_smoke.mjs"
     try:
         completed = subprocess.run(
-            ["node", str(script), url], cwd=ROOT, check=True, capture_output=True,
+            ["node", str(script), url, favorite_workflow_name], cwd=ROOT, check=True, capture_output=True,
             text=True, timeout=60,
         )
     except subprocess.CalledProcessError as error:
@@ -112,6 +112,11 @@ def _run_browser_workflow(url):
 def main():
     with TemporaryDirectory(prefix="workflow-gallery-", dir=ROOT) as temporary:
         project = Path(temporary)
+        favorite_workflow_name = "offline-ticket-triage"
+        fixture = ROOT / "workflows" / f"{favorite_workflow_name}.yaml"
+        workflows = project / "workflows"
+        workflows.mkdir()
+        (workflows / fixture.name).write_bytes(fixture.read_bytes())
         port = _free_port()
         url = f"http://127.0.0.1:{port}/"
         server = subprocess.Popen(
@@ -132,8 +137,13 @@ def main():
                 sleep(0.05)
             else:
                 raise RuntimeError("Studio 服务未能打开工作流画布")
+            status, body = _request(url, "POST", "/api/workflow-favorites", {
+                "kind": "workflow", "name": favorite_workflow_name, "favorite": True,
+            })
+            if status != 200:
+                raise RuntimeError(f"无法为首页收藏冒烟准备工作流：HTTP {status}")
             _run_starter_workflow(url)
-            _run_browser_workflow(url)
+            _run_browser_workflow(url, favorite_workflow_name)
         finally:
             server.terminate()
             try:

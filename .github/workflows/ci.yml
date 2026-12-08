@@ -35,7 +35,19 @@ jobs:
         run: python scripts/smoke_conditional_branches.py
       - name: Smoke test ordered list iteration
         run: python examples/list_iteration/smoke.py
+      - name: Install Chromium for workflow browser smoke on Ubuntu
+        if: runner.os == 'Linux'
+        run: npx --yes playwright install --with-deps chromium
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/playwright-browsers
+      - name: Install Chromium for workflow browser smoke on Windows
+        if: runner.os == 'Windows'
+        run: npx --yes playwright install chromium
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/playwright-browsers
       - name: Smoke test workflow starter creation and execution
         run: python scripts/smoke_workflow_starters.py
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/playwright-browsers
       - name: Smoke test workflow favorites
         run: python scripts/smoke_workflow_favorites.py

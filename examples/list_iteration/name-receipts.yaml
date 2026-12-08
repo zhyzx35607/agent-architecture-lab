@@ -1,0 +1,19 @@
+name: 名单回执
+nodes:
+  - id: names_loop
+    type: list_iteration
+    label: 逐项生成登记回执
+    items: names
+    item_variable: name
+    subflow:
+      name: 姓名登记回执
+      nodes:
+        - id: receipt
+          type: output
+          label: 登记回执
+          template: |-
+            第 {{iteration_index}} 项：{{name}}，已收到登记信息。
+      edges: []
+    x: 340
+    y: 180
+edges: []

@@ -5,7 +5,7 @@
 <title>填写工作流</title>
 <style>
 :root{color-scheme:light;--ink:#172521;--muted:#61716b;--line:#d7e1dc;--paper:#fff;--canvas:#f3f6f4;--green:#166b54;--red:#a33e43}
-*{box-sizing:border-box}body{margin:0;background:var(--canvas);color:var(--ink);font:16px/1.55 "DM Sans",system-ui,sans-serif}header{background:#132c25;color:white;padding:22px max(20px,calc((100% - 720px)/2))}header p{margin:0;color:#bdcec6;font-size:13px}header h1{margin:3px 0 0;font-size:23px}main{max-width:720px;margin:24px auto;padding:0 16px 40px}.card{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:clamp(18px,4vw,30px)}form{display:grid;gap:18px}label{display:grid;gap:7px;font-weight:650}label small{font-weight:400;color:var(--muted)}input,select,button{font:inherit;color:inherit;border:1px solid var(--line);border-radius:7px;padding:11px 12px;background:#fff}input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid #8dcab2;outline-offset:1px}button{cursor:pointer}.primary{background:var(--green);border-color:var(--green);color:#fff;font-weight:650}button:disabled{opacity:.6;cursor:wait}[role=alert]{margin:0;color:var(--red)}.muted{color:var(--muted)}#status{min-height:1.5em;margin:12px 0 0}#status.error{color:var(--red)}@media(max-width:520px){header{padding:18px 20px}main{margin-top:14px}}
+*{box-sizing:border-box}body{margin:0;background:var(--canvas);color:var(--ink);font:16px/1.55 "DM Sans",system-ui,sans-serif}header{background:#132c25;color:white;padding:22px max(20px,calc((100% - 720px)/2))}header p{margin:0;color:#bdcec6;font-size:13px}header h1{margin:3px 0 0;font-size:23px}main{max-width:720px;margin:24px auto;padding:0 16px 40px}.card{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:clamp(18px,4vw,30px)}form{display:grid;gap:18px}label{display:grid;gap:7px;font-weight:650}label small{font-weight:400;color:var(--muted)}input,select,textarea,button{font:inherit;color:inherit;border:1px solid var(--line);border-radius:7px;padding:11px 12px;background:#fff}textarea{resize:vertical;min-height:150px}input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible{outline:3px solid #8dcab2;outline-offset:1px}button{cursor:pointer}.primary{background:var(--green);border-color:var(--green);color:#fff;font-weight:650}button:disabled{opacity:.6;cursor:wait}[role=alert]{margin:0;color:var(--red)}.muted{color:var(--muted)}#status{min-height:1.5em;margin:12px 0 0}#status.error{color:var(--red)}@media(max-width:520px){header{padding:18px 20px}main{margin-top:14px}}
 </style>
 <header><p>工作流</p><h1 id="workflow-title">填写运行表单</h1></header>
 <main><section class="card"><form id="run-form"><p class="muted">正在载入填写表单…</p></form><p id="status" role="status" aria-live="polite"></p></section></main>
@@ -45,9 +45,13 @@ async function loadWorkflowForm() {
       control.add(new Option("请选择", ""));
       for (const option of field.options || []) control.add(new Option(option, option));
     } else {
-      control = document.createElement("input");
-      control.type = field.type === "number" ? "number" : "text";
-      if (field.type === "number") control.step = inputInfo.type === "integer" ? "1" : "any";
+      control = document.createElement(field.type === "textarea" ? "textarea" : "input");
+      if (field.type !== "textarea") {
+        control.type = field.type === "number" ? "number" : "text";
+        if (field.type === "number") control.step = inputInfo.type === "integer" ? "1" : "any";
+      } else {
+        control.rows = 8;
+      }
     }
     control.name = field.input;
     control.required = inputInfo.required;
@@ -88,7 +92,8 @@ async function loadWorkflowForm() {
         }
       }
       submit.disabled = true;
-      const runResponse = await fetch(`/api/workflow-forms/${encodeURIComponent(workflowFormName)}/runs`, {
+      const runUrl = workflowFormDefinition.run_url || `/api/workflow-forms/${encodeURIComponent(workflowFormName)}/runs`;
+      const runResponse = await fetch(runUrl, {
         method: "POST",
         headers: {"Content-Type": "application/json"},
         body: JSON.stringify({inputs: values})

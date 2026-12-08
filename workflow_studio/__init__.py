@@ -13,7 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from io import StringIO
 from pathlib import Path
 from time import perf_counter
-from urllib.parse import parse_qs, unquote, urlsplit
+from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 import yaml
 
@@ -35,6 +35,7 @@ from agent_architecture_lab.workflow_canvas import (
     validate_workflow as validate_canvas_workflow,
 )
 from agent_architecture_lab.workflow_canvas.engine import ApprovalRequired
+from agent_architecture_lab.workflow_canvas.store import CanvasWorkflowStore
 from agent_architecture_lab.workflow_compare import ComparisonStore
 from agent_architecture_lab.workflow_gallery import (
     list_workflows as list_gallery_workflows,
@@ -56,6 +57,22 @@ _TEXT_SUFFIXES = {"", ".cfg", ".csv", ".ini", ".json", ".md", ".py", ".rst",
                   ".toml", ".txt", ".yaml", ".yml"}
 _IGNORED_DIRS = {".git", ".pytest_cache", "__pycache__", "node_modules", "target",
                  ".venv", "venv"}
+_CANVAS_FORM_PREFIX = "canvas-"
+
+
+def _canvas_form_inputs(workflow):
+    """Find root input names used as list sources in a canvas workflow."""
+    node_ids = {node["id"] for node in workflow.get("nodes", [])}
+    names = []
+    for node in workflow.get("nodes", []):
+        if node.get("type") != "list_iteration":
+            continue
+        source = node.get("items", "")
+        if source.startswith("input."):
+            source = source.removeprefix("input.")
+        if "." not in source and source not in node_ids:
+            names.append(source)
+    return list(dict.fromkeys(names))
 
 
 def validate_workflow(workflow):
@@ -315,6 +332,7 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
     batches = {}
     batch_runs = {}
     full_runs = {}
+    canvas_workflows = CanvasWorkflowStore(root)
     canvas_runs = HumanApprovalRunStore(root)
     forms = WorkflowFormStore(root)
     for record in initial_full_runs or ():
@@ -358,6 +376,42 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                 result.pop(key, None)
             result["workflow"] = record["workflow"]
         return result
+
+    def ensure_canvas_form(name, workflow):
+        input_names = _canvas_form_inputs(workflow)
+        if not input_names:
+            return
+        form_name = _CANVAS_FORM_PREFIX + name
+        previous = {field.get("input"): field for field in forms.get(form_name)["fields"]}
+        fields = []
+        for input_name in input_names:
+            saved = previous.get(input_name, {})
+            field = {
+                "input": input_name,
+                "type": "textarea",
+                "label": saved.get("label") or ("名单" if len(input_names) == 1 else input_name),
+                "description": saved.get("description") or "每行填写一项，工作流会按顺序逐项处理。",
+            }
+            if "default" in saved:
+                field["default"] = saved["default"]
+            fields.append(field)
+        parameters = {input_name: {"type": "string", "required": False}
+                      for input_name in input_names}
+        forms.save(form_name, {"parameters": parameters}, input_names, fields)
+
+    def create_canvas_run(workflow, inputs):
+        now = datetime.now(timezone.utc).isoformat()
+        run_id = uuid.uuid4().hex
+        record = {
+            "id": run_id, "workflow": workflow["name"], "workflowDefinition": workflow,
+            "inputs": deepcopy(inputs), "status": "queued", "createdAt": now,
+            "updatedAt": now, "events": [], "outputs": {}, "error": "",
+            "pending_approval": None, "checkpoint": None,
+        }
+        with state_lock:
+            canvas_runs.save(record)
+        start_canvas_job(run_id)
+        return record
 
     def run_canvas_job(run_id, checkpoint=None):
         with state_lock:
@@ -508,7 +562,18 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                 self._send(200, "text/javascript; charset=utf-8", _FORM_EDITOR_JS.read_bytes())
             elif route.path.startswith("/forms/"):
                 name = unquote(route.path.removeprefix("/forms/"))
-                if not _WORKFLOW_NAME.fullmatch(name):
+                if name.startswith(_CANVAS_FORM_PREFIX):
+                    canvas_name = name.removeprefix(_CANVAS_FORM_PREFIX)
+                    try:
+                        canvas_workflows.load(canvas_name)
+                    except (FileNotFoundError, ValueError):
+                        self._json(404, {"error": "未找到已保存的画布工作流"})
+                    else:
+                        if not forms.get(name)["fields"]:
+                            self._json(404, {"error": "此工作流尚未配置运行表单"})
+                        else:
+                            self._send(200, "text/html; charset=utf-8", _FORM_HTML.read_bytes())
+                elif not _WORKFLOW_NAME.fullmatch(name):
                     self._json(400, {"error": "工作流名称无效"})
                 elif not self._saved_workflow_or_missing(name):
                     self._json(404, {"error": "未找到已保存的工作流"})
@@ -535,6 +600,23 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                     ),
                     "inputs": {"order": {"id": "ORD-1001", "total": 1680}},
                 })
+            elif route.path == "/api/canvas/list-iteration-example":
+                self._json(200, {
+                    "workflow": load_canvas_workflow(
+                        Path(__file__).parents[1] / "examples" / "list_iteration" / "name-receipts.yaml"
+                    ),
+                    "inputs": {"names": "林澄\n周可\n陈晓"},
+                })
+            elif route.path == "/api/canvas/workflows":
+                self._json(200, canvas_workflows.list())
+            elif route.path.startswith("/api/canvas/workflows/"):
+                name = unquote(route.path.removeprefix("/api/canvas/workflows/"))
+                try:
+                    workflow = canvas_workflows.load(name)
+                except (FileNotFoundError, ValueError):
+                    self._json(404, {"error": "未找到已保存的画布工作流"})
+                else:
+                    self._json(200, workflow)
             elif route.path == "/api/canvas/runs":
                 with state_lock:
                     records = canvas_runs.list()
@@ -611,6 +693,11 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                 elif route.path.startswith("/api/workflow-forms/") and route.path.endswith("/runs"):
                     name = unquote(route.path.removeprefix("/api/workflow-forms/").removesuffix("/runs").rstrip("/"))
                     self._run_workflow_form(name, payload)
+                elif route.path.startswith("/api/canvas/workflows/") and route.path.endswith("/runs"):
+                    name = unquote(route.path.removeprefix("/api/canvas/workflows/").removesuffix("/runs").rstrip("/"))
+                    self._run_canvas_workflow_form(name, payload)
+                elif route.path == "/api/canvas/workflows":
+                    self._save_canvas_workflow(payload)
                 elif route.path.startswith("/api/workflow-forms/"):
                     self._save_workflow_form(unquote(route.path.removeprefix("/api/workflow-forms/")), payload)
                 elif route.path == "/api/run":
@@ -694,6 +781,22 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
             return path.is_file() and not path.is_symlink()
 
         def _get_workflow_form(self, name):
+            if name.startswith(_CANVAS_FORM_PREFIX):
+                canvas_name = name.removeprefix(_CANVAS_FORM_PREFIX)
+                try:
+                    workflow = canvas_workflows.load(canvas_name)
+                except (FileNotFoundError, ValueError):
+                    self._json(404, {"error": "未找到已保存的画布工作流"})
+                    return
+                input_names = _canvas_form_inputs(workflow)
+                config = forms.get(name)
+                inputs = [{"name": input_name, "type": "string", "required": False,
+                           "description": "每行填写一项，工作流会按顺序逐项处理。"}
+                          for input_name in input_names]
+                run_url = f"/api/canvas/workflows/{quote(canvas_name, safe='')}/runs"
+                self._json(200, {"name": name, "workflow": workflow, "inputs": inputs,
+                                 "fields": config["fields"], "run_url": run_url})
+                return
             if not self._saved_workflow_or_missing(name):
                 self._json(404, {"error": "未找到已保存的工作流"})
                 return
@@ -716,6 +819,19 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
         def _save_workflow_form(self, name, payload):
             if not isinstance(payload, dict) or not isinstance(payload.get("fields"), list):
                 raise TypeError("请提供表单字段列表")
+            if name.startswith(_CANVAS_FORM_PREFIX):
+                canvas_name = name.removeprefix(_CANVAS_FORM_PREFIX)
+                try:
+                    workflow = canvas_workflows.load(canvas_name)
+                except (FileNotFoundError, ValueError):
+                    self._json(404, {"error": "未找到已保存的画布工作流"})
+                    return
+                input_names = _canvas_form_inputs(workflow)
+                parameters = {input_name: {"type": "string", "required": False}
+                              for input_name in input_names}
+                result = forms.save(name, {"parameters": parameters}, input_names, payload["fields"])
+                self._json(200, result)
+                return
             if not self._saved_workflow_or_missing(name):
                 self._json(404, {"error": "请先保存工作流"})
                 return
@@ -761,6 +877,27 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                 with state_lock:
                     record.update(status="error", error=message[:500])
             self._json(201, {"run_id": run_id, "result_url": f"/runs/{run_id}"})
+
+        def _run_canvas_workflow_form(self, name, payload):
+            if not isinstance(payload, dict):
+                raise TypeError("请填写运行表单")
+            try:
+                workflow = canvas_workflows.load(name)
+            except (FileNotFoundError, ValueError):
+                self._json(404, {"error": "未找到已保存的画布工作流"})
+                return
+            form_name = _CANVAS_FORM_PREFIX + name
+            config = forms.get(form_name)
+            input_names = _canvas_form_inputs(workflow)
+            if not config["fields"] or not input_names:
+                self._json(409, {"error": "此画布工作流尚未配置运行表单"})
+                return
+            parameters = {input_name: {"type": "string", "required": False}
+                          for input_name in input_names}
+            inputs = map_form_inputs({"parameters": parameters}, input_names,
+                                     config["fields"], payload.get("inputs", {}))
+            record = create_canvas_run(workflow, inputs)
+            self._json(201, {"run_id": record["id"], "result_url": f"/runs/{record['id']}"})
 
         def _save_workflow(self, payload):
             if not isinstance(payload, dict):
@@ -842,18 +979,16 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
             inputs = payload.get("inputs", {})
             if not isinstance(inputs, dict):
                 raise TypeError("工作流输入必须是 JSON 对象")
-            now = datetime.now(timezone.utc).isoformat()
-            run_id = uuid.uuid4().hex
-            record = {
-                "id": run_id, "workflow": workflow["name"], "workflowDefinition": workflow,
-                "inputs": deepcopy(inputs), "status": "queued", "createdAt": now,
-                "updatedAt": now, "events": [], "outputs": {}, "error": "",
-                "pending_approval": None, "checkpoint": None,
-            }
-            with state_lock:
-                canvas_runs.save(record)
-            start_canvas_job(run_id)
+            record = create_canvas_run(workflow, inputs)
             self._json(202, canvas_run_view(record))
+
+        def _save_canvas_workflow(self, payload):
+            if not isinstance(payload, dict):
+                raise TypeError("请提供画布工作流名称和配置")
+            workflow = validate_canvas_workflow(payload.get("workflow"))
+            saved = canvas_workflows.save(payload.get("name"), workflow)
+            ensure_canvas_form(payload["name"], saved)
+            self._json(200, {"name": payload["name"]})
 
         def _decide_canvas_run(self, run_id, payload):
             if not _RUN_ID.fullmatch(run_id):
@@ -1173,7 +1308,7 @@ reload().catch(showError);
                 )
             body = f"""<!doctype html><html lang="zh-CN"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>工作流运行详情</title>
-<style>body{{font:15px/1.55 system-ui,sans-serif;max-width:900px;margin:32px auto;padding:0 18px;color:#172033}}a{{color:#2458b5}}section,.review{{border:1px solid #d7dfeb;border-radius:9px;padding:14px;margin:14px 0}}pre,textarea{{white-space:pre-wrap;overflow-wrap:anywhere;background:#f5f7fb;padding:12px;border-radius:6px;width:100%;box-sizing:border-box}}textarea{{min-height:150px;font:inherit}}button{{padding:9px 13px;border:1px solid #bcc8d9;border-radius:7px;background:white;cursor:pointer;margin:8px 8px 0 0}}button.primary{{background:#2458b5;color:white;border-color:#2458b5}}button.reject{{color:#a12f36}}.muted{{color:#65728a}}.error{{color:#a12f36}}.comparison{{border:1px solid #dce5f0;border-radius:8px;background:#f7f9fc;padding:10px;margin:8px 0;color:#34435e}}.comparison p{{margin:3px 0}}.comparison strong{{color:#192a45}}</style>
+<style>body{{font:15px/1.55 system-ui,sans-serif;max-width:900px;margin:32px auto;padding:0 18px;color:#172033}}a{{color:#2458b5}}section,.review{{border:1px solid #d7dfeb;border-radius:9px;padding:14px;margin:14px 0}}pre,textarea{{white-space:pre-wrap;overflow-wrap:anywhere;background:#f5f7fb;padding:12px;border-radius:6px;width:100%;box-sizing:border-box}}textarea{{min-height:150px;font:inherit}}button{{padding:9px 13px;border:1px solid #bcc8d9;border-radius:7px;background:white;cursor:pointer;margin:8px 8px 0 0}}button.primary{{background:#2458b5;color:white;border-color:#2458b5}}button.reject{{color:#a12f36}}.muted{{color:#65728a}}.error{{color:#a12f36}}.comparison{{border:1px solid #dce5f0;border-radius:8px;background:#f7f9fc;padding:10px;margin:8px 0;color:#34435e}}.comparison p{{margin:3px 0}}.comparison strong{{color:#192a45}}.iterations{{width:100%;border-collapse:collapse;margin-top:10px}}.iterations th,.iterations td{{border:1px solid #d7dfeb;padding:8px;text-align:left;vertical-align:top;white-space:pre-wrap;overflow-wrap:anywhere}}.iterations th{{background:#f5f7fb}}.iterations td:last-child{{min-width:220px}}</style>
 <p><a href="/canvas">返回工作流画布</a></p><h1 id="title">工作流运行</h1><p id="status" class="muted">{html.escape(initial_status)}</p><main id="content">{initial_content}</main>
 <script>
 const runId={run_id};
@@ -1201,8 +1336,12 @@ async function reload(){{
   const edit=node("button","修改后批准","primary");edit.addEventListener("click",()=>decide("approve",true));
   const reject=node("button","拒绝执行","reject");reject.addEventListener("click",()=>decide("reject"));review.append(message,approve,edit,reject);content.appendChild(review);
  }}
- for(const event of data.events||[]){{if(!event.step)continue;const section=node("section");section.appendChild(node("h2",`${{event.step}} · ${{statusLabel(event.status)}}`));
-  if(event.comparison){{const result=event.comparison;const comparison=node("div",undefined,"comparison");comparison.appendChild(node("p",`比较字段：${{result.field}}`));comparison.appendChild(node("p",`实际值：${{result.field_available===false?"未提供":display(result.actual)}}`));comparison.appendChild(node("p",`比较规则：${{operatorLabel(result.operator)}} ${{display(result.expected)}}`));comparison.appendChild(node("p",`判断结果：条件${{result.matched?"成立":"不成立"}}`));comparison.appendChild(node("p",`已选择：${{result.branch==="true"?"条件成立出口":"默认出口"}}`));section.appendChild(comparison);}}
+ const latestByStep=new Map();for(const event of data.events||[])if(event.step&&event.type!=="list_iteration_item")latestByStep.set(event.step,event);
+ for(const event of latestByStep.values()){{const section=node("section");section.appendChild(node("h2",`${{event.step}} · ${{statusLabel(event.status)}}`));
+  if(event.type==="list_iteration"){{const items=Array.isArray(event.iterations)?event.iterations:[];if(!items.length){{section.appendChild(node("p",event.status==="complete"?"无待处理项":"等待列表项开始处理。","muted"));}}
+   else{{const table=node("table",undefined,"iterations"),head=node("thead"),header=node("tr");for(const title of ["原始序号","输入","状态","输出"])header.appendChild(node("th",title));head.appendChild(header);table.appendChild(head);const body=node("tbody");
+    for(const item of items){{const row=node("tr");row.appendChild(node("td",item.index==null?"—":String(item.index)));row.appendChild(node("td",display(item.input)));row.appendChild(node("td",statusLabel(item.status)));row.appendChild(node("td",item.status==="error"?(item.error||"该项处理失败"):display(item.output!==undefined?item.output:item.outputs)));body.appendChild(row);}}table.appendChild(body);section.appendChild(table);}}}}
+  else if(event.comparison){{const result=event.comparison;const comparison=node("div",undefined,"comparison");comparison.appendChild(node("p",`比较字段：${{result.field}}`));comparison.appendChild(node("p",`实际值：${{result.field_available===false?"未提供":display(result.actual)}}`));comparison.appendChild(node("p",`比较规则：${{operatorLabel(result.operator)}} ${{display(result.expected)}}`));comparison.appendChild(node("p",`判断结果：条件${{result.matched?"成立":"不成立"}}`));comparison.appendChild(node("p",`已选择：${{result.branch==="true"?"条件成立出口":"默认出口"}}`));section.appendChild(comparison);}}
   else section.appendChild(node("pre",display(event.output)));
   content.appendChild(section);}}
  if(data.status==="running"||data.status==="queued")setTimeout(()=>reload().catch(showError),1200);

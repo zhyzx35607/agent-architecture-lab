@@ -10,10 +10,11 @@ from uuid import uuid4
 
 import yaml
 
-_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
-_FIELD_TYPES = {"text", "number", "select"}
+_NAME = re.compile(r"^[\w][\w-]{0,63}$")
+_FIELD_TYPES = {"text", "textarea", "number", "select"}
 _PARAMETER_TYPES = {
-    "text": {"string"}, "number": {"number", "integer"}, "select": {"string", "boolean"},
+    "text": {"string"}, "textarea": {"string"},
+    "number": {"number", "integer"}, "select": {"string", "boolean"},
 }
 _EXAMPLE = Path(__file__).with_name("example.yaml")
 _EXAMPLE_FILES = Path(__file__).with_name("examples")
@@ -46,7 +47,7 @@ def _validate_fields(workflow, input_names, fields):
         if name in seen:
             raise ValueError("表单字段不能重复映射同一工作流输入")
         if not isinstance(kind, str) or kind not in _FIELD_TYPES:
-            raise ValueError("表单字段类型必须是文本、数字或单选")
+            raise ValueError("表单字段类型必须是单行文本、多行文本、数字或单选")
         if not isinstance(label, str) or not label.strip():
             raise ValueError("请为每个表单字段填写名称")
         if not isinstance(description, str):
@@ -94,7 +95,7 @@ def _validate_fields(workflow, input_names, fields):
 
 
 def _validate_value(kind, value, label, options=None):
-    if kind == "text" and not isinstance(value, str):
+    if kind in {"text", "textarea"} and not isinstance(value, str):
         raise ValueError(f"“{label}”必须填写文字")
     if kind == "number" and (
         isinstance(value, bool) or not isinstance(value, (int, float)) or
@@ -206,7 +207,7 @@ def map_inputs(workflow, input_names, fields, values):
             mapped[name] = ""
             continue
         required = parameter.get("required", "default" not in parameter)
-        if required and field["type"] == "text" and value == "":
+        if required and field["type"] in {"text", "textarea"} and value == "":
             raise ValueError(f"请填写“{field['label']}”")
         kind = parameter.get("type", "string")
         if kind == "boolean" and field["type"] == "select":

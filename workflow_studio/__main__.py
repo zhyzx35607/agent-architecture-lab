@@ -85,10 +85,11 @@ def run_step(workflow_path, step_id, input_json, outputs_json, directory):
 
 def main():
     parser = argparse.ArgumentParser(
-        description="启动本地工作流编辑器，使用中文运行表单和连线画布执行工作流（支持条件分支）"
+        prog="workflow-studio",
+        description="启动本地工作流编辑器，使用运行表单和连线画布执行工作流（支持条件分支与顺序列表循环）"
     )
     commands = parser.add_subparsers(dest="command", required=True)
-    serve = commands.add_parser("serve", help="启动工作流编辑器和条件分支画布")
+    serve = commands.add_parser("serve", help="启动工作流编辑器和画布（支持条件分支与顺序列表循环）")
     serve.add_argument("--directory", type=Path, default=Path.cwd(),
                        help="工作流可读写文件的项目目录")
     serve.add_argument("--port", type=int, default=8766, help="本地服务端口（默认：8766）")
@@ -110,8 +111,11 @@ def main():
                       metavar="项目目录", help="该步骤可读写文件的项目目录")
     for command_parser in (parser, serve, batch, step):
         command_parser.formatter_class = ChineseHelpFormatter
+        command_parser._positionals.title = "命令"
         command_parser._optionals.title = "选项"
-        command_parser.add_argument("-h", "--help", action="help", help="显示帮助信息并退出")
+        for action in command_parser._actions:
+            if action.option_strings == ["-h", "--help"]:
+                action.help = "显示帮助信息并退出"
     args = parser.parse_args()
     try:
         if args.command == "run-csv":

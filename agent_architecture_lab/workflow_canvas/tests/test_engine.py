@@ -138,6 +138,96 @@ class WorkflowCanvasTests(unittest.TestCase):
         self.assertEqual(outputs["detailed"], "详情：1400")
         self.assertNotIn("standard", outputs)
 
+    def test_list_iteration_runs_subflow_in_input_order_and_reports_each_result(self):
+        workflow = {
+            "name": "逐项回执",
+            "nodes": [{
+                "id": "receipts",
+                "type": "list_iteration",
+                "items": "names",
+                "item_variable": "name",
+                "subflow": {
+                    "name": "生成回执",
+                    "nodes": [{
+                        "id": "receipt",
+                        "type": "output",
+                        "template": "第 {{iteration_index}} 项：{{name}}",
+                    }],
+                    "edges": [],
+                },
+            }],
+            "edges": [],
+        }
+        events = []
+        outputs = run_workflow(workflow, {"names": ["林青", "周宁", "陈禾"]}, events.append)
+
+        results = outputs["receipts"]
+        self.assertEqual([result["index"] for result in results], [1, 2, 3])
+        self.assertEqual([result["input"] for result in results], ["林青", "周宁", "陈禾"])
+        self.assertEqual([result["output"] for result in results], [
+            "第 1 项：林青", "第 2 项：周宁", "第 3 项：陈禾",
+        ])
+        completed = [event for event in events if event.get("type") == "list_iteration_item"
+                     and event["status"] == "complete"]
+        self.assertEqual([event["iteration"] for event in completed], [1, 2, 3])
+        self.assertEqual([event["input"] for event in completed], ["林青", "周宁", "陈禾"])
+        progress = [event for event in events if event.get("type") == "list_iteration"
+                    and "iterations" in event]
+        self.assertEqual(progress[0]["iterations"][0]["status"], "running")
+        self.assertEqual([row["status"] for row in progress[1]["iterations"]], ["complete"])
+        self.assertEqual(progress[-1]["status"], "complete")
+        self.assertEqual([row["index"] for row in progress[-1]["iterations"]], [1, 2, 3])
+
+        empty_events = []
+        empty = run_workflow(workflow, {"names": "\n  \n"}, empty_events.append)
+        self.assertEqual(empty["receipts"], [])
+        self.assertEqual(empty_events[-1]["message"], "无待处理项")
+
+        recoverable = {
+            **workflow,
+            "nodes": [{
+                **workflow["nodes"][0],
+                "subflow": {
+                    **workflow["nodes"][0]["subflow"],
+                    "nodes": [{
+                        "id": "receipt",
+                        "type": "output",
+                        "template": "{{name.receipt}}",
+                    }],
+                },
+            }],
+        }
+        partial = run_workflow(recoverable, {"names": [{}, {"receipt": "已处理"}]})["receipts"]
+        self.assertEqual([result["status"] for result in partial], ["error", "complete"])
+        self.assertEqual(partial[0]["input"], {})
+        self.assertIn("references unavailable value", partial[0]["error"])
+        self.assertEqual(partial[1]["output"], "已处理")
+
+    def test_list_iteration_rejects_nested_loop(self):
+        workflow = {
+            "name": "嵌套循环",
+            "nodes": [{
+                "id": "outer",
+                "type": "list_iteration",
+                "items": "names",
+                "item_variable": "name",
+                "subflow": {
+                    "name": "内层循环",
+                    "nodes": [{
+                        "id": "inner",
+                        "type": "list_iteration",
+                        "items": "names",
+                        "item_variable": "child",
+                        "subflow": {"name": "不可用", "nodes": [], "edges": []},
+                    }],
+                    "edges": [],
+                },
+            }],
+            "edges": [],
+        }
+        with self.assertRaisesRegex(ValueError, "不支持嵌套循环"):
+            validate_workflow(workflow)
+
     def test_legacy_false_exit_still_runs_its_existing_application_route(self):
         workflow = load_workflow(ROOT / "conditional_branches_example.yaml")
         events = []

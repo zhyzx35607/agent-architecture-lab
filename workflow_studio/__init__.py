@@ -34,7 +34,7 @@ from agent_architecture_lab.workflow_canvas import (
 from agent_architecture_lab.workflow_canvas import (
     validate_workflow as validate_canvas_workflow,
 )
-from agent_architecture_lab.workflow_canvas.engine import ApprovalRequired
+from agent_architecture_lab.workflow_canvas.engine import ApprovalRequired, HumanEditRequired
 from agent_architecture_lab.workflow_canvas.store import CanvasWorkflowStore
 from agent_architecture_lab.workflow_compare import ComparisonStore
 from agent_architecture_lab.workflow_gallery import (
@@ -441,6 +441,18 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                         },
                         checkpoint={"step": event["step"], "outputs": deepcopy(current.get("outputs", {}))},
                     )
+                if event.get("status") == "pending_human_edit":
+                    original = deepcopy(event.get("output", {}))
+                    current.update(
+                        status="pending_human_edit",
+                        pending_human_edit={
+                            "step": event["step"],
+                            "instructions": event.get("instructions", ""),
+                            "original": original,
+                            "fields": deepcopy(original),
+                        },
+                        checkpoint={"step": event["step"], "outputs": deepcopy(current.get("outputs", {}))},
+                    )
                 current["updatedAt"] = datetime.now(timezone.utc).isoformat()
                 canvas_runs.save(current)
 
@@ -464,6 +476,24 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                         outputs=deepcopy(pending.outputs),
                         pending_approval={"step": pending.step, "instructions": pending.instructions,
                                           "fields": deepcopy(pending.fields)},
+                        checkpoint={"step": pending.step, "outputs": deepcopy(pending.outputs)},
+                        updatedAt=datetime.now(timezone.utc).isoformat(),
+                    )
+                    canvas_runs.save(current)
+        except HumanEditRequired as pending:
+            with state_lock:
+                current = canvas_runs.get(run_id)
+                if current is not None:
+                    original = deepcopy(pending.fields)
+                    current.update(
+                        status="pending_human_edit",
+                        outputs=deepcopy(pending.outputs),
+                        pending_human_edit={
+                            "step": pending.step,
+                            "instructions": pending.instructions,
+                            "original": original,
+                            "fields": deepcopy(original),
+                        },
                         checkpoint={"step": pending.step, "outputs": deepcopy(pending.outputs)},
                         updatedAt=datetime.now(timezone.utc).isoformat(),
                     )
@@ -592,6 +622,10 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
             elif route.path == "/api/canvas/human-approval-example":
                 self._json(200, load_canvas_workflow(
                     Path(__file__).parents[1] / "agent_architecture_lab" / "workflow_canvas" / "human_approval_example.yaml"
+                ))
+            elif route.path == "/api/canvas/human-edit-example":
+                self._json(200, load_canvas_workflow(
+                    Path(__file__).parents[1] / "examples" / "human_edit_step" / "notification-workflow.yaml"
                 ))
             elif route.path == "/api/canvas/conditional-branches-example":
                 self._json(200, {
@@ -994,43 +1028,71 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
             if not _RUN_ID.fullmatch(run_id):
                 self._json(400, {"error": "无效的运行编号"})
                 return
-            if not isinstance(payload, dict) or payload.get("action") not in {"approve", "reject"}:
-                raise ValueError("审核操作必须是 approve 或 reject")
+            if not isinstance(payload, dict) or payload.get("action") not in {"approve", "reject", "continue"}:
+                raise ValueError("操作必须是 approve、reject 或 continue")
             action = payload["action"]
             with state_lock:
                 record = canvas_runs.get(run_id)
                 if record is None:
                     self._json(404, {"error": "未找到运行记录"})
                     return
-                if record.get("status") != "pending_approval" or not record.get("pending_approval"):
-                    self._json(409, {"error": "此运行当前没有待审核内容"})
-                    return
-                pending = record["pending_approval"]
-                if action == "reject":
-                    record.update(status="rejected", decision={"action": "reject"},
-                                  pending_approval=None, checkpoint=None,
-                                  updatedAt=datetime.now(timezone.utc).isoformat())
-                    record.setdefault("events", []).append({
-                        "step": pending["step"], "type": "approval", "status": "rejected",
-                        "output": deepcopy(pending["fields"]),
-                    })
-                    canvas_runs.save(record)
-                    response = canvas_run_view(record)
-                else:
-                    fields = payload.get("fields", pending["fields"])
+                if record.get("status") == "pending_human_edit" and record.get("pending_human_edit"):
+                    pending = record["pending_human_edit"]
+                    if action != "continue":
+                        raise ValueError("人工编辑内容请使用 continue 操作")
+                    fields = payload.get("fields")
                     if not isinstance(fields, dict) or set(fields) != set(pending["fields"]):
-                        raise ValueError("批准内容必须包含全部且仅包含待审核字段")
+                        raise ValueError("提交内容必须包含全部且仅包含待编辑字段")
                     json.dumps(fields, ensure_ascii=False)
-                    checkpoint = record.get("checkpoint") or {"step": pending["step"], "outputs": record.get("outputs", {})}
-                    checkpoint = {**checkpoint, "approved_fields": deepcopy(fields)}
-                    record.update(status="running", decision={"action": "approve", "fields": deepcopy(fields)},
-                                  pending_approval=None, checkpoint=checkpoint, error="",
-                                  updatedAt=datetime.now(timezone.utc).isoformat())
+                    checkpoint = record.get("checkpoint") or {
+                        "step": pending["step"], "outputs": record.get("outputs", {})
+                    }
+                    checkpoint = {
+                        **checkpoint,
+                        "submitted_fields": deepcopy(fields),
+                        "original_fields": deepcopy(pending["original"]),
+                    }
+                    record.update(
+                        status="running",
+                        decision={"action": "continue", "original_fields": deepcopy(pending["original"]),
+                                  "fields": deepcopy(fields)},
+                        pending_human_edit=None, checkpoint=checkpoint, error="",
+                        updatedAt=datetime.now(timezone.utc).isoformat(),
+                    )
                     canvas_runs.save(record)
                     response = canvas_run_view(record)
-            if action == "approve":
+                elif record.get("status") != "pending_approval" or not record.get("pending_approval"):
+                    self._json(409, {"error": "此运行当前没有可处理的人工步骤"})
+                    return
+                elif action not in {"approve", "reject"}:
+                    raise ValueError("待审核内容请使用 approve 或 reject 操作")
+                else:
+                    pending = record["pending_approval"]
+                    if action == "reject":
+                        record.update(status="rejected", decision={"action": "reject"},
+                                      pending_approval=None, checkpoint=None,
+                                      updatedAt=datetime.now(timezone.utc).isoformat())
+                        record.setdefault("events", []).append({
+                            "step": pending["step"], "type": "approval", "status": "rejected",
+                            "output": deepcopy(pending["fields"]),
+                        })
+                        canvas_runs.save(record)
+                        response = canvas_run_view(record)
+                    else:
+                        fields = payload.get("fields", pending["fields"])
+                        if not isinstance(fields, dict) or set(fields) != set(pending["fields"]):
+                            raise ValueError("批准内容必须包含全部且仅包含待审核字段")
+                        json.dumps(fields, ensure_ascii=False)
+                        checkpoint = record.get("checkpoint") or {"step": pending["step"], "outputs": record.get("outputs", {})}
+                        checkpoint = {**checkpoint, "approved_fields": deepcopy(fields)}
+                        record.update(status="running", decision={"action": "approve", "fields": deepcopy(fields)},
+                                      pending_approval=None, checkpoint=checkpoint, error="",
+                                      updatedAt=datetime.now(timezone.utc).isoformat())
+                        canvas_runs.save(record)
+                        response = canvas_run_view(record)
+            if action in {"approve", "continue"}:
                 start_canvas_job(run_id, checkpoint)
-            self._json(202 if action == "approve" else 200, response)
+            self._json(202 if action in {"approve", "continue"} else 200, response)
 
         def _saved_workflow(self, name):
             if not isinstance(name, str) or not _WORKFLOW_NAME.fullmatch(name):
@@ -1233,78 +1295,25 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
             import html
 
             run_id = json.dumps(record["id"])
-            pending = record.get("pending_approval")
+            pending = record.get("pending_human_edit") or record.get("pending_approval")
+            editing = bool(record.get("pending_human_edit"))
             initial_content = ""
             initial_status = "运行详情正在加载。"
             if pending:
-                initial_status = "状态：待人工确认"
-                fields = "".join(
-                    f'<label for="field-{html.escape(name, quote=True)}">{html.escape(name)}</label>'
-                    f'<textarea id="field-{html.escape(name, quote=True)}">'
-                    f'{html.escape(value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, indent=2))}'
-                    f"</textarea>"
-                    for name, value in pending["fields"].items()
-                )
+                initial_status = "状态：待人工编辑" if editing else "状态：待人工确认"
+                fields = []
+                for name, value in pending["fields"].items():
+                    field_id = html.escape(name, quote=True)
+                    display = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, indent=2)
+                    fields.append(f'<label for="field-{field_id}">{html.escape(name)}</label>')
+                    if editing:
+                        original = pending.get("original", pending["fields"]).get(name)
+                        original = original if isinstance(original, str) else json.dumps(original, ensure_ascii=False, indent=2)
+                        fields.append(f'<h3>原始内容</h3><pre class="original">{html.escape(original)}</pre>')
+                    fields.append(f'<textarea id="field-{field_id}">{html.escape(display)}</textarea>')
                 initial_content = (
-                    '<section class="review"><h2>待审核内容</h2>'
-                    f'<p>{html.escape(pending["instructions"])}</p>{fields}</section>'
-                )
-            body = f"""<!doctype html><html lang="zh-CN"><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>工作流运行详情</title>
-<style>body{{font:15px/1.55 system-ui,sans-serif;max-width:900px;margin:32px auto;padding:0 18px;color:#172033}}a{{color:#2458b5}}section,.review{{border:1px solid #d7dfeb;border-radius:9px;padding:14px;margin:14px 0}}pre,textarea{{white-space:pre-wrap;overflow-wrap:anywhere;background:#f5f7fb;padding:12px;border-radius:6px;width:100%;box-sizing:border-box}}textarea{{min-height:150px;font:inherit}}button{{padding:9px 13px;border:1px solid #bcc8d9;border-radius:7px;background:white;cursor:pointer;margin:8px 8px 0 0}}button.primary{{background:#2458b5;color:white;border-color:#2458b5}}button.reject{{color:#a12f36}}.muted{{color:#65728a}}.error{{color:#a12f36}}</style>
-<p><a href="/canvas">返回工作流画布</a></p><h1 id="title">工作流运行</h1><p id="status" class="muted">{html.escape(initial_status)}</p><main id="content">{initial_content}</main>
-<script>
-const runId={run_id};
-const statusEl=document.getElementById("status"), content=document.getElementById("content");
-function node(tag,text,cls){{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(cls)el.className=cls;return el;}}
-function display(value){{return typeof value==="string"?value:JSON.stringify(value,null,2);}}
-function statusLabel(status){{return ({{queued:"排队中",running:"运行中",pending_approval:"待人工确认",complete:"已完成",rejected:"已拒绝",error:"失败",skipped:"未执行（未选中分支）"}})[status]||status||"未知";}}
-async function reload(){{
- const response=await fetch(`/api/canvas/runs/${{runId}}`);const data=await response.json();
- if(!response.ok)throw new Error(data.error||"无法读取运行详情");
- document.getElementById("title").textContent=`${{data.workflow_name||data.workflow&&data.workflow.name||"工作流"}} · 运行详情`;
- statusEl.textContent=`状态：${{statusLabel(data.status)}}${{data.error?" · "+data.error:""}}`;
- content.replaceChildren();
- if(data.pending_approval){{
-  const review=node("section",undefined,"review");review.appendChild(node("h2",`待审核：${{data.pending_approval.step}}`));
-  review.appendChild(node("p",data.pending_approval.instructions));const fields={{}};
-  for(const [name,value] of Object.entries(data.pending_approval.fields)){{const label=node("label",name);label.htmlFor=`field-${{name}}`;const input=node("textarea");input.id=`field-${{name}}`;input.value=display(value);review.append(label,input);fields[name]={{input,original:value}};}}
-  const message=node("p","");message.className="error";
-  async function decide(action,includeFields=false){{try{{const payload={{action}};if(action==="approve"&&includeFields){{const values={{}};for(const [name,field] of Object.entries(fields)){{const text=field.input.value;values[name]=typeof field.original==="string"?text:JSON.parse(text);}}payload.fields=values;}}
-   const result=await fetch(`/api/canvas/runs/${{runId}}/decision`,{{method:"POST",headers:{{"Content-Type":"application/json"}},body:JSON.stringify(payload)}});
-   const responseBody=await result.json();if(!result.ok)throw new Error(responseBody.error||"审核失败");await reload();
-  }}catch(error){{message.textContent=error.message;}}}}
-  const approve=node("button","批准","primary");approve.addEventListener("click",()=>decide("approve"));
-  const edit=node("button","修改后批准","primary");edit.addEventListener("click",()=>decide("approve",true));
-  const reject=node("button","拒绝执行","reject");reject.addEventListener("click",()=>decide("reject"));review.append(message,approve,edit,reject);content.appendChild(review);
- }}
- for(const event of data.events||[]){{if(!event.step)continue;const section=node("section");section.appendChild(node("h2",`${{event.step}} · ${{statusLabel(event.status)}}`));section.appendChild(node("pre",display(event.output)));content.appendChild(section);}}
- if(data.status==="running"||data.status==="queued")setTimeout(()=>reload().catch(showError),1200);
-}}
-function showError(error){{statusEl.textContent=error.message;statusEl.className="error";}}
-reload().catch(showError);
-</script></html>"""
-            self._send(200, "text/html; charset=utf-8", body.encode("utf-8"))
-
-        def _canvas_run_detail(self, record):
-            import html
-
-            run_id = json.dumps(record["id"])
-            pending = record.get("pending_approval")
-            initial_content = ""
-            initial_status = "运行详情正在加载。"
-            if pending:
-                initial_status = "状态：待人工确认"
-                fields = "".join(
-                    f'<label for="field-{html.escape(name, quote=True)}">{html.escape(name)}</label>'
-                    f'<textarea id="field-{html.escape(name, quote=True)}">'
-                    f'{html.escape(value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, indent=2))}'
-                    f"</textarea>"
-                    for name, value in pending["fields"].items()
-                )
-                initial_content = (
-                    '<section class="review"><h2>待审核内容</h2>'
-                    f'<p>{html.escape(pending["instructions"])}</p>{fields}</section>'
+                    f'<section class="review"><h2>{"待编辑内容" if editing else "待审核内容"}</h2>'
+                    f'<p>{html.escape(pending["instructions"])}</p>{"".join(fields)}</section>'
                 )
             body = f"""<!doctype html><html lang="zh-CN"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>工作流运行详情</title>
@@ -1315,7 +1324,7 @@ const runId={run_id};
 const statusEl=document.getElementById("status"), content=document.getElementById("content");
 function node(tag,text,cls){{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(cls)el.className=cls;return el;}}
 function display(value){{return typeof value==="string"?value:JSON.stringify(value,null,2);}}
-function statusLabel(status){{return ({{queued:"排队中",running:"运行中",pending_approval:"待人工确认",complete:"已完成",rejected:"已拒绝",error:"失败",skipped:"未执行（未选中分支）"}})[status]||status||"未知";}}
+function statusLabel(status){{return ({{queued:"排队中",running:"运行中",pending_approval:"待人工确认",pending_human_edit:"待人工编辑",complete:"已完成",rejected:"已拒绝",error:"失败",skipped:"未执行（未选中分支）"}})[status]||status||"未知";}}
 function operatorLabel(operator){{return ({{equals:"等于",contains:"包含",greater_than:"大于"}})[operator]||operator;}}
 async function reload(){{
  const response=await fetch(`/api/canvas/runs/${{runId}}`);const data=await response.json();
@@ -1323,18 +1332,20 @@ async function reload(){{
  document.getElementById("title").textContent=`${{data.workflow_name||data.workflow&&data.workflow.name||"工作流"}} · 运行详情`;
  statusEl.textContent=`状态：${{statusLabel(data.status)}}${{data.error?" · "+data.error:""}}`;
  content.replaceChildren();
- if(data.pending_approval){{
-  const review=node("section",undefined,"review");review.appendChild(node("h2",`待审核：${{data.pending_approval.step}}`));
-  review.appendChild(node("p",data.pending_approval.instructions));const fields={{}};
-  for(const [name,value] of Object.entries(data.pending_approval.fields)){{const label=node("label",name);label.htmlFor=`field-${{name}}`;const input=node("textarea");input.id=`field-${{name}}`;input.value=display(value);review.append(label,input);fields[name]={{input,original:value}};}}
+ const editing=!!data.pending_human_edit,pending=data.pending_human_edit||data.pending_approval;
+ if(pending){{
+  const review=node("section",undefined,"review");review.appendChild(node("h2",`${{editing?"待人工编辑":"待人工确认"}}：${{pending.step}}`));
+  review.appendChild(node("p",pending.instructions));const fields={{}};
+  for(const [name,value] of Object.entries(pending.fields)){{const original=(pending.original||pending.fields)[name];const label=node("label",name);label.htmlFor=`field-${{name}}`;if(editing){{review.appendChild(node("h3","原始内容"));review.appendChild(node("pre",display(original),"original"));}}const input=node("textarea");input.id=`field-${{name}}`;input.value=display(value);review.append(label,input);fields[name]={{input,original}};}}
   const message=node("p","");message.className="error";
-  async function decide(action,includeFields=false){{try{{const payload={{action}};if(action==="approve"&&includeFields){{const values={{}};for(const [name,field] of Object.entries(fields)){{const text=field.input.value;values[name]=typeof field.original==="string"?text:JSON.parse(text);}}payload.fields=values;}}
+  async function decide(action,includeFields=false){{try{{const payload={{action}};if(includeFields){{const values={{}};for(const [name,field] of Object.entries(fields)){{const text=field.input.value;values[name]=typeof field.original==="string"?text:JSON.parse(text);}}payload.fields=values;}}
    const result=await fetch(`/api/canvas/runs/${{runId}}/decision`,{{method:"POST",headers:{{"Content-Type":"application/json"}},body:JSON.stringify(payload)}});
    const responseBody=await result.json();if(!result.ok)throw new Error(responseBody.error||"审核失败");await reload();
   }}catch(error){{message.textContent=error.message;}}}}
-  const approve=node("button","批准","primary");approve.addEventListener("click",()=>decide("approve"));
-  const edit=node("button","修改后批准","primary");edit.addEventListener("click",()=>decide("approve",true));
-  const reject=node("button","拒绝执行","reject");reject.addEventListener("click",()=>decide("reject"));review.append(message,approve,edit,reject);content.appendChild(review);
+  if(editing){{const next=node("button","继续执行","primary");next.addEventListener("click",()=>decide("continue",true));review.append(message,next);}}
+  else{{const approve=node("button","批准","primary");approve.addEventListener("click",()=>decide("approve"));
+   const edit=node("button","修改后批准","primary");edit.addEventListener("click",()=>decide("approve",true));
+   const reject=node("button","拒绝执行","reject");reject.addEventListener("click",()=>decide("reject"));review.append(message,approve,edit,reject);}}content.appendChild(review);
  }}
  const latestByStep=new Map();for(const event of data.events||[])if(event.step&&event.type!=="list_iteration_item")latestByStep.set(event.step,event);
  for(const event of latestByStep.values()){{const section=node("section");section.appendChild(node("h2",`${{event.step}} · ${{statusLabel(event.status)}}`));
@@ -1342,6 +1353,7 @@ async function reload(){{
    else{{const table=node("table",undefined,"iterations"),head=node("thead"),header=node("tr");for(const title of ["原始序号","输入","状态","输出"])header.appendChild(node("th",title));head.appendChild(header);table.appendChild(head);const body=node("tbody");
     for(const item of items){{const row=node("tr");row.appendChild(node("td",item.index==null?"—":String(item.index)));row.appendChild(node("td",display(item.input)));row.appendChild(node("td",statusLabel(item.status)));row.appendChild(node("td",item.status==="error"?(item.error||"该项处理失败"):display(item.output!==undefined?item.output:item.outputs)));body.appendChild(row);}}table.appendChild(body);section.appendChild(table);}}}}
   else if(event.comparison){{const result=event.comparison;const comparison=node("div",undefined,"comparison");comparison.appendChild(node("p",`比较字段：${{result.field}}`));comparison.appendChild(node("p",`实际值：${{result.field_available===false?"未提供":display(result.actual)}}`));comparison.appendChild(node("p",`比较规则：${{operatorLabel(result.operator)}} ${{display(result.expected)}}`));comparison.appendChild(node("p",`判断结果：条件${{result.matched?"成立":"不成立"}}`));comparison.appendChild(node("p",`已选择：${{result.branch==="true"?"条件成立出口":"默认出口"}}`));section.appendChild(comparison);}}
+  else if(event.type==="human_edit"&&event.status==="complete"){{section.appendChild(node("h3","原始内容"));section.appendChild(node("pre",display(event.original_output)));section.appendChild(node("h3","提交内容"));section.appendChild(node("pre",display(event.edited_output)));}}
   else section.appendChild(node("pre",display(event.output)));
   content.appendChild(section);}}
  if(data.status==="running"||data.status==="queued")setTimeout(()=>reload().catch(showError),1200);

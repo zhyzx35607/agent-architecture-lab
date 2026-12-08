@@ -27,7 +27,7 @@ nodes:
     x: 740
     y: 140
     path: 通知文件/系统维护通知.txt
-    template: '{{content}}'
+    template: '{{edit_notice.content}}'
 edges:
   - from: draft_notice
     to: edit_notice

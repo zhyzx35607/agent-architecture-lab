@@ -4,6 +4,7 @@ import json
 import math
 import os
 import re
+from copy import deepcopy
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from time import perf_counter
@@ -11,11 +12,12 @@ from time import perf_counter
 import yaml
 
 from shared_sdk.openai_stdlib import OpenAIClient
+from agent_architecture_lab.human_edit_step import validate_editable_fields
 
 _ID = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*$")
 _TEMPLATE = re.compile(r"\{\{\s*([A-Za-z][A-Za-z0-9_-]*(?:\.[A-Za-z][A-Za-z0-9_-]*)*)\s*\}\}")
 _TYPES = {"prompt", "tool", "router", "condition", "reviewer", "approval", "file_write", "output",
-          "list_iteration"}
+          "list_iteration", "human_edit"}
 _TOOLS = {"classify_ticket", "prepare_application"}
 _FIELD = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*(?:\.[A-Za-z][A-Za-z0-9_-]*)*$")
 _CONDITION_OPERATORS = {"equals", "greater_than", "contains"}
@@ -27,6 +29,17 @@ class ApprovalRequired(Exception):
 
     def __init__(self, step, instructions, fields, outputs):
         super().__init__(f"Workflow is waiting for approval at {step}")
+        self.step = step
+        self.instructions = instructions
+        self.fields = fields
+        self.outputs = outputs
+
+
+class HumanEditRequired(Exception):
+    """Raised with the original values and checkpoint when a workflow needs editing."""
+
+    def __init__(self, step, instructions, fields, outputs):
+        super().__init__(f"Workflow is waiting for human editing at {step}")
         self.step = step
         self.instructions = instructions
         self.fields = fields
@@ -76,6 +89,10 @@ def validate_workflow(workflow):
                     or any(not isinstance(field, str) or not _ID.fullmatch(field) for field in fields)
                     or len(fields) != len(set(fields))):
                 raise ValueError(f"Node {identifier} editable_fields must be a non-empty list of unique field names")
+        if kind == "human_edit":
+            if not isinstance(node.get("instructions"), str) or not node["instructions"].strip():
+                raise ValueError(f"人工编辑节点 {identifier} 需要填写说明文字")
+            validate_editable_fields(node.get("editable_fields"), identifier)
         if kind == "file_write":
             for field in ("path", "template"):
                 if not isinstance(node.get(field), str) or not node[field].strip():
@@ -420,13 +437,16 @@ def run_workflow(workflow, inputs=None, on_event=lambda event: None, *, workspac
         incoming_edges[edge["to"]].append(edge)
     outputs = {} if checkpoint is None else dict(checkpoint.get("outputs", {}))
     resume_step = None if checkpoint is None else checkpoint.get("step")
-    approved_fields = None if checkpoint is None else checkpoint.get("approved_fields")
+    resumed_fields = None if checkpoint is None else checkpoint.get(
+        "submitted_fields", checkpoint.get("approved_fields")
+    )
+    original_fields = None if checkpoint is None else checkpoint.get("original_fields")
     order = topological_order(workflow)
     if resume_step is not None:
         if resume_step not in nodes:
             raise ValueError("Approval checkpoint references a missing node")
-        if nodes[resume_step]["type"] != "approval" or not isinstance(approved_fields, dict):
-            raise ValueError("Approval checkpoint is invalid")
+        if nodes[resume_step]["type"] not in {"approval", "human_edit"} or not isinstance(resumed_fields, dict):
+            raise ValueError("Human checkpoint is invalid")
         order = order[order.index(resume_step):]
     model_client = None
 
@@ -470,9 +490,9 @@ def run_workflow(workflow, inputs=None, on_event=lambda event: None, *, workspac
             elif kind == "approval":
                 fields = node["editable_fields"]
                 if identifier == resume_step:
-                    if set(approved_fields) != set(fields):
+                    if set(resumed_fields) != set(fields):
                         raise ValueError(f"Approval for {identifier} must include exactly: {', '.join(fields)}")
-                    output = approved_fields
+                    output = resumed_fields
                 else:
                     review_fields = {}
                     for field in fields:
@@ -491,6 +511,26 @@ def run_workflow(workflow, inputs=None, on_event=lambda event: None, *, workspac
                         "output": review_fields, "instructions": node["instructions"],
                     })
                     raise ApprovalRequired(identifier, node["instructions"], review_fields, outputs)
+            elif kind == "human_edit":
+                fields = node["editable_fields"]
+                if identifier == resume_step:
+                    if set(resumed_fields) != set(fields):
+                        raise ValueError(f"人工编辑节点 {identifier} 必须提交全部且仅提交：{', '.join(fields)}")
+                    output = resumed_fields
+                    original_fields = original_fields or {}
+                else:
+                    original_fields = {}
+                    for field in fields:
+                        if field not in values:
+                            raise ValueError(f"人工编辑节点 {identifier} 找不到字段“{field}”")
+                        original_fields[field] = values[field]
+                    if not pause_on_approval:
+                        raise ValueError(f"人工编辑节点 {identifier} 需要可恢复的画布运行")
+                    on_event({
+                        "step": identifier, "type": kind, "status": "pending_human_edit",
+                        "output": deepcopy(original_fields), "instructions": node["instructions"],
+                    })
+                    raise HumanEditRequired(identifier, node["instructions"], original_fields, outputs)
             elif kind == "list_iteration":
                 source = node["items"]
                 items = _iteration_items(_field_value(source, values), identifier, source)
@@ -618,5 +658,8 @@ def run_workflow(workflow, inputs=None, on_event=lambda event: None, *, workspac
             event["message"] = "无待处理项"
         if kind == "list_iteration" and status == "complete":
             event["iterations"] = list(output)
+        if kind == "human_edit" and status == "complete":
+            event["original_output"] = deepcopy(original_fields or {})
+            event["edited_output"] = deepcopy(output)
         on_event(event)
     return outputs

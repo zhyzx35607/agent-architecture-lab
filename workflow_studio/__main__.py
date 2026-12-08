@@ -95,23 +95,29 @@ def main():
         help="启动工作流编辑器和画布（支持条件分支、列表循环与人工编辑）",
         description="启动本地工作流编辑器。运行到人工编辑节点时，可在运行详情修改内容并继续，下游节点会使用提交后的值。",
     )
-    serve.add_argument("--directory", type=Path, default=Path.cwd(),
+    serve.add_argument("--directory", type=Path, default=Path.cwd(), metavar="项目目录",
                        help="工作流可读写文件的项目目录")
-    serve.add_argument("--port", type=int, default=8766, help="本地服务端口（默认：8766）")
+    serve.add_argument("--port", type=int, default=8766, metavar="端口",
+                       help="本地服务端口（默认：8766）")
     batch = commands.add_parser("run-csv", help="按 CSV 每行运行已保存的工作流")
-    batch.add_argument("--workflow", type=Path, required=True, help="工作流 YAML 文件路径")
-    batch.add_argument("--csv", type=Path, required=True, help="输入 CSV 文件路径")
+    batch.add_argument("--workflow", type=Path, required=True, metavar="工作流文件",
+                       help="工作流 YAML 文件路径")
+    batch.add_argument("--csv", type=Path, required=True, metavar="输入CSV",
+                       help="输入 CSV 文件路径")
     batch.add_argument("--map", action="append", default=[], metavar="输入=列名",
                        help="将工作流输入对应到 CSV 列，可重复指定")
     batch.add_argument("--directory", type=Path, default=Path.cwd(),
                        metavar="项目目录", help="工作流步骤可读写文件的项目目录")
-    batch.add_argument("--output", type=Path, default=Path("batch-results.csv"),
+    batch.add_argument("--output", type=Path, default=Path("batch-results.csv"), metavar="结果文件",
                        help="CSV 结果文件路径（默认：batch-results.csv）")
     step = commands.add_parser("try-step", help="只执行工作流中的一个步骤")
-    step.add_argument("--workflow", type=Path, required=True, help="工作流 YAML 文件路径")
-    step.add_argument("--step", required=True, help="要执行的步骤 ID")
-    step.add_argument("--input-json", default="{}", help="工作流输入对象，例如 '{\"ticket\":\"发票重复扣款\"}'")
-    step.add_argument("--outputs-json", default="{}", help="前序工作流步骤的输出对象")
+    step.add_argument("--workflow", type=Path, required=True, metavar="工作流文件",
+                      help="工作流 YAML 文件路径")
+    step.add_argument("--step", required=True, metavar="步骤标识", help="要执行的步骤 ID")
+    step.add_argument("--input-json", default="{}", metavar="输入JSON",
+                      help="工作流输入对象，例如 '{\"ticket\":\"发票重复扣款\"}'")
+    step.add_argument("--outputs-json", default="{}", metavar="前序输出JSON",
+                      help="前序工作流步骤的输出对象")
     step.add_argument("--directory", type=Path, default=Path.cwd(),
                       metavar="项目目录", help="该步骤可读写文件的项目目录")
     for command_parser in (parser, serve, batch, step):

@@ -22,6 +22,12 @@ SOURCE_DATE = "2026年12月12日"
 TARGET_DATE = "2027年1月15日"
 
 
+class ChineseHelpFormatter(argparse.HelpFormatter):
+    def _format_usage(self, usage, actions, groups, prefix=None):
+        return super()._format_usage(usage, actions, groups,
+                                     prefix="用法：" if prefix is None else prefix)
+
+
 def _request(url, method="GET", path="/", payload=None):
     parsed = urlsplit(url)
     connection = HTTPConnection(parsed.hostname, parsed.port, timeout=5)
@@ -264,9 +270,17 @@ def _run_browser_smoke(url, root, workflow, inputs, target_date):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="验证工作流人工编辑节点的真实运行和浏览器操作")
+    parser = argparse.ArgumentParser(
+        description="验证工作流人工编辑节点的真实运行和浏览器操作",
+        formatter_class=ChineseHelpFormatter,
+    )
+    parser._optionals.title = "选项"
     parser.add_argument("--browser", action="store_true", help="额外使用 Playwright 操作真实画布和运行详情页")
-    parser.add_argument("--date", default=TARGET_DATE, help="提交到下游文件的通知日期（默认：2027年1月15日）")
+    parser.add_argument("--date", default=TARGET_DATE, metavar="日期",
+                        help="提交到下游文件的通知日期（默认：2027年1月15日）")
+    for action in parser._actions:
+        if action.option_strings == ["-h", "--help"]:
+            action.help = "显示帮助信息并退出"
     args = parser.parse_args()
     if not args.date.strip():
         parser.error("--date 不能为空")

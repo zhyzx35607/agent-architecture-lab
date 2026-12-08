@@ -29,6 +29,8 @@ jobs:
         run: python scripts/smoke_workflow_forms.py
       - name: Smoke test human approval and run recovery
         run: python scripts/smoke_human_approval.py
+      - name: Smoke test human editing and continuation
+        run: python scripts/smoke_human_edit_step.py
       - name: Smoke test conditional canvas branches
         run: python scripts/smoke_conditional_branches.py
       - name: Smoke test ordered list iteration

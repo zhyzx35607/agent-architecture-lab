@@ -7,6 +7,8 @@ on:
 jobs:
   verify:
     runs-on: ${{ matrix.os }}
+    env:
+      PYTHONUTF8: '1'
     strategy:
       fail-fast: false
       matrix:
@@ -20,8 +22,6 @@ jobs:
       - name: Install Workflow Studio YAML dependency
         run: python -m pip install -r workflow_studio/requirements.txt
       - name: Run all prototype unit tests and offline demos
-        env:
-          PYTHONUTF8: '1'
         run: python run_checks.py
       - name: Smoke test isolated workflow steps
         run: python -m workflow_studio.step_playground_smoke

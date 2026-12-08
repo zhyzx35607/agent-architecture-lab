@@ -61,3 +61,10 @@ class WorkflowGalleryTests(TestCase):
                 self.assertTrue(starter["purpose"] and starter["preview"])
                 self.assertTrue(starter["required_inputs"])
                 self.assertTrue(starter["input_examples"])
+
+            connection.request("GET", "/api/canvas/starters")
+            response = connection.getresponse()
+            self.assertEqual(response.status, 200)
+            legacy_starters = json.loads(response.read())
+            self.assertEqual({item["id"] for item in legacy_starters}, {item["id"] for item in starters})
+            self.assertTrue(all(item["description"] and item["inputs"] for item in legacy_starters))

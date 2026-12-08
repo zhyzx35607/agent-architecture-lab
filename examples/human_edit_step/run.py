@@ -37,9 +37,9 @@ def main():
     parser = argparse.ArgumentParser(description="保存并启动人工编辑通知示例",
                                      formatter_class=ChineseHelpFormatter)
     parser._optionals.title = "选项"
-    parser.add_argument("--url", default="http://127.0.0.1:8766",
+    parser.add_argument("--url", default="http://127.0.0.1:8766", metavar="服务地址",
                         help="Workflow Studio 地址（默认：http://127.0.0.1:8766）")
-    parser.add_argument("--name", default="human-edit-notification",
+    parser.add_argument("--name", default="human-edit-notification", metavar="工作流名称",
                         help="保存的工作流名称（默认：human-edit-notification）")
     parser.add_argument("--open", action="store_true", help="在默认浏览器打开运行详情")
     for action in parser._actions:

@@ -31,15 +31,16 @@ python examples/human_edit_step/run.py --url http://127.0.0.1:8766 --open
 
 ## 验证记录
 
-2026-12-08 在显式移除 `OPENAI_API_KEY` 的环境中运行了完整 HTTP 和浏览器冒烟检查：
-
-浏览器模式需要在当前 Python 环境安装 Playwright 和 Chromium；本次使用临时环境提供浏览器依赖。
+2026-12-08 在显式移除 `OPENAI_API_KEY` 的环境中运行了完整 HTTP 和浏览器冒烟检查。浏览器模式使用临时 Python 环境中的 Playwright 和本机缓存的 Chromium：
 
 ```console
-env -u OPENAI_API_KEY python3 -X utf8 scripts/smoke_human_edit_step.py --browser
+env -u OPENAI_API_KEY \
+  PYTHONPATH=/tmp/human-edit-playwright-venv/lib/python3.12/site-packages \
+  PLAYWRIGHT_BROWSERS_PATH=/root/.cache/ms-playwright \
+  python3 -X utf8 scripts/smoke_human_edit_step.py --browser
 ```
 
-HTTP 运行 `da14a3fc2c3045c7b66429b15e95ca48` 和浏览器运行 `4b1711e9ab9841528f073c2e86612288` 均从 `pending_human_edit` 完成。浏览器保存并重新打开画布后，`edit_notice` 仍存在；暂停详情的输入框显示原稿。原稿日期为 `2026年12月12日`，提交后为 `2027年1月15日`。两次运行都确认 `draft_notice` 只启动并完成一次、继续前没有通知文件；`edit_notice` 的运行详情原样保留原始和提交正文，`write_notice` 将提交正文逐字写入临时项目目录的 `通知文件/系统维护通知.txt`：
+HTTP 运行 `359dc36b1ed34ff1a83ba683a490ffce` 和浏览器运行 `21aa232aa10f4465bc2e131df7ee73b3` 均从 `pending_human_edit` 完成。浏览器保存并重新打开画布后，`edit_notice` 仍存在；暂停详情的输入框显示原稿。原稿日期为 `2026年12月12日`，提交后为 `2027年1月15日`。两次运行都确认 `draft_notice` 只启动并完成一次、继续前没有通知文件；`edit_notice` 的运行详情原样保留原始和提交正文，`write_notice` 将提交正文逐字写入临时项目目录的 `通知文件/系统维护通知.txt`：
 
 ```text
 【系统维护通知】

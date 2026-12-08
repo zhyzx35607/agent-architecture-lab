@@ -16,6 +16,12 @@ from workflow_studio import (
 )
 
 
+class ChineseHelpFormatter(argparse.HelpFormatter):
+    def _format_usage(self, usage, actions, groups, prefix=None):
+        return super()._format_usage(usage, actions, groups,
+                                     prefix="用法：" if prefix is None else prefix)
+
+
 def run_csv(workflow_path, csv_path, output_path, directory, mappings):
     workflow = load_workflow(workflow_path)
     with Path(csv_path).open(encoding="utf-8-sig", newline="") as stream:
@@ -92,7 +98,7 @@ def main():
     batch.add_argument("--map", action="append", default=[], metavar="输入=列名",
                        help="将工作流输入对应到 CSV 列，可重复指定")
     batch.add_argument("--directory", type=Path, default=Path.cwd(),
-                       help="工作流步骤可读写文件的项目目录")
+                       metavar="项目目录", help="工作流步骤可读写文件的项目目录")
     batch.add_argument("--output", type=Path, default=Path("batch-results.csv"),
                        help="CSV 结果文件路径（默认：batch-results.csv）")
     step = commands.add_parser("try-step", help="只执行工作流中的一个步骤")
@@ -101,7 +107,11 @@ def main():
     step.add_argument("--input-json", default="{}", help="工作流输入对象，例如 '{\"ticket\":\"发票重复扣款\"}'")
     step.add_argument("--outputs-json", default="{}", help="前序工作流步骤的输出对象")
     step.add_argument("--directory", type=Path, default=Path.cwd(),
-                      help="该步骤可读写文件的项目目录")
+                      metavar="项目目录", help="该步骤可读写文件的项目目录")
+    for command_parser in (parser, serve, batch, step):
+        command_parser.formatter_class = ChineseHelpFormatter
+        command_parser._optionals.title = "选项"
+        command_parser.add_argument("-h", "--help", action="help", help="显示帮助信息并退出")
     args = parser.parse_args()
     try:
         if args.command == "run-csv":

@@ -9,6 +9,8 @@
 .kind-approval .kind-icon{background:#fff0e8;color:#a65021}.kind-file_write .kind-icon{background:#e8f3e6;color:#34703b}.runs{max-height:430px}.history-list{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px}.history-item{font-size:11px;padding:5px 8px}.history-item.active{border-color:#3873d4;background:#edf4ff}.approval-panel{border:1px solid #e6c9b8;border-radius:8px;background:#fff9f5;padding:10px;margin:8px 0}.approval-panel h3{margin:0 0 6px;color:#8c431f;font-size:13px}.approval-panel p{font-size:12px;color:#61432f;line-height:1.5;white-space:pre-wrap;margin:0 0 9px}.approval-field{margin:8px 0}.approval-field label{display:block;font-size:12px;font-weight:600;margin-bottom:4px}.approval-field textarea{min-height:88px;resize:vertical}.approval-actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:9px}
 .kind-condition .kind-icon{background:#fff1dd;color:#a66608}
 .kind-list_iteration .kind-icon{background:#e8efff;color:#3559a7}
+.kind-human_edit .kind-icon{background:#e9f4ff;color:#2458b5}
+.human-edit-original{white-space:pre-wrap;overflow-wrap:anywhere;background:#fff;padding:8px;border:1px solid #eadfce;border-radius:6px;color:#47556d;font:12px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;margin:4px 0 8px}
 .iteration-table-wrap{overflow:auto;margin-top:8px}.iteration-table{width:100%;border-collapse:collapse;font-size:12px}.iteration-table th,.iteration-table td{border:1px solid #e1e6ef;padding:7px;text-align:left;vertical-align:top}.iteration-table th{background:#f5f7fb;color:#4b5870}.iteration-table td{white-space:pre-wrap;overflow-wrap:anywhere}.iteration-table .iteration-index{white-space:nowrap}
 </style>
 </head>
@@ -18,9 +20,9 @@
   <div class="workflow-title"><label for="workflowName" class="small">工作流名称</label><input class="field" id="workflowName" value="人工确认示例" aria-label="工作流名称"></div>
   <div class="toolbar">
     <select class="field" id="newNodeType" aria-label="新节点类型" style="width:auto">
-      <option value="prompt">提示</option><option value="tool">工具</option><option value="router">路由</option><option value="condition">条件</option><option value="reviewer">自动审核</option><option value="approval">人工确认</option><option value="file_write">写入文件</option><option value="list_iteration">列表循环</option><option value="output">输出</option>
+      <option value="prompt">提示</option><option value="tool">工具</option><option value="router">路由</option><option value="condition">条件</option><option value="reviewer">自动审核</option><option value="approval">人工确认</option><option value="human_edit">人工编辑</option><option value="file_write">写入文件</option><option value="list_iteration">列表循环</option><option value="output">输出</option>
     </select>
-    <button id="addNode">添加节点</button><button id="loadSample">加载支持工单示例</button><button id="loadConditionalSample">加载订单分流示例</button><button id="loadApprovalSample">加载人工确认示例</button><button class="primary" id="runWorkflow">运行工作流</button>
+    <button id="addNode">添加节点</button><button id="loadSample">加载支持工单示例</button><button id="loadConditionalSample">加载订单分流示例</button><button id="loadApprovalSample">加载人工确认示例</button><button id="loadHumanEditSample">加载人工编辑示例</button><button class="primary" id="runWorkflow">运行工作流</button>
   </div>
 </header>
 <div class="layout">
@@ -72,8 +74,8 @@
 </div>
 <script>
 (() => {
-  const types = ["prompt", "tool", "router", "condition", "reviewer", "approval", "file_write", "list_iteration", "output"];
-  const icons = {prompt:"✦", tool:"⌘", router:"⑂", condition:"?", reviewer:"✓", approval:"审", file_write:"写", list_iteration:"↻", output:"↗"};
+  const types = ["prompt", "tool", "router", "condition", "reviewer", "approval", "human_edit", "file_write", "list_iteration", "output"];
+  const icons = {prompt:"✦", tool:"⌘", router:"⑂", condition:"?", reviewer:"✓", approval:"审", human_edit:"改", file_write:"写", list_iteration:"↻", output:"↗"};
   const canvas = document.getElementById("canvas");
   const svg = document.getElementById("edges");
   const notice = document.getElementById("notice");
@@ -94,7 +96,7 @@
 
   function message(text, kind="") { notice.textContent = text; notice.className = "message" + (kind ? " " + kind : ""); }
   function defaults(type, id, x, y) {
-    const labels = {prompt:"提示",tool:"工具",router:"路由",condition:"条件",reviewer:"自动审核",approval:"人工确认",file_write:"写入文件",list_iteration:"列表循环",output:"输出"};
+    const labels = {prompt:"提示",tool:"工具",router:"路由",condition:"条件",reviewer:"自动审核",approval:"人工确认",human_edit:"人工编辑",file_write:"写入文件",list_iteration:"列表循环",output:"输出"};
     const base = {id, type, label:labels[type] || type, x, y};
     if (type === "prompt") return {...base, model:"gpt-4o-mini", template:"请总结这条支持工单：{{ticket}}"};
     if (type === "tool") return {...base, tool:"classify_ticket"};
@@ -102,6 +104,7 @@
     if (type === "condition") return {...base, field:"amount", operator:"greater_than", value:1000};
     if (type === "reviewer") return {...base, criteria:["category", "priority"]};
     if (type === "approval") return {...base, instructions:"请检查待执行内容，确认无误后批准。", editable_fields:["content"]};
+    if (type === "human_edit") return {...base, instructions:"请修改草稿内容后继续执行。", editable_fields:["content"]};
     if (type === "file_write") return {...base, path:"draft.txt", template:"{{input}}"};
     if (type === "list_iteration") return {...base, items:"names", item_variable:"name", subflow:{name:"逐项回执", nodes:[{id:"receipt", type:"output", label:"生成回执", template:"第 {{iteration_index}} 项：{{name}}，已收到。", x:80, y:100}], edges:[]}};
     return {...base, template:"工单处理结果：{{input}}"};
@@ -115,6 +118,7 @@
       node.type === "condition" ? `${node.field || "字段"} ${operatorLabel(node.operator)} ${safeText(node.value)}，否则走默认分支` :
       node.type === "reviewer" ? (node.criteria || "审核输入") :
       node.type === "approval" ? (node.instructions || "等待人工确认") :
+      node.type === "human_edit" ? (node.instructions || "等待人工编辑") :
       node.type === "file_write" ? (node.path || "写入文件") : (node.template || "输出模板");
     if (node.type === "list_iteration") return `逐项处理 ${node.items || "列表字段"} · ${node.item_variable || "item"}`;
     return String(detail).slice(0, 92);
@@ -187,7 +191,7 @@
     workflow.edges = workflow.edges.filter(edge => !(edge.from === node.id && sameBranch(edge.when, branch)));
     if (target) {
       const destination = nodeById(target);
-      const input = destination && destination.type === "approval" ? (destination.editable_fields || ["content"])[0] : "input";
+      const input = destination && ["approval", "human_edit"].includes(destination.type) ? (destination.editable_fields || ["content"])[0] : "input";
       workflow.edges.push({from:node.id, to:target, input, when:branch});
     }
     render();
@@ -273,7 +277,7 @@
     const node = nodeById(selectedId);
     workflowInspector.hidden = !!node; nodeInspector.hidden = !node;
     if (!node) { document.getElementById("inspectorTitle").textContent = "工作流输入"; return; }
-    const typeLabels = {prompt:"提示节点",tool:"工具节点",router:"路由节点",condition:"条件节点",reviewer:"自动审核节点",approval:"人工确认节点",file_write:"写入文件节点",list_iteration:"列表循环节点",output:"输出节点"};
+    const typeLabels = {prompt:"提示节点",tool:"工具节点",router:"路由节点",condition:"条件节点",reviewer:"自动审核节点",approval:"人工确认节点",human_edit:"人工编辑节点",file_write:"写入文件节点",list_iteration:"列表循环节点",output:"输出节点"};
     document.getElementById("inspectorTitle").textContent = typeLabels[node.type] || `${node.type} 节点`;
     nodeInspector.replaceChildren();
     addField("节点编号", "id", node.id);
@@ -327,6 +331,10 @@
       addField("审核说明", "instructions", node.instructions || "请检查待执行内容，确认无误后批准。", {textarea:true, rows:4});
       addField("可编辑字段（逗号分隔）", "editable_fields", node.editable_fields || ["content"], {textarea:true, rows:2, list:true});
       const hint = document.createElement("p"); hint.className = "small"; hint.textContent = "将上游输入映射到字段名（例如 content）。审核者可以修改这些值，再批准后继续运行。"; nodeInspector.appendChild(hint);
+    } else if (node.type === "human_edit") {
+      addField("编辑说明", "instructions", node.instructions || "请修改草稿内容后继续执行。", {textarea:true, rows:4});
+      addField("可编辑字段（逗号分隔）", "editable_fields", node.editable_fields || ["content"], {textarea:true, rows:2, list:true});
+      const hint = document.createElement("p"); hint.className = "small"; hint.textContent = "把上游内容映射到字段名（例如 content）。流程会暂停，保存原始内容；提交后，下游收到修改后的字段值。"; nodeInspector.appendChild(hint);
     } else if (node.type === "file_write") {
       addField("项目目录内的文件路径", "path", node.path || "draft.txt");
       addField("文件内容模板", "template", node.template || "{{input}}", {textarea:true, rows:5});
@@ -392,7 +400,7 @@
       row.append(source,port,when,remove); mappings.appendChild(row);
     });
     const addMap=document.createElement("button"); addMap.textContent="添加输入映射";
-    addMap.addEventListener("click",()=>{const source=workflow.nodes.find(item=>item.id!==node.id);if(!source){message("请先添加另一个节点，再创建输入映射。","error");return;}const fields=node.type==="approval"?node.editable_fields||["content"]:[];workflow.edges.push({from:source.id,to:node.id,input:fields.find(field=>!workflow.edges.some(edge=>edge.to===node.id&&edge.input===field))||"input"});render();});
+    addMap.addEventListener("click",()=>{const source=workflow.nodes.find(item=>item.id!==node.id);if(!source){message("请先添加另一个节点，再创建输入映射。","error");return;}const fields=["approval","human_edit"].includes(node.type)?node.editable_fields||["content"]:[];workflow.edges.push({from:source.id,to:node.id,input:fields.find(field=>!workflow.edges.some(edge=>edge.to===node.id&&edge.input===field))||"input"});render();});
     mappings.appendChild(addMap); nodeInspector.appendChild(mappings);
     const actions=document.createElement("div"); actions.className="inline";
     const remove=document.createElement("button"); remove.className="danger";remove.textContent="删除节点";remove.addEventListener("click",()=>{workflow.nodes=workflow.nodes.filter(item=>item.id!==node.id);workflow.edges=workflow.edges.filter(edge=>edge.from!==node.id&&edge.to!==node.id);selectedId=null;render();message(`已删除 ${node.id}。`);});
@@ -401,7 +409,7 @@
   function validateLocal() {
     const errors=[]; const ids=new Set();
     if(!workflow.nodes.length)errors.push("请至少添加一个节点。");
-    for(const node of workflow.nodes){if(!/^[A-Za-z][A-Za-z0-9_-]*$/.test(node.id||""))errors.push(`节点编号“${node.id}”必须以字母开头，且只能包含字母、数字、下划线或连字符。`);if(ids.has(node.id))errors.push(`节点编号重复：${node.id}。`);ids.add(node.id);if(!types.includes(node.type))errors.push(`${node.id} 使用了不支持的节点类型。`);if(node.type==="approval"&&(!Array.isArray(node.editable_fields)||!node.editable_fields.length))errors.push(`人工确认节点 ${node.id} 至少需要一个可编辑字段。`);}
+    for(const node of workflow.nodes){if(!/^[A-Za-z][A-Za-z0-9_-]*$/.test(node.id||""))errors.push(`节点编号“${node.id}”必须以字母开头，且只能包含字母、数字、下划线或连字符。`);if(ids.has(node.id))errors.push(`节点编号重复：${node.id}。`);ids.add(node.id);if(!types.includes(node.type))errors.push(`${node.id} 使用了不支持的节点类型。`);if(["approval","human_edit"].includes(node.type)&&(!Array.isArray(node.editable_fields)||!node.editable_fields.length))errors.push(`${node.type==="human_edit"?"人工编辑":"人工确认"}节点 ${node.id} 至少需要一个可编辑字段。`);}
     for(const edge of workflow.edges){if(!ids.has(edge.from)||!ids.has(edge.to))errors.push(`输入映射引用了不存在的节点（${edge.from} → ${edge.to}）。`);if(edge.from===edge.to)errors.push(`节点 ${edge.from} 不能连接到自身。`);}
     try{const parsed=JSON.parse(document.getElementById("rootInputs").value||"{}");if(!parsed||Array.isArray(parsed)||typeof parsed!=="object")errors.push("根输入必须是 JSON 对象。");}catch{errors.push("根输入必须是有效的 JSON。");}
     return errors;
@@ -454,12 +462,13 @@
     } catch (error) { message(`打开工作流失败：${error.message}`, "error"); }
   }
   function statusLabel(status) {
-    return ({queued:"排队中",running:"运行中",pending:"等待审核",pending_approval:"待人工确认",waiting_approval:"待人工确认",paused:"已暂停",interrupted:"已中断",complete:"已完成",completed:"已完成",finished:"已完成",rejected:"已拒绝",error:"失败",skipped:"未执行（未选中分支）"})[status] || status || "未知";
+    return ({queued:"排队中",running:"运行中",pending:"等待审核",pending_approval:"待人工确认",pending_human_edit:"待人工编辑",waiting_approval:"待人工确认",paused:"已暂停",interrupted:"已中断",complete:"已完成",completed:"已完成",finished:"已完成",rejected:"已拒绝",error:"失败",skipped:"未执行（未选中分支）"})[status] || status || "未知";
   }
   function runKey(run) { return run && (run.run_id || run.id); }
   function pendingApproval(run) { return run && (run.pending_approval || run.pendingApproval || null); }
+  function pendingHumanEdit(run) { return run && (run.pending_human_edit || run.pendingHumanEdit || null); }
   function runStatus(run) { return run && (run.status || ""); }
-  function isActiveRun(run) { return ["queued","running","pending","pending_approval","waiting_approval","paused"].includes(runStatus(run)); }
+  function isActiveRun(run) { return ["queued","running","pending","pending_approval","pending_human_edit","waiting_approval","paused"].includes(runStatus(run)); }
   async function loadSample() {
     try { const data=JSON.parse(await request("/api/canvas/example")); setWorkflow(data); statuses={};currentRun=null;renderRuns();runSummary.textContent="已加载支持工单示例";message("已加载支持工单示例。可检查画布、编辑输入或运行工作流。","success"); }
     catch(error){message(`无法加载示例：${error.message}`,"error");}
@@ -467,6 +476,16 @@
   async function loadApprovalSample() {
     try { const data=await api("/api/canvas/human-approval-example"); const graph=data.workflow||data;setWorkflow(graph); statuses={};currentRun=null;renderRuns();document.getElementById("rootInputs").value=JSON.stringify(data.inputs||{draft:"请生成一份供人工审核的本地文件草稿。"},null,2);runSummary.textContent="已加载人工确认示例";message("已加载人工确认示例。运行后可在待审核面板修改内容并批准或拒绝。","success"); }
     catch(error){message(`无法加载人工确认示例：${error.message}`,"error");}
+  }
+  async function loadHumanEditSample() {
+    try {
+      const data = await api("/api/canvas/human-edit-example");
+      setWorkflow(data.workflow || data);
+      statuses = {}; currentRun = null; renderRuns();
+      document.getElementById("rootInputs").value = JSON.stringify(data.inputs || {}, null, 2);
+      runSummary.textContent = "已加载人工编辑示例";
+      message("已加载免模型密钥通知示例。运行到人工编辑节点后，可修改内容并继续写出文件。", "success");
+    } catch (error) { message(`无法加载人工编辑示例：${error.message}`, "error"); }
   }
   async function loadConditionalSample() {
     try {
@@ -499,7 +518,7 @@
   function addNode(type) {
     const base=type.replace(/[^a-z]/g,"")||"step";let index=workflow.nodes.length+1;let id=`${base}_${index}`;
     while(workflow.nodes.some(node=>node.id===id)){index++;id=`${base}_${index}`;}
-    const offset=(workflow.nodes.length%5)*36;workflow.nodes.push(defaults(type,id,140+offset,130+offset));selectedId=id;statuses={};render();message(`已添加${type==="condition"?"条件":type==="approval"?"人工确认":type==="file_write"?"写入文件":"工作流"}节点，请在右侧配置。`,"success");
+    const offset=(workflow.nodes.length%5)*36;workflow.nodes.push(defaults(type,id,140+offset,130+offset));selectedId=id;statuses={};render();message(`已添加${type==="condition"?"条件":type==="approval"?"人工确认":type==="human_edit"?"人工编辑":type==="file_write"?"写入文件":"工作流"}节点，请在右侧配置。`,"success");
   }
   function updateId(node, oldId, newId) {
     newId=newId.trim(); if(!newId){message("节点编号不能为空。","error");return;}
@@ -523,20 +542,23 @@
     for(const run of runs){const id=runKey(run);if(!id)continue;const button=document.createElement("button");button.className="history-item"+(currentRun&&runKey(currentRun)===id?" active":"");button.textContent=`${run.workflow||"工作流"} · ${statusLabel(runStatus(run))} · ${id.slice(0,8)}`;button.title=`${run.workflow||"工作流"} · ${id}`;button.addEventListener("click",()=>openRun(id).catch(error=>message(`无法打开运行详情：${error.message}`,"error")));runHistory.appendChild(button);}
   }
   function renderApproval() {
-    const pending=pendingApproval(currentRun);
+    const editing=pendingHumanEdit(currentRun);
+    const pending=editing||pendingApproval(currentRun);
     approvalPanel.replaceChildren();
     if(!pending){approvalPanel.hidden=true;return;}
     approvalPanel.hidden=false;
-    const title=document.createElement("h3");title.textContent=`待人工确认 · ${pending.step||"审核节点"}`;approvalPanel.appendChild(title);
-    const instructions=document.createElement("p");instructions.textContent=pending.instructions||"请审核待执行内容。";approvalPanel.appendChild(instructions);
+    const title=document.createElement("h3");title.textContent=`${editing?"待人工编辑":"待人工确认"} · ${pending.step||"人工节点"}`;approvalPanel.appendChild(title);
+    const instructions=document.createElement("p");instructions.textContent=pending.instructions||"请处理待执行内容。";approvalPanel.appendChild(instructions);
     const fields=pending.fields&&typeof pending.fields==="object"?pending.fields:{};
     for(const [key,value] of Object.entries(fields)){
       const row=document.createElement("div");row.className="approval-field";
       const label=document.createElement("label");label.textContent=key;label.htmlFor=`approval-${key}`;
+      if(editing){const original=document.createElement("div");original.className="human-edit-original";original.textContent=`原始内容：\n${safeText((pending.original||fields)[key])}`;row.appendChild(original);}
       const input=document.createElement("textarea");input.className="field";input.id=`approval-${key}`;input.dataset.field=key;input.dataset.json=typeof value==="string"?"false":"true";input.value=typeof value==="string"?value:safeText(value);
       row.append(label,input);approvalPanel.appendChild(row);
     }
     const actions=document.createElement("div");actions.className="approval-actions";
+    if(editing){const next=document.createElement("button");next.className="primary";next.textContent="继续执行";next.addEventListener("click",()=>submitDecision("continue",true));actions.appendChild(next);approvalPanel.appendChild(actions);return;}
     const approve=document.createElement("button");approve.className="primary";approve.textContent="批准";approve.addEventListener("click",()=>submitDecision("approve",false));
     const edit=document.createElement("button");edit.className="primary";edit.textContent="修改后批准";edit.addEventListener("click",()=>submitDecision("approve",true));
     const reject=document.createElement("button");reject.className="danger";reject.textContent="拒绝执行";reject.addEventListener("click",()=>submitDecision("reject",false));
@@ -603,13 +625,15 @@
       const top=document.createElement("div");top.className="run-card-top";const name=document.createElement("strong");name.textContent=`${node&&node.label||event.step} · ${event.step}`;const badge=document.createElement("span");badge.className=`badge ${event.status||""}`;badge.textContent=statusLabel(event.status);top.append(name,badge);if(event.duration_ms!=null){const time=document.createElement("span");time.className="small";time.textContent=`${event.duration_ms} 毫秒`;top.appendChild(time);}card.appendChild(top);
       if(event.comparison){const comparison=event.comparison;const summary=document.createElement("p");summary.className="small";summary.textContent=`${comparison.field}：${comparison.field_available===false?"未提供":comparisonValue(comparison.actual)} · ${operatorLabel(comparison.operator)} ${comparisonValue(comparison.expected)} · 已选择${comparison.branch==="true"?"成立":"默认"}分支`;card.appendChild(summary);}
       if(node&&node.type==="list_iteration")renderIterationResults(card,event);
-      else{const pre=document.createElement("pre");pre.textContent=event.status==="error"?(event.error||"步骤失败"):event.status==="running"?"运行中…":event.status==="skipped"?"未被所选分支执行":safeText(event.output);card.appendChild(pre);}
+      else if(event.type==="human_edit"&&event.status==="complete"){
+        for(const [label,value] of [["原始内容",event.original_output],["提交内容",event.edited_output]]){const comparison=document.createElement("div");comparison.className="human-edit-original";comparison.textContent=`${label}：\n${safeText(value)}`;card.appendChild(comparison);}
+      }else{const pre=document.createElement("pre");pre.textContent=event.status==="error"?(event.error||"步骤失败"):event.status==="running"?"运行中…":event.status==="skipped"?"未被所选分支执行":safeText(event.output);card.appendChild(pre);}
       runList.appendChild(card);}
   }
   async function refreshRunList(autoOpen=false) {
     try{
       const data=await api("/api/canvas/runs");const runs=Array.isArray(data)?data:(data.runs||[]);renderHistory(runs);
-      if(autoOpen&&!currentRun){const pending=runs.find(run=>pendingApproval(run)||["pending_approval","waiting_approval","paused"].includes(runStatus(run)));if(pending)await openRun(runKey(pending));}
+      if(autoOpen&&!currentRun){const pending=runs.find(run=>pendingApproval(run)||pendingHumanEdit(run)||["pending_approval","pending_human_edit","waiting_approval","paused"].includes(runStatus(run)));if(pending)await openRun(runKey(pending));}
     }catch(error){message(`无法恢复历史运行：${error.message}`,"error");}
   }
   async function openRun(id, poll=true) {
@@ -621,7 +645,7 @@
     const runs=Array.isArray(data.runs)?data.runs:[];if(runs.length)renderHistory(runs);
     runSummary.textContent=`${currentRun.workflow&&currentRun.workflow.name||currentRun.workflow_name||"工作流"} · ${statusLabel(runStatus(currentRun))}`;
     if(currentRun.detail_url){const link=document.createElement("a");link.href=currentRun.detail_url;link.target="_blank";link.rel="noopener";link.textContent="查看运行详情页";link.className="small";runSummary.append(" · ",link);}
-    if(poll&&isActiveRun(currentRun)&&!pendingApproval(currentRun)){pollTimer=setTimeout(()=>openRun(id).catch(error=>message(`刷新运行详情失败：${error.message}`,"error")),700);}
+    if(poll&&isActiveRun(currentRun)&&!pendingApproval(currentRun)&&!pendingHumanEdit(currentRun)){pollTimer=setTimeout(()=>openRun(id).catch(error=>message(`刷新运行详情失败：${error.message}`,"error")),700);}
     await refreshRunList(false);
   }
   async function submitDecision(action, includeEdits) {
@@ -629,8 +653,8 @@
     let fields={};
     if(includeEdits){for(const input of approvalPanel.querySelectorAll("[data-field]")){let value=input.value;if(input.dataset.json==="true"){try{value=JSON.parse(value);}catch{message(`字段 ${input.dataset.field} 必须是有效 JSON。`,"error");input.focus();return;}}fields[input.dataset.field]=value;}}
     const decision={action};if(includeEdits)decision.fields=fields;
-    try{await api(`/api/canvas/runs/${encodeURIComponent(id)}/decision`,decision);approvalPanel.hidden=true;message(action==="reject"?"已拒绝执行，工作流不会继续。":"已提交审核决定，工作流正在继续。","success");await openRun(id);await refreshRunList(false);}
-    catch(error){message(`提交审核决定失败：${error.message}`,"error");}
+    try{await api(`/api/canvas/runs/${encodeURIComponent(id)}/decision`,decision);approvalPanel.hidden=true;message(action==="reject"?"已拒绝执行，工作流不会继续。":action==="continue"?"已提交修改，工作流正在继续。":"已提交审核决定，工作流正在继续。","success");await openRun(id);await refreshRunList(false);}
+    catch(error){message(`提交人工处理结果失败：${error.message}`,"error");}
   }
   async function run() {
     if(!(await validateServer()))return;
@@ -640,7 +664,7 @@
     const button=document.getElementById("runWorkflow");button.disabled=true;
     try{
       const result=await api("/api/canvas/runs",{workflow,inputs});const id=runKey(result);if(!id)throw new Error("服务未返回运行编号。");
-      message("工作流已启动，正在等待节点完成或人工审核。","success");await openRun(id);await refreshRunList(false);
+      message("工作流已启动，正在等待节点完成或人工处理。","success");await openRun(id);await refreshRunList(false);
     }catch(error){runSummary.textContent="运行失败";message(error.message,"error");}
     finally{button.disabled=false;}
   }
@@ -648,7 +672,7 @@
     const el=event.target.closest(".node");
     if(!el){if(!connectFrom&&selectedId){selectedId=null;render();}return;}
     const node=nodeById(el.dataset.id);if(!node)return;
-    if(connectFrom){if(connectFrom===node.id){connectFrom=null;message("已取消连接。");render();return;}const sourceNode=nodeById(connectFrom);if(sourceNode&&sourceNode.type==="condition"){const branches=workflow.edges.filter(edge=>edge.from===sourceNode.id).map(edge=>edge.when);const branch=branches.some(value=>value==="true")?"default":"true";setConditionExit(sourceNode,branch,node.id);connectFrom=null;selectedId=node.id;render();event.preventDefault();return;}const fields=node.type==="approval"?node.editable_fields||["content"]:[];const input=fields.find(field=>!workflow.edges.some(edge=>edge.to===node.id&&edge.input===field))||"input";workflow.edges.push({from:connectFrom,to:node.id,input});connectFrom=null;selectedId=node.id;render();message(`已将输入连接到 ${node.id}（字段：${input}）。可在右侧调整映射。`,"success");event.preventDefault();return;}
+    if(connectFrom){if(connectFrom===node.id){connectFrom=null;message("已取消连接。");render();return;}const sourceNode=nodeById(connectFrom);if(sourceNode&&sourceNode.type==="condition"){const branches=workflow.edges.filter(edge=>edge.from===sourceNode.id).map(edge=>edge.when);const branch=branches.some(value=>value==="true")?"default":"true";setConditionExit(sourceNode,branch,node.id);connectFrom=null;selectedId=node.id;render();event.preventDefault();return;}const fields=["approval","human_edit"].includes(node.type)?node.editable_fields||["content"]:[];const input=fields.find(field=>!workflow.edges.some(edge=>edge.to===node.id&&edge.input===field))||"input";workflow.edges.push({from:connectFrom,to:node.id,input});connectFrom=null;selectedId=node.id;render();message(`已将输入连接到 ${node.id}（字段：${input}）。可在右侧调整映射。`,"success");event.preventDefault();return;}
     selectedId=node.id;drag={id:node.id,x:event.clientX,y:event.clientY,nx:Number(node.x)||0,ny:Number(node.y)||0};canvas.setPointerCapture(event.pointerId);render();event.preventDefault();
   });
   canvas.addEventListener("pointermove",event=>{if(!drag)return;const node=nodeById(drag.id);if(!node)return;node.x=Math.max(0,Math.round(drag.nx+event.clientX-drag.x));node.y=Math.max(0,Math.round(drag.ny+event.clientY-drag.y));const el=canvas.querySelector(`.node[data-id="${CSS.escape(node.id)}"]`);if(el){el.style.left=`${node.x}px`;el.style.top=`${node.y}px`;}drawEdges();});
@@ -658,6 +682,7 @@
   document.getElementById("loadSample").addEventListener("click",loadSample);
   document.getElementById("loadConditionalSample").addEventListener("click",loadConditionalSample);
   document.getElementById("loadApprovalSample").addEventListener("click",loadApprovalSample);
+  document.getElementById("loadHumanEditSample").addEventListener("click",loadHumanEditSample);
   document.getElementById("loadListIterationSample").addEventListener("click",loadListIterationSample);
   document.getElementById("saveCanvasWorkflow").addEventListener("click",saveCanvasWorkflow);
   document.getElementById("openSavedCanvasWorkflow").addEventListener("click",openSavedCanvasWorkflow);

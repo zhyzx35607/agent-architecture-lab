@@ -28,3 +28,27 @@ python examples/human_edit_step/run.py --url http://127.0.0.1:8766 --open
 脚本会把工作流保存为 `human-edit-notification` 并返回运行详情地址。继续编辑和写文件的步骤与画布操作相同。运行文件写入 Studio 的 `--directory` 项目目录，不写入仓库目录。
 
 画布的人工作业会保留暂停前已完成的步骤结果。提交编辑值后，运行器从人工编辑节点恢复，直接执行下游步骤；运行详情同时提供原始草稿与提交内容，便于核对。
+
+## 验证记录
+
+2026-12-08 在显式移除 `OPENAI_API_KEY` 的环境中运行了完整 HTTP 和浏览器冒烟检查：
+
+浏览器模式需要在当前 Python 环境安装 Playwright 和 Chromium；本次使用临时环境提供浏览器依赖。
+
+```console
+env -u OPENAI_API_KEY python3 -X utf8 scripts/smoke_human_edit_step.py --browser
+```
+
+HTTP 运行 `da14a3fc2c3045c7b66429b15e95ca48` 和浏览器运行 `4b1711e9ab9841528f073c2e86612288` 均从 `pending_human_edit` 完成。浏览器保存并重新打开画布后，`edit_notice` 仍存在；暂停详情的输入框显示原稿。原稿日期为 `2026年12月12日`，提交后为 `2027年1月15日`。两次运行都确认 `draft_notice` 只启动并完成一次、继续前没有通知文件；`edit_notice` 的运行详情原样保留原始和提交正文，`write_notice` 将提交正文逐字写入临时项目目录的 `通知文件/系统维护通知.txt`：
+
+```text
+【系统维护通知】
+
+尊敬的客户：
+
+我们将于 2027年1月15日 进行系统维护，预计持续 30 分钟。维护期间，服务可能短暂不可用。
+
+感谢您的理解与支持。
+```
+
+相关检查也通过：`python3 -m pytest -q agent_architecture_lab/workflow_canvas/tests/test_engine.py`（11 passed）、`git diff --check`，以及 `gitleaks detect --source . --no-git --redact`（`no leaks found`）。中文帮助从真实入口可访问：`./agent-lab --help`、`./agent-lab try-step --help`、`python3 -m workflow_studio --help` 和 `python3 examples/human_edit_step/run.py --help`。

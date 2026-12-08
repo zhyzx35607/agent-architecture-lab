@@ -3,6 +3,7 @@
 import argparse
 import csv
 import json
+import sys
 from pathlib import Path
 
 from workflow_studio import (
@@ -89,11 +90,15 @@ def main():
         description="启动本地工作流编辑器，使用运行表单和连线画布执行工作流（支持条件分支、列表循环与人工编辑后续跑）"
     )
     commands = parser.add_subparsers(dest="command", required=True)
-    serve = commands.add_parser("serve", help="启动工作流编辑器和画布（支持条件分支、列表循环与人工编辑）")
+    serve = commands.add_parser(
+        "serve",
+        help="启动工作流编辑器和画布（支持条件分支、列表循环与人工编辑）",
+        description="启动本地工作流编辑器。运行到人工编辑节点时，可在运行详情修改内容并继续，下游节点会使用提交后的值。",
+    )
     serve.add_argument("--directory", type=Path, default=Path.cwd(),
                        help="工作流可读写文件的项目目录")
     serve.add_argument("--port", type=int, default=8766, help="本地服务端口（默认：8766）")
-    batch = commands.add_parser("run-csv", help="按 CSV 每行运行已保存的工作流", add_help=False)
+    batch = commands.add_parser("run-csv", help="按 CSV 每行运行已保存的工作流")
     batch.add_argument("--workflow", type=Path, required=True, help="工作流 YAML 文件路径")
     batch.add_argument("--csv", type=Path, required=True, help="输入 CSV 文件路径")
     batch.add_argument("--map", action="append", default=[], metavar="输入=列名",
@@ -102,7 +107,7 @@ def main():
                        metavar="项目目录", help="工作流步骤可读写文件的项目目录")
     batch.add_argument("--output", type=Path, default=Path("batch-results.csv"),
                        help="CSV 结果文件路径（默认：batch-results.csv）")
-    step = commands.add_parser("try-step", help="只执行工作流中的一个步骤", add_help=False)
+    step = commands.add_parser("try-step", help="只执行工作流中的一个步骤")
     step.add_argument("--workflow", type=Path, required=True, help="工作流 YAML 文件路径")
     step.add_argument("--step", required=True, help="要执行的步骤 ID")
     step.add_argument("--input-json", default="{}", help="工作流输入对象，例如 '{\"ticket\":\"发票重复扣款\"}'")
@@ -135,4 +140,6 @@ def main():
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8")
     raise SystemExit(main())

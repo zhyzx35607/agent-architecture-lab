@@ -9,7 +9,7 @@ from agent_architecture_lab.workflow_canvas import (
     topological_order,
     validate_workflow,
 )
-from agent_architecture_lab.workflow_canvas.engine import ApprovalRequired
+from agent_architecture_lab.workflow_canvas.engine import ApprovalRequired, HumanEditRequired
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -59,6 +59,54 @@ class WorkflowCanvasTests(unittest.TestCase):
         }
         with self.assertRaisesRegex(ValueError, "inside the workflow workspace"):
             run_workflow(workflow, workspace_root=ROOT)
+
+    def test_human_edit_resumes_from_checkpoint_without_rerunning_completed_nodes(self):
+        workflow = {
+            "name": "人工编辑通知",
+            "nodes": [
+                {"id": "draft", "type": "output", "template": "维护日期：2026年12月12日"},
+                {"id": "edit", "type": "human_edit", "instructions": "请确认日期",
+                 "editable_fields": ["content"]},
+                {"id": "write", "type": "file_write", "path": "notice.txt",
+                 "template": "{{edit.content}}"},
+            ],
+            "edges": [
+                {"from": "draft", "to": "edit", "input": "content"},
+                {"from": "edit", "to": "write", "input": "content"},
+            ],
+        }
+        with TemporaryDirectory() as directory:
+            initial_events = []
+            with self.assertRaises(HumanEditRequired) as stopped:
+                run_workflow(workflow, on_event=initial_events.append, workspace_root=directory,
+                             pause_on_approval=True)
+
+            pending = stopped.exception
+            self.assertEqual(pending.fields, {"content": "维护日期：2026年12月12日"})
+            self.assertFalse((Path(directory) / "notice.txt").exists())
+
+            edited = {"content": "维护日期：2027年1月15日"}
+            resumed_events = []
+            outputs = run_workflow(
+                workflow,
+                on_event=resumed_events.append,
+                workspace_root=directory,
+                checkpoint={
+                    "step": pending.step,
+                    "outputs": pending.outputs,
+                    "submitted_fields": edited,
+                    "original_fields": pending.fields,
+                },
+                pause_on_approval=True,
+            )
+
+            self.assertNotIn("draft", [event["step"] for event in resumed_events])
+            self.assertEqual((Path(directory) / "notice.txt").read_text(encoding="utf-8"), edited["content"])
+            completed_edit = next(event for event in resumed_events
+                                  if event["step"] == "edit" and event["status"] == "complete")
+            self.assertEqual(completed_edit["original_output"], pending.fields)
+            self.assertEqual(completed_edit["edited_output"], edited)
+            self.assertEqual(outputs["edit"], edited)
 
     def test_conditional_example_round_trips_and_runs_only_the_selected_route(self):
         workflow = load_workflow(ROOT.parent.parent / "examples" / "conditional_branches" / "order-routing.yaml")

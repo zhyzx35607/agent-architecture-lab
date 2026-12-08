@@ -125,6 +125,18 @@ python examples/human_edit_step/run.py --url http://127.0.0.1:8766 --open
 
 命令会在当前 Studio 项目目录保存工作流并打开运行详情。默认草稿日期是 `2026年12月12日`；在待编辑字段中将其改为 `2027年1月15日`，然后继续。继续前不会生成通知文件，继续后可在项目目录核对修改后的日期。完整浏览器操作与检查步骤见[人工编辑通知示例说明](examples/human_edit_step/README.md)。
 
+运行真实服务端冒烟检查，验证保存重开、暂停时下游文件尚不存在、修改值写入文件且上游草稿步骤只执行一次：
+
+```console
+python scripts/smoke_human_edit_step.py
+```
+
+安装 Playwright 和 Chromium 后，可额外自动操作浏览器中的画布与运行详情：
+
+```console
+python scripts/smoke_human_edit_step.py --browser
+```
+
 条件节点可直接引用工作流输入或上游输出字段，例如 `application.amount`。首版支持相等（`equals`）、数字大于（`greater_than`）和文本包含（`contains`）。将命中路线连到 `when: true` 出口，并用 `when: default` 配置默认路线。执行时只运行选中的后续节点，运行详情显示字段值、比较规则和路线选择，其他分支标为“未执行”。条件配置和连线会随工作流保存及导入、导出。
 
 免密钥订单金额分流示例及画布导入、运行步骤见[订单分流示例](examples/conditional_branches/README.md)。

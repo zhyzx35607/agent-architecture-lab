@@ -89,7 +89,11 @@ def main():
         description="启动本地工作流编辑器，使用运行表单和连线画布执行工作流（支持条件分支、列表循环与人工编辑后续跑）"
     )
     commands = parser.add_subparsers(dest="command", required=True)
-    serve = commands.add_parser("serve", help="启动工作流编辑器和画布（支持条件分支、列表循环与人工编辑）")
+    serve = commands.add_parser(
+        "serve",
+        help="启动工作流编辑器和画布（支持条件分支、列表循环与人工编辑）",
+        description="启动本地工作流编辑器。运行到人工编辑节点时，可在运行详情修改内容并继续，下游节点会使用提交后的值。",
+    )
     serve.add_argument("--directory", type=Path, default=Path.cwd(),
                        help="工作流可读写文件的项目目录")
     serve.add_argument("--port", type=int, default=8766, help="本地服务端口（默认：8766）")

@@ -4,13 +4,14 @@ import copy
 import http.client
 import json
 import os
+from queue import Empty, Queue
 import shutil
-import socket
 import subprocess
 import sys
+from threading import Thread
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from time import sleep
+from time import monotonic, sleep
 from urllib.parse import urlsplit
 
 import yaml
@@ -73,19 +74,50 @@ def main():
 
         name = "step-playground-text"
         inputs = {"ticket": "I cannot sign in to my support portal."}
-        with socket.socket() as listener:
-            listener.bind(("127.0.0.1", 0))
-            port = listener.getsockname()[1]
         server = subprocess.Popen(
             [sys.executable, "-m", "workflow_studio", "serve", "--directory", str(project),
-             "--port", str(port)],
-            cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+             "--port", "0"],
+            cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, encoding="utf-8", errors="replace", bufsize=1,
         )
-        url = f"http://127.0.0.1:{port}/"
+        startup_output = Queue()
+
+        def read_startup_output():
+            for line in server.stdout:
+                startup_output.put(line)
+            startup_output.put(None)
+
+        Thread(target=read_startup_output, daemon=True).start()
+        startup_lines = []
         try:
+            deadline = monotonic() + 10
+            url = None
+            while monotonic() < deadline:
+                try:
+                    line = startup_output.get(timeout=0.1)
+                except Empty:
+                    if server.poll() is not None:
+                        break
+                    continue
+                if line is None:
+                    break
+                startup_lines.append(line.rstrip())
+                if "http://" in line:
+                    url = line[line.index("http://"):].strip()
+                    break
+            if url is None:
+                detail = "\n".join(startup_lines).strip()
+                if server.poll() is not None:
+                    reason = "Workflow Studio serve command exited before opening the editor"
+                else:
+                    reason = "Workflow Studio serve command did not announce its editor address"
+                raise RuntimeError(f"{reason}: {detail}" if detail else reason)
+
             for _ in range(100):
                 if server.poll() is not None:
-                    raise RuntimeError("Workflow Studio serve command exited before opening the editor")
+                    detail = "\n".join(startup_lines).strip()
+                    reason = "Workflow Studio serve command exited before opening the editor"
+                    raise RuntimeError(f"{reason}: {detail}" if detail else reason)
                 try:
                     status, page = _request(url)
                     break

@@ -1,0 +1,16 @@
+name: 客户回复草稿
+nodes:
+  - id: reply_draft
+    type: output
+    label: 整理回复草稿
+    template: |-
+      您好，{{customer_name}}：
+
+      感谢您反馈“{{issue}}”。我们理解这给您带来的不便。
+
+      {{next_step}}
+
+      如您方便，也欢迎补充相关信息，我们会继续协助。
+    x: 220
+    y: 180
+edges: []

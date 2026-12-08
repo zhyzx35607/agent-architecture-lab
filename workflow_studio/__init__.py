@@ -40,6 +40,9 @@ from agent_architecture_lab.workflow_compare import ComparisonStore
 from agent_architecture_lab.workflow_gallery import (
     list_workflows as list_gallery_workflows,
 )
+from agent_architecture_lab.workflow_starters import (
+    list_workflows as list_workflow_starters,
+)
 from agent_architecture_lab.workflow_forms import WorkflowFormStore, map_inputs as map_form_inputs
 from shared_sdk.openai_stdlib import OpenAIClient
 
@@ -670,6 +673,8 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                 self._json(200, load_workflow(Path(__file__).with_name("example.yaml")))
             elif route.path == "/api/workflow-gallery":
                 self._json(200, list_gallery_workflows())
+            elif route.path == "/api/workflow-starters":
+                self._json(200, list_workflow_starters())
             elif route.path == "/api/files":
                 self._json(200, self._files())
             elif route.path == "/api/workflows":

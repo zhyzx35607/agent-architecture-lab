@@ -66,8 +66,8 @@ class WorkflowStudioHttpTests(TestCase):
     def test_edit_save_reload_run_and_inspect_markdown(self):
         status, _, page = self.request("GET", "/")
         self.assertEqual(status, 200)
-        for control in (b"Workflow Studio", b'id="steps"', b'id="save"', b'id="run"',
-                        b"Run with CSV", b"Move step up", b"Step outputs"):
+        for control in ("工作流工作台".encode(), b'id="steps"', b'id="save"', b'id="run"',
+                        "使用 CSV 批量运行".encode(), b"Move step up", b"Step outputs"):
             self.assertIn(control, page)
 
         status, _, files = self.request("GET", "/api/files")

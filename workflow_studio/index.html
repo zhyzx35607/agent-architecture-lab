@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Workflow Studio · Agent Architecture Lab</title>
+<title>工作流工作台 · Agent Architecture Lab</title>
 <style>
 :root{color-scheme:light;--ink:#172521;--muted:#61716b;--line:#d7e1dc;--paper:#fff;--canvas:#f3f6f4;--green:#166b54;--mint:#e2f3ec;--red:#a33e43;--gold:#8a5b13}
 *{box-sizing:border-box}body{margin:0;background:var(--canvas);color:var(--ink);font:15px/1.45 "DM Sans",system-ui,sans-serif}button,input,select,textarea{font:inherit;color:inherit}button{border:1px solid var(--line);background:var(--paper);border-radius:7px;padding:8px 12px;cursor:pointer}button:hover{border-color:#9ab6a9}button:disabled{opacity:.55;cursor:wait}button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid #8dcab2;outline-offset:1px}header{background:#132c25;color:white;padding:18px clamp(18px,4vw,50px);display:flex;align-items:center;justify-content:space-between;gap:20px}header h1{font-size:22px;margin:0;font-weight:650;letter-spacing:-.02em}header p{color:#bdcec6;margin:3px 0 0;font-size:13px}header a{color:#d2f0e1;text-decoration:none;border-bottom:1px solid #769d8c;font-size:13px;white-space:nowrap}main{max-width:1440px;margin:auto;padding:22px clamp(14px,3vw,38px) 40px}.toolbar,.settings,.panel{background:var(--paper);border:1px solid var(--line);border-radius:11px}.toolbar{padding:12px;display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-bottom:14px}.toolbar select{min-width:180px}.toolbar input{width:180px}.toolbar .spacer{flex:1}input,select,textarea{border:1px solid var(--line);background:#fff;border-radius:6px;padding:8px 10px}label{display:grid;gap:5px;font-size:12px;color:var(--muted);font-weight:650;letter-spacing:.02em}.settings{padding:12px 14px;display:flex;gap:16px;align-items:end;margin-bottom:14px}.settings label:first-child{flex:1}.settings input{width:100%}.settings label:last-child{width:min(220px,40%)}.primary{background:var(--green);color:white;border-color:var(--green);font-weight:650}.run{padding-inline:20px}.layout{display:grid;grid-template-columns:minmax(320px,1.05fr) minmax(320px,.95fr);gap:14px;align-items:start}.panel{padding:16px}.panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}.panel h2{font-size:17px;margin:0}.panel-head p{font-size:12px;color:var(--muted);margin:4px 0 0}.steps{display:grid;gap:10px}.step{border:1px solid var(--line);border-radius:9px;padding:12px;background:#fcfdfc}.step-head{display:flex;align-items:center;gap:8px;margin-bottom:10px}.step-num{width:25px;height:25px;border-radius:50%;background:var(--mint);color:var(--green);display:grid;place-items:center;font-weight:700;font-size:12px}.step-name{font-weight:650;flex:1}.step-type{font-size:11px;color:var(--muted);background:#f0f3f1;border-radius:99px;padding:3px 8px}.move{padding:4px 8px;font-size:13px}.remove{padding:4px 8px;color:var(--red)}.step-fields{display:grid;gap:9px}.step-fields input,.step-fields textarea{width:100%}.step-fields textarea{min-height:84px;resize:vertical}.add-row{display:flex;gap:8px;margin-top:11px}.add-row select{flex:1}.muted{color:var(--muted);font-size:13px}.outputs{display:grid;gap:10px}.empty{border:1px dashed #bdcbc3;border-radius:8px;padding:20px;color:var(--muted);text-align:center}.output{border:1px solid var(--line);border-radius:8px;overflow:hidden}.output-head{display:flex;align-items:center;gap:9px;padding:9px 11px;background:#f7faf8;border-bottom:1px solid var(--line)}.output-head strong{flex:1;font-size:13px}.badge{font-size:11px;color:var(--muted)}.badge.running{color:var(--gold)}.badge.complete{color:var(--green)}.badge.error{color:var(--red)}.output pre{margin:0;padding:12px;max-height:340px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.55 "IBM Plex Mono",ui-monospace,monospace}.output a{color:var(--green);font-size:12px}.status{min-height:20px;color:var(--muted);font-size:13px;margin:0 0 12px}.status.error{color:var(--red)}.status.success{color:var(--green)}@media(max-width:850px){.layout{grid-template-columns:1fr}.settings{align-items:stretch;flex-direction:column}.settings label:last-child{width:100%}}@media(max-width:540px){header{align-items:flex-start;flex-direction:column;gap:7px}.toolbar .spacer{display:none}.toolbar>*{flex:1}.toolbar input,.toolbar select{width:100%;min-width:0}.step-head{flex-wrap:wrap}.step-name{min-width:100px}}
@@ -10,33 +10,33 @@
 .batch-panel{display:grid;gap:14px;margin-bottom:14px}.batch-controls{display:grid;grid-template-columns:minmax(180px,.7fr) minmax(240px,1.3fr);gap:14px;align-items:end}.batch-controls input[type=file]{width:100%}.mappings{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}.mapping{border:1px solid var(--line);border-radius:8px;padding:10px}.table-wrap{overflow:auto;border:1px solid var(--line);border-radius:8px}.data-table{width:100%;border-collapse:collapse;font-size:13px}.data-table th,.data-table td{text-align:left;vertical-align:top;padding:9px 10px;border-bottom:1px solid var(--line);min-width:90px}.data-table th{background:#f7faf8;color:var(--muted);font-size:11px;letter-spacing:.03em;position:sticky;top:0}.data-table tbody tr:last-child td{border-bottom:0}.preview-table td{white-space:pre-wrap;max-width:240px;overflow-wrap:anywhere}.batch-output{white-space:pre-wrap;overflow-wrap:anywhere;max-width:480px;max-height:180px;overflow:auto;font:12px/1.5 ui-monospace,monospace}.batch-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.batch-actions .spacer{flex:1}.row-error{color:var(--red);max-width:320px;white-space:pre-wrap}.run-link{color:var(--green);white-space:nowrap}.row-check{text-align:center!important;min-width:40px!important}.hidden{display:none!important}@media(max-width:850px){.batch-controls{grid-template-columns:1fr}}
 .playground-panel{margin:14px 0;display:grid;gap:12px}.playground-controls{display:grid;grid-template-columns:minmax(180px,1fr) minmax(220px,1fr);gap:10px;align-items:end}.playground-controls select{width:100%}.playground-grid{display:grid;grid-template-columns:minmax(260px,1fr) minmax(260px,1fr);gap:12px}.playground-grid textarea{width:100%;min-height:170px;resize:vertical;font:12px/1.5 ui-monospace,monospace}.playground-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.playground-actions .spacer{flex:1}.playground-result{border:1px solid var(--line);border-radius:8px;overflow:hidden}.playground-result-head{display:flex;align-items:center;gap:10px;padding:8px 11px;background:#f7faf8;border-bottom:1px solid var(--line)}.playground-result-head strong{flex:1;font-size:13px}.playground-result pre{margin:0;padding:12px;min-height:48px;max-height:300px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.55 ui-monospace,monospace}.playground-error{color:var(--red)}@media(max-width:850px){.playground-grid,.playground-controls{grid-template-columns:1fr}}
 .playground-config-status{font-size:12px;font-weight:500;letter-spacing:0}.playground-config-status.dirty{color:var(--gold)}
-.gallery-panel{margin:0 0 14px}.gallery-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px}.gallery-card{display:grid;align-content:start;gap:8px;border:1px solid var(--line);border-radius:9px;padding:13px;background:#fcfdfc}.gallery-card h3{margin:0;font-size:15px}.gallery-card p{margin:0}.gallery-inputs{font-size:12px;color:var(--muted)}.gallery-preview{border-left:3px solid #a8cbb9;padding:5px 9px;background:#f5f8f6;font-size:12px;color:var(--muted)}.gallery-card button{justify-self:start;margin-top:3px}
+.gallery-panel{margin:0 0 14px}.gallery-panel .panel-head>a{color:var(--green);white-space:nowrap}.gallery-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px}.gallery-card{display:grid;align-content:start;gap:8px;border:1px solid var(--line);border-radius:9px;padding:13px;background:#fcfdfc}.gallery-card h3{margin:0;font-size:15px}.gallery-card p{margin:0}.gallery-inputs{font-size:12px;color:var(--muted)}.gallery-preview{border-left:3px solid #a8cbb9;padding:5px 9px;background:#f5f8f6;font-size:12px;color:var(--muted)}.gallery-card button{justify-self:start;margin-top:3px}
 .workflow-form-panel{margin:14px 0;display:grid;gap:12px}.workflow-form-head,.workflow-form-actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap}.workflow-form-head .muted{flex:1;min-width:220px}.workflow-form-list{display:grid;gap:9px}.workflow-form-row{display:grid;grid-template-columns:minmax(120px,1fr) minmax(115px,.7fr) minmax(160px,1.2fr) minmax(130px,.8fr) minmax(150px,1.3fr) auto;gap:8px;align-items:end;border:1px solid var(--line);border-radius:8px;padding:10px}.workflow-form-row input,.workflow-form-row select{width:100%;min-width:0}.workflow-form-row textarea{width:100%;min-height:60px}.workflow-form-preview{display:grid;gap:10px;border-top:1px solid var(--line);padding-top:14px}.workflow-form-preview form{display:grid;gap:11px;max-width:720px}.workflow-form-preview form>label{font-size:13px}.workflow-form-preview form input,.workflow-form-preview form select{width:100%}.workflow-form-preview .muted{font-weight:400;letter-spacing:0}.workflow-form-preview [role=alert]{color:var(--red)}@media(max-width:850px){.workflow-form-row{grid-template-columns:1fr 1fr}.workflow-form-row .wide{grid-column:1/-1}}@media(max-width:540px){.workflow-form-row{grid-template-columns:1fr}.workflow-form-row .wide{grid-column:auto}}
 </style>
 <header>
-  <div><h1>Workflow Studio</h1><p>Arrange project files, a model prompt, and a Markdown output.</p></div>
-  <nav aria-label="Workflow tools" style="display:flex;gap:18px;align-items:center;flex-wrap:wrap">
-    <a href="/compare">Compare Workflows</a>
-    <a href="/canvas">Open Agent Workflow Canvas</a>
-    <a href="https://github.com/zhyzx35607/agent-architecture-lab#workflow-studio">Setup and model requirements</a>
+  <div><h1>工作流工作台</h1><p>从常用示例开始，编辑步骤并运行工作流。</p></div>
+  <nav aria-label="工作流工具" style="display:flex;gap:18px;align-items:center;flex-wrap:wrap">
+    <a href="/compare">工作流对比</a>
+    <a href="/canvas#starters">浏览画布模板</a>
+    <a href="https://github.com/zhyzx35607/agent-architecture-lab#workflow-studio">安装与模型要求</a>
   </nav>
 </header>
 <main>
   <div class="toolbar">
-    <label>Saved workflow <select id="saved"><option value="">Load a saved workflow</option></select></label>
-    <button id="load">Load</button>
-    <button id="example">Load example</button>
+    <label>已保存的工作流 <select id="saved"><option value="">选择已保存的工作流</option></select></label>
+    <button id="load">载入</button>
+    <button id="example">载入示例</button>
     <span class="spacer"></span>
-    <label>Save as <input id="save-name" autocomplete="off" value="release-briefing"></label>
-    <button id="save">Save workflow</button>
-    <button id="run" class="primary run">Run workflow</button>
+    <label>另存为 <input id="save-name" autocomplete="off" value="release-briefing"></label>
+    <button id="save">保存工作流</button>
+    <button id="run" class="primary run">运行工作流</button>
     <button id="open-run-form" type="button" hidden>打开运行表单</button>
-    <button id="open-batch">Run with CSV</button>
+    <button id="open-batch">使用 CSV 批量运行</button>
   </div>
   <p id="status" class="status" role="status" aria-live="polite"></p>
   <section class="panel gallery-panel" aria-labelledby="gallery-heading">
-    <div class="panel-head"><div><h2 id="gallery-heading">Start from a workflow</h2><p class="muted">Preview practical examples, then launch an editable copy in the workflow editor.</p></div></div>
-    <div id="gallery-cards" class="gallery-grid" aria-live="polite"><p class="muted">Loading workflows…</p></div>
+    <div class="panel-head"><div><h2 id="gallery-heading">常用工作流示例</h2><p class="muted">查看步骤和输入说明，在工作流工作台中打开可编辑副本。要使用画布模板，请浏览画布模板库。</p></div><a href="/canvas#starters">浏览画布模板 →</a></div>
+    <div id="gallery-cards" class="gallery-grid" aria-live="polite"><p class="muted">正在载入工作流示例…</p></div>
   </section>
   <div class="settings">
     <label>Workflow name<input id="workflow-name" autocomplete="off"></label>
@@ -878,17 +878,17 @@ function renderGallery(entries) {
       const description = entry.workflow.parameters?.[name]?.description;
       return description ? `${name} · ${description}` : name;
     });
-    inputs.textContent = "Required inputs: " + (descriptions.length ? descriptions.join("; ") : "none");
+    inputs.textContent = "必填输入：" + (descriptions.length ? descriptions.join("；") : "无");
     const preview = document.createElement("p");
     preview.className = "gallery-preview";
-    preview.textContent = "Preview: " + entry.preview;
+    preview.textContent = "示例预览：" + entry.preview;
     const launch = document.createElement("button");
     launch.type = "button";
     launch.className = "primary";
-    launch.textContent = "Launch in editor";
+    launch.textContent = "在工作台中打开副本";
     launch.onclick = () => {
       install(JSON.parse(JSON.stringify(entry.workflow)));
-      setStatus(`${entry.title} is loaded as an editable workflow. Enter your values, then run it.`, "success");
+      setStatus(`已将“${entry.title}”载入为可编辑工作流。填写输入后即可运行。`, "success");
       byId("steps").scrollIntoView({behavior: "smooth", block: "start"});
     };
     card.append(title, purpose, inputs, preview, launch);

@@ -5,7 +5,12 @@ from pathlib import Path
 from threading import Thread
 from unittest import TestCase
 
-from workflow_studio import make_server, validate_workflow, workflow_inputs
+from workflow_studio import (
+    make_server,
+    validate_canvas_workflow,
+    validate_workflow,
+    workflow_inputs,
+)
 
 
 class WorkflowGalleryTests(TestCase):
@@ -40,5 +45,19 @@ class WorkflowGalleryTests(TestCase):
             self.assertEqual(page.status, 200)
             html = page.read().decode("utf-8")
             self.assertIn('id="gallery-cards"', html)
-            self.assertIn("Launch in editor", html)
+            self.assertIn("在工作台中打开副本", html)
             self.assertIn("install(JSON.parse(JSON.stringify(entry.workflow)))", html)
+
+            connection.request("GET", "/api/workflow-starters")
+            response = connection.getresponse()
+            self.assertEqual(response.status, 200)
+            starters = json.loads(response.read())
+            self.assertEqual(
+                {starter["id"] for starter in starters},
+                {"support-ticket-triage", "expense-request-review", "customer-reply-draft"},
+            )
+            for starter in starters:
+                validate_canvas_workflow(starter["workflow"])
+                self.assertTrue(starter["purpose"] and starter["preview"])
+                self.assertTrue(starter["required_inputs"])
+                self.assertTrue(starter["input_examples"])

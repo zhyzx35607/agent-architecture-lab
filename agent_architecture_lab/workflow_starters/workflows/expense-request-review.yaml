@@ -1,0 +1,44 @@
+name: 申请单预审分流
+nodes:
+  - id: prepare_application
+    type: tool
+    label: 整理申请信息
+    tool: prepare_application
+    x: 100
+    y: 180
+  - id: amount_check
+    type: condition
+    label: 检查申请金额
+    field: prepare_application.amount
+    operator: greater_than
+    value: 1000
+    x: 430
+    y: 180
+  - id: detailed_review
+    type: output
+    label: 输出复核建议
+    template: |-
+      {{prepare_application.summary}}
+      建议：申请金额超过 1000 元，请交由负责人复核。
+    x: 760
+    y: 70
+  - id: standard_review
+    type: output
+    label: 输出常规审批建议
+    template: |-
+      {{prepare_application.summary}}
+      建议：进入常规审批流程。
+    x: 760
+    y: 290
+edges:
+  - from: prepare_application
+    to: amount_check
+    input: application
+  - from: amount_check
+    to: detailed_review
+    input: route
+    when: "true"
+  - from: amount_check
+    to: standard_review
+    input: route
+    when: "default"

@@ -37,3 +37,5 @@ jobs:
         run: python examples/list_iteration/smoke.py
       - name: Smoke test workflow starter creation and execution
         run: python scripts/smoke_workflow_starters.py
+      - name: Smoke test workflow favorites
+        run: python scripts/smoke_workflow_favorites.py

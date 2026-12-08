@@ -44,6 +44,7 @@ from agent_architecture_lab.workflow_starters import (
     list_workflows as list_workflow_starters,
 )
 from agent_architecture_lab.workflow_forms import WorkflowFormStore, map_inputs as map_form_inputs
+from agent_architecture_lab.workflow_favorites import WorkflowFavoritesStore
 from shared_sdk.openai_stdlib import OpenAIClient
 
 _HTML = Path(__file__).with_name("index.html")
@@ -337,6 +338,7 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
     batch_runs = {}
     full_runs = {}
     canvas_workflows = CanvasWorkflowStore(root)
+    workflow_favorites = WorkflowFavoritesStore(root)
     canvas_runs = HumanApprovalRunStore(root)
     forms = WorkflowFormStore(root)
     for record in initial_full_runs or ():
@@ -583,7 +585,7 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
             if self.headers.get("Host") not in {
                 f"{host}:{self.server.server_port}", f"localhost:{self.server.server_port}"
             }:
-                    self._send(403, "text/plain; charset=utf-8", "主机地址无效".encode("utf-8"))
+                self._send(403, "text/plain; charset=utf-8", "主机地址无效".encode("utf-8"))
                 return
             route = urlsplit(self.path)
             if route.path == "/":
@@ -689,6 +691,8 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                 self._json(200, self._files())
             elif route.path == "/api/workflows":
                 self._json(200, self._workflows())
+            elif route.path == "/api/workflow-favorites":
+                self._json(200, workflow_favorites.list())
             elif route.path == "/api/full-runs":
                 self._json(200, full_run_history())
             elif route.path.startswith("/api/workflows/"):
@@ -737,7 +741,9 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
             try:
                 payload = _read_json(self)
                 route = urlsplit(self.path)
-                if route.path == "/api/workflows":
+                if route.path == "/api/workflow-favorites":
+                    self._set_workflow_favorite(payload)
+                elif route.path == "/api/workflows":
                     self._save_workflow(payload)
                 elif route.path.startswith("/api/workflow-forms/") and route.path.endswith("/runs"):
                     name = unquote(route.path.removeprefix("/api/workflow-forms/").removesuffix("/runs").rstrip("/"))
@@ -776,6 +782,27 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                     self._json(404, {"error": "未找到请求的接口"})
             except (ValueError, TypeError, yaml.YAMLError, UnicodeDecodeError) as exc:
                 self._json(400, {"error": str(exc)})
+
+        def _set_workflow_favorite(self, payload):
+            if not isinstance(payload, dict):
+                raise TypeError("请提供工作流收藏信息")
+            kind = payload.get("kind")
+            name = payload.get("name")
+            favorite = payload.get("favorite")
+            if type(favorite) is not bool:
+                raise ValueError("favorite 必须是布尔值")
+            if favorite:
+                if kind == "workflow":
+                    if not self._saved_workflow_or_missing(name):
+                        self._json(404, {"error": "未找到已保存的工作流"})
+                        return
+                elif kind == "canvas":
+                    try:
+                        canvas_workflows.load(name)
+                    except (FileNotFoundError, ValueError):
+                        self._json(404, {"error": "未找到已保存的画布工作流"})
+                        return
+            self._json(200, workflow_favorites.set_favorite(kind, name, favorite))
 
         def _files(self):
             names = []

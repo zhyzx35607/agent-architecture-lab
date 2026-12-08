@@ -66,6 +66,16 @@ python -m workflow_studio serve
 
 编辑器可以将工作流保存在项目目录的 `workflows/` 中。主编辑器支持 `read_file`、`offline_triage`、`write_markdown` 和 `prompt_model` 步骤；文件读写限制在所选项目目录内。`offline_triage` 不联网，`prompt_model` 使用配置的 OpenAI 兼容服务，可能产生服务费用。模型默认为 `gpt-4o-mini`；可按工作流调整模型，并通过 `OPENAI_BASE_URL` 设置兼容服务地址。
 
+#### 收藏常用工作流
+
+在普通工作流列表或工作流详情中点击“收藏”，即可将该工作流加入首页的常用工作流区域；再次点击可取消收藏。画布工作流也可以在画布的已保存工作流列表和详情中收藏。首页收藏项可直接打开对应配置，或从首页启动运行，并沿用原有的工作流执行与结果查看流程。
+
+收藏状态保存在当前所选项目目录的 `.workflow-studio/workflow-favorites.json`，并通过工作流类型和名称关联已保存的工作流。使用时先在列表或详情收藏工作流，再返回首页选择收藏项打开配置或运行。可用真实服务端冒烟检查验证收藏、首页打开与运行：
+
+```console
+python scripts/smoke_workflow_favorites.py
+```
+
 #### 从工作流模板开始
 
 从编辑器首页点击“浏览画布模板”，或直接打开 `http://127.0.0.1:8766/canvas#starters`，即可浏览支持工单分类、申请单预审分流和客户回复草稿模板。三个模板都使用本地节点，无需配置模型密钥。

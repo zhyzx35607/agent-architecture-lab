@@ -66,9 +66,10 @@
     </section>
     <section class="section">
       <h3>已保存的画布工作流</h3>
-      <div class="inline"><select class="field" id="savedCanvasWorkflows" aria-label="选择已保存的画布工作流"><option value="">选择工作流</option></select><button id="openSavedCanvasWorkflow">打开</button></div>
+      <div class="inline"><select class="field" id="savedCanvasWorkflows" aria-label="选择已保存的画布工作流"><option value="">选择工作流</option></select><button id="openSavedCanvasWorkflow">打开</button><button id="favoriteSelectedCanvasWorkflow" type="button" disabled>收藏所选工作流</button></div>
       <button id="loadListIterationSample" style="margin-top:8px">加载名单循环示例</button>
       <button id="saveCanvasWorkflow" style="margin-top:8px">保存当前工作流</button>
+      <button id="favoriteCurrentCanvasWorkflow" type="button" disabled>收藏当前工作流</button>
       <p class="small"><a id="openCanvasForm" hidden target="_blank" rel="noopener">打开运行表单</a></p>
       <p class="small">保存后可在此重新打开并继续编辑。</p>
     </section>
@@ -119,8 +120,36 @@
   let runViewVersion = 0;
   let workflowStarters = [];
   let selectedStarter = null;
+  let sourceCanvasWorkflow = "";
+  const canvasFavorites = new Set();
 
   function message(text, kind="") { notice.textContent = text; notice.className = "message" + (kind ? " " + kind : ""); }
+  function canvasFavoriteKey(name) { return `canvas:${name}`; }
+  function syncCanvasFavoriteControls() {
+    const selectedName = document.getElementById("savedCanvasWorkflows").value;
+    const selectedButton = document.getElementById("favoriteSelectedCanvasWorkflow");
+    const currentButton = document.getElementById("favoriteCurrentCanvasWorkflow");
+    selectedButton.disabled = !selectedName;
+    selectedButton.textContent = selectedName && canvasFavorites.has(canvasFavoriteKey(selectedName))
+      ? "取消所选收藏" : "收藏所选工作流";
+    currentButton.disabled = !sourceCanvasWorkflow;
+    currentButton.textContent = sourceCanvasWorkflow && canvasFavorites.has(canvasFavoriteKey(sourceCanvasWorkflow))
+      ? "取消当前收藏" : "收藏当前工作流";
+  }
+  async function refreshCanvasFavorites() {
+    const references = await api("/api/workflow-favorites");
+    canvasFavorites.clear();
+    references.filter(reference => reference.kind === "canvas")
+      .forEach(reference => canvasFavorites.add(canvasFavoriteKey(reference.name)));
+    syncCanvasFavoriteControls();
+  }
+  async function setCanvasFavorite(name, favorite) {
+    try {
+      await api("/api/workflow-favorites", {kind:"canvas", name, favorite});
+      await refreshCanvasFavorites();
+      message(favorite ? `已收藏画布工作流“${name}”。` : `已取消收藏画布工作流“${name}”。`, "success");
+    } catch (error) { message(`更新收藏失败：${error.message}`, "error"); }
+  }
   function clearRunView() {
     runViewVersion += 1;
     if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
@@ -590,6 +619,7 @@
     const names = Array.isArray(data) ? data : (data.workflows || []);
     select.replaceChildren(new Option("选择工作流", ""), ...names.map(name => new Option(name, name)));
     if (selectedName && names.includes(selectedName)) select.value = selectedName;
+    syncCanvasFavoriteControls();
   }
   function showCanvasForm(name) {
     const link = document.getElementById("openCanvasForm");
@@ -608,23 +638,26 @@
     try {
       await api("/api/canvas/workflows", {name, workflow});
       await refreshSavedCanvasWorkflows(name);
+      sourceCanvasWorkflow = name;
       showCanvasForm(name);
+      syncCanvasFavoriteControls();
       message(`已保存工作流“${name}”。`, "success");
     } catch (error) { message(`保存工作流失败：${error.message}`, "error"); }
   }
   async function openSavedCanvasWorkflow() {
     const name = document.getElementById("savedCanvasWorkflows").value;
-    if (!name) { message("请先选择要打开的工作流。", "error"); return; }
+    if (!name) { message("请先选择要打开的工作流。", "error"); return false; }
     const version = clearRunView();
     try {
       const data = await api(`/api/canvas/workflows/${encodeURIComponent(name)}`);
-      if (version !== runViewVersion) return;
-      setWorkflow(data);
+      if (version !== runViewVersion) return false;
+      setWorkflow(data, name);
       showCanvasForm(name);
       renderRuns();
       runSummary.textContent = `已打开工作流“${name}”`;
       message(`已打开工作流“${name}”，可继续编辑或运行。`, "success");
-    } catch (error) { if (version === runViewVersion) message(`打开工作流失败：${error.message}`, "error"); }
+      return true;
+    } catch (error) { if (version === runViewVersion) message(`打开工作流失败：${error.message}`, "error"); return false; }
   }
   function statusLabel(status) {
     return ({queued:"排队中",running:"运行中",pending:"等待审核",pending_approval:"待人工确认",pending_human_edit:"待人工编辑",waiting_approval:"待人工确认",paused:"已暂停",interrupted:"已中断",complete:"已完成",completed:"已完成",finished:"已完成",rejected:"已拒绝",error:"失败",skipped:"未执行（未选中分支）"})[status] || status || "未知";
@@ -682,9 +715,9 @@
       message("已加载免模型密钥名单回执示例，可直接运行三条输入。", "success");
     } catch (error) { if (version === runViewVersion) message(`无法加载名单循环示例：${error.message}`, "error"); }
   }
-  function setWorkflow(data) {
+  function setWorkflow(data, sourceName="") {
     workflow={name:data.name||"untitled-workflow",nodes:Array.isArray(data.nodes)?data.nodes:[],edges:Array.isArray(data.edges)?data.edges:[]};
-    workflowName.value=workflow.name;selectedId=null;connectFrom=null;document.getElementById("openCanvasForm").hidden=true;render();
+    sourceCanvasWorkflow=sourceName;workflowName.value=workflow.name;selectedId=null;connectFrom=null;document.getElementById("openCanvasForm").hidden=true;render();syncCanvasFavoriteControls();
   }
   function addNode(type) {
     const base=type.replace(/[^a-z]/g,"")||"step";let index=workflow.nodes.length+1;let id=`${base}_${index}`;
@@ -865,6 +898,14 @@
   createStarterButton.addEventListener("click",createSelectedStarter);
   document.getElementById("saveCanvasWorkflow").addEventListener("click",saveCanvasWorkflow);
   document.getElementById("openSavedCanvasWorkflow").addEventListener("click",openSavedCanvasWorkflow);
+  document.getElementById("savedCanvasWorkflows").addEventListener("change",syncCanvasFavoriteControls);
+  document.getElementById("favoriteSelectedCanvasWorkflow").addEventListener("click",()=>{
+    const name=document.getElementById("savedCanvasWorkflows").value;
+    if(name)setCanvasFavorite(name,!canvasFavorites.has(canvasFavoriteKey(name)));
+  });
+  document.getElementById("favoriteCurrentCanvasWorkflow").addEventListener("click",()=>{
+    if(sourceCanvasWorkflow)setCanvasFavorite(sourceCanvasWorkflow,!canvasFavorites.has(canvasFavoriteKey(sourceCanvasWorkflow)));
+  });
   document.getElementById("connectNode").addEventListener("click",()=>{if(!selectedId){message("请先选择来源节点。","error");return;}connectFrom=selectedId;message(`请选择 ${connectFrom} 的目标节点。`);render();});
   document.getElementById("validateWorkflow").addEventListener("click",validateServer);
   document.getElementById("runWorkflow").addEventListener("click",run);
@@ -878,7 +919,14 @@
     await loadApprovalSample();
     await refreshRunList(true);
     try{await refreshSavedCanvasWorkflows();}catch(error){message(`无法读取已保存工作流：${error.message}`,"error");}
+    try{await refreshCanvasFavorites();}catch(error){message(`无法读取工作流收藏：${error.message}`,"error");}
     await loadStarterFromUrl();
+    const favoriteName=new URLSearchParams(window.location.search).get("workflow");
+    if(favoriteName){
+      await refreshSavedCanvasWorkflows(favoriteName);
+      const opened=await openSavedCanvasWorkflow();
+      if(opened&&new URLSearchParams(window.location.search).get("run")==="1")document.getElementById("runWorkflow").click();
+    }
     if(window.location.hash==="#starters")await openStarterCatalog();
   })();
 })();

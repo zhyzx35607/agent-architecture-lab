@@ -11,6 +11,7 @@
 .playground-panel{margin:14px 0;display:grid;gap:12px}.playground-controls{display:grid;grid-template-columns:minmax(180px,1fr) minmax(220px,1fr);gap:10px;align-items:end}.playground-controls select{width:100%}.playground-grid{display:grid;grid-template-columns:minmax(260px,1fr) minmax(260px,1fr);gap:12px}.playground-grid textarea{width:100%;min-height:170px;resize:vertical;font:12px/1.5 ui-monospace,monospace}.playground-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.playground-actions .spacer{flex:1}.playground-result{border:1px solid var(--line);border-radius:8px;overflow:hidden}.playground-result-head{display:flex;align-items:center;gap:10px;padding:8px 11px;background:#f7faf8;border-bottom:1px solid var(--line)}.playground-result-head strong{flex:1;font-size:13px}.playground-result pre{margin:0;padding:12px;min-height:48px;max-height:300px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.55 ui-monospace,monospace}.playground-error{color:var(--red)}@media(max-width:850px){.playground-grid,.playground-controls{grid-template-columns:1fr}}
 .playground-config-status{font-size:12px;font-weight:500;letter-spacing:0}.playground-config-status.dirty{color:var(--gold)}
 .gallery-panel{margin:0 0 14px}.gallery-panel .panel-head>a{color:var(--green);white-space:nowrap}.gallery-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px}.gallery-card{display:grid;align-content:start;gap:8px;border:1px solid var(--line);border-radius:9px;padding:13px;background:#fcfdfc}.gallery-card h3{margin:0;font-size:15px}.gallery-card p{margin:0}.gallery-inputs{font-size:12px;color:var(--muted)}.gallery-preview{border-left:3px solid #a8cbb9;padding:5px 9px;background:#f5f8f6;font-size:12px;color:var(--muted)}.gallery-card button{justify-self:start;margin-top:3px}
+.favorites-panel{margin:0 0 14px}.favorite-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}.favorite-card{display:grid;align-content:start;gap:8px;border:1px solid var(--line);border-radius:9px;padding:13px;background:#fcfdfc}.favorite-card h3{margin:0;font-size:15px;overflow-wrap:anywhere}.favorite-card p{margin:0}.favorite-actions{display:flex;gap:8px;flex-wrap:wrap}.favorite-actions button,.favorite-actions a{font:inherit}.favorite-actions a{display:inline-block;border:1px solid var(--line);background:var(--paper);border-radius:7px;padding:8px 12px;color:var(--ink);text-decoration:none}.favorite-actions a:hover{border-color:#9ab6a9}
 .workflow-form-panel{margin:14px 0;display:grid;gap:12px}.workflow-form-head,.workflow-form-actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap}.workflow-form-head .muted{flex:1;min-width:220px}.workflow-form-list{display:grid;gap:9px}.workflow-form-row{display:grid;grid-template-columns:minmax(120px,1fr) minmax(115px,.7fr) minmax(160px,1.2fr) minmax(130px,.8fr) minmax(150px,1.3fr) auto;gap:8px;align-items:end;border:1px solid var(--line);border-radius:8px;padding:10px}.workflow-form-row input,.workflow-form-row select{width:100%;min-width:0}.workflow-form-row textarea{width:100%;min-height:60px}.workflow-form-preview{display:grid;gap:10px;border-top:1px solid var(--line);padding-top:14px}.workflow-form-preview form{display:grid;gap:11px;max-width:720px}.workflow-form-preview form>label{font-size:13px}.workflow-form-preview form input,.workflow-form-preview form select{width:100%}.workflow-form-preview .muted{font-weight:400;letter-spacing:0}.workflow-form-preview [role=alert]{color:var(--red)}@media(max-width:850px){.workflow-form-row{grid-template-columns:1fr 1fr}.workflow-form-row .wide{grid-column:1/-1}}@media(max-width:540px){.workflow-form-row{grid-template-columns:1fr}.workflow-form-row .wide{grid-column:auto}}
 </style>
 <header>
@@ -25,6 +26,7 @@
   <div class="toolbar">
     <label>已保存的工作流 <select id="saved"><option value="">选择已保存的工作流</option></select></label>
     <button id="load">载入</button>
+    <button id="favorite-selected" type="button" disabled>收藏所选工作流</button>
     <button id="example">载入示例</button>
     <span class="spacer"></span>
     <label>另存为 <input id="save-name" autocomplete="off" value="release-briefing"></label>
@@ -34,6 +36,10 @@
     <button id="open-batch">使用 CSV 批量运行</button>
   </div>
   <p id="status" class="status" role="status" aria-live="polite"></p>
+  <section class="panel favorites-panel" aria-labelledby="favorites-heading">
+    <div class="panel-head"><div><h2 id="favorites-heading">首页收藏</h2><p class="muted">打开工作流配置，或直接启动运行。</p></div></div>
+    <div id="workflow-favorites" class="favorite-grid" aria-live="polite"><p class="muted">正在载入收藏…</p></div>
+  </section>
   <section class="panel gallery-panel" aria-labelledby="gallery-heading">
     <div class="panel-head"><div><h2 id="gallery-heading">常用工作流示例</h2><p class="muted">查看步骤和输入说明，在工作流工作台中打开可编辑副本。要使用画布模板，请浏览画布模板库。</p></div><a href="/canvas#starters">浏览画布模板 →</a></div>
     <div id="gallery-cards" class="gallery-grid" aria-live="polite"><p class="muted">正在载入工作流示例…</p></div>
@@ -41,6 +47,7 @@
   <div class="settings">
     <label>工作流名称<input id="workflow-name" autocomplete="off"></label>
     <label>模型<input id="model" autocomplete="off" value="gpt-4o-mini"></label>
+    <button id="favorite-current" type="button" disabled>收藏当前工作流</button>
   </div>
   <section class="panel parameters-panel">
     <div class="panel-head"><div><h2>调用参数</h2><p class="muted">添加调用方可提供的值，可在步骤路径、提示词或内容中使用 <code>{{input.name}}</code>。</p></div><button id="add-parameter" type="button">添加参数</button></div>
@@ -686,6 +693,7 @@ function install(value, sourceName = "") {
   byId("playground-elapsed").textContent = "";
   clearOutputs();
   setStatus("工作流已载入。", "success");
+  window.syncWorkflowFavoriteControls?.();
 }
 function clearOutputs() {
   const empty = document.createElement("div");
@@ -1043,6 +1051,7 @@ byId("save").onclick = async () => {
     if (!response.ok) throw new Error(result.error || "无法保存工作流");
     await refreshWorkflows(result.name);
     sourceWorkflow = result.name;
+    window.syncWorkflowFavoriteControls?.();
     await window.workflowFormSaved?.(result.name);
     setStatus("Saved workflows/" + result.name + ".yaml", "success");
   } catch (error) { setStatus(error.message, "error"); }
@@ -1126,8 +1135,124 @@ Promise.all([fetch("/api/files").then(response => response.json()), refreshWorkf
     byId("files").replaceChildren(...files.map(file => new Option(file, file)));
     renderGallery(gallery);
     install(example);
+    await window.workflowFavoritesReady?.();
   })
   .catch(error => setStatus(error.message, "error"));
+</script>
+<script>
+(() => {
+  const favorites = new Set();
+  const favoritesPanel = document.getElementById("workflow-favorites");
+  const selectedButton = document.getElementById("favorite-selected");
+  const currentButton = document.getElementById("favorite-current");
+  const favoriteKey = (kind, name) => `${kind}:${name}`;
+
+  async function requestFavorites(path, payload) {
+    const response = await fetch(path, payload ? {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify(payload),
+    } : {});
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "无法读取工作流收藏");
+    return result;
+  }
+
+  function syncControls() {
+    const selectedName = byId("saved").value;
+    const selectedFavorite = selectedName && favorites.has(favoriteKey("workflow", selectedName));
+    selectedButton.disabled = !selectedName;
+    selectedButton.textContent = selectedFavorite ? "取消所选收藏" : "收藏所选工作流";
+
+    const currentFavorite = sourceWorkflow && favorites.has(favoriteKey("workflow", sourceWorkflow));
+    currentButton.disabled = !sourceWorkflow;
+    currentButton.textContent = currentFavorite ? "取消当前收藏" : "收藏当前工作流";
+  }
+
+  function renderFavorites(references) {
+    favoritesPanel.replaceChildren();
+    if (!references.length) {
+      const empty = document.createElement("p");
+      empty.className = "muted";
+      empty.textContent = "还没有收藏的工作流。可从工作流列表或画布的已保存列表添加。";
+      favoritesPanel.append(empty);
+      return;
+    }
+
+    for (const reference of references) {
+      const card = document.createElement("article");
+      card.className = "favorite-card";
+      const heading = document.createElement("h3");
+      heading.textContent = reference.name;
+      const description = document.createElement("p");
+      description.className = "muted";
+      description.textContent = reference.kind === "canvas" ? "画布工作流" : "工作流";
+      const actions = document.createElement("div");
+      actions.className = "favorite-actions";
+      const path = reference.kind === "canvas" ? "/canvas" : "/";
+      const open = document.createElement("a");
+      open.href = `${path}?workflow=${encodeURIComponent(reference.name)}`;
+      open.textContent = "打开配置";
+      const run = document.createElement("a");
+      run.href = `${path}?workflow=${encodeURIComponent(reference.name)}&run=1`;
+      run.textContent = "直接运行";
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.textContent = "取消收藏";
+      remove.addEventListener("click", () => setFavorite(reference.kind, reference.name, false));
+      actions.append(open, run, remove);
+      card.append(heading, description, actions);
+      favoritesPanel.append(card);
+    }
+  }
+
+  async function refreshFavorites() {
+    const references = await requestFavorites("/api/workflow-favorites");
+    favorites.clear();
+    for (const reference of references) favorites.add(favoriteKey(reference.kind, reference.name));
+    renderFavorites(references);
+    syncControls();
+  }
+
+  async function setFavorite(kind, name, favorite) {
+    try {
+      await requestFavorites("/api/workflow-favorites", {kind, name, favorite});
+      await refreshFavorites();
+      setStatus(favorite ? `已收藏“${name}”。` : `已取消收藏“${name}”。`, "success");
+    } catch (error) {
+      setStatus(error.message, "error");
+    }
+  }
+
+  async function openFavoriteFromUrl() {
+    await refreshFavorites();
+    const params = new URLSearchParams(window.location.search);
+    const name = params.get("workflow");
+    if (!name) return;
+    try {
+      const response = await fetch(`/api/workflows/${encodeURIComponent(name)}`);
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "无法加载收藏的工作流");
+      install(result, name);
+      byId("save-name").value = name;
+      if (params.get("run") === "1") byId("run").click();
+    } catch (error) {
+      setStatus(error.message, "error");
+    }
+  }
+
+  selectedButton.addEventListener("click", () => {
+    const name = byId("saved").value;
+    if (name) setFavorite("workflow", name, !favorites.has(favoriteKey("workflow", name)));
+  });
+  currentButton.addEventListener("click", () => {
+    if (sourceWorkflow) setFavorite("workflow", sourceWorkflow,
+      !favorites.has(favoriteKey("workflow", sourceWorkflow)));
+  });
+  byId("saved").addEventListener("change", syncControls);
+  window.syncWorkflowFavoriteControls = syncControls;
+  window.workflowFavoritesReady = openFavoriteFromUrl;
+})();
 </script>
 <script src="/workflow-forms/editor.js"></script>
 </html>

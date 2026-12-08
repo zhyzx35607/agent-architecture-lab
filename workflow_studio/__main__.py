@@ -86,10 +86,10 @@ def run_step(workflow_path, step_id, input_json, outputs_json, directory):
 def main():
     parser = argparse.ArgumentParser(
         prog="workflow-studio",
-        description="启动本地工作流编辑器，使用运行表单和连线画布执行工作流（支持条件分支与顺序列表循环）"
+        description="启动本地工作流编辑器，使用运行表单和连线画布执行工作流（支持条件分支、列表循环与人工编辑后续跑）"
     )
     commands = parser.add_subparsers(dest="command", required=True)
-    serve = commands.add_parser("serve", help="启动工作流编辑器和画布（支持条件分支与顺序列表循环）")
+    serve = commands.add_parser("serve", help="启动工作流编辑器和画布（支持条件分支、列表循环与人工编辑）")
     serve.add_argument("--directory", type=Path, default=Path.cwd(),
                        help="工作流可读写文件的项目目录")
     serve.add_argument("--port", type=int, default=8766, help="本地服务端口（默认：8766）")

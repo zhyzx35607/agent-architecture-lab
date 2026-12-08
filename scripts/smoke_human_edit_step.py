@@ -209,10 +209,13 @@ def _run_browser_smoke(url, root, workflow, inputs, target_date):
         page.locator("#workflowName").fill(WORKFLOW_NAME)
         page.locator("#rootInputs").fill(json.dumps(inputs, ensure_ascii=False, indent=2))
         page.locator("#saveCanvasWorkflow").click()
-        page.get_by_text(f"已保存工作流“{WORKFLOW_NAME}”。").wait_for(timeout=5000)
+        page.get_by_text(f"已保存工作流“{WORKFLOW_NAME}”。").wait_for(timeout=10000)
         page.locator("#savedCanvasWorkflows").select_option(WORKFLOW_NAME)
         page.locator("#openSavedCanvasWorkflow").click()
-        page.get_by_text(f"已打开工作流“{WORKFLOW_NAME}”，可继续编辑或运行。").wait_for(timeout=5000)
+        page.get_by_text(f"已打开工作流“{WORKFLOW_NAME}”，可继续编辑或运行。").wait_for(timeout=10000)
+        reopened_edit_node = page.locator('.node.kind-human_edit[data-id="edit_notice"]')
+        if reopened_edit_node.count() != 1:
+            raise RuntimeError("从画布重新打开后，人工编辑节点没有保留")
         page.locator("#runWorkflow").click()
         page.locator("#approvalPanel").wait_for(state="visible", timeout=15000)
         records = _json_request(url, "GET", "/api/canvas/runs")
@@ -233,17 +236,30 @@ def _run_browser_smoke(url, root, workflow, inputs, target_date):
         original = (pending.get("pending_human_edit") or {}).get("fields", {}).get("content")
         if not isinstance(original, str):
             raise RuntimeError("浏览器运行详情没有可编辑正文")
+        if detail_page.locator("#field-content").input_value() != original:
+            raise RuntimeError("浏览器暂停时，待编辑框没有显示原始草稿")
         submitted = _edit_content(original, target_date)
         detail_page.locator("#field-content").fill(submitted)
         detail_page.get_by_role("button", name="继续执行").click()
         detail_page.wait_for_function(
             "() => document.querySelector('#status')?.textContent.includes('已完成')", timeout=15000,
         )
+        complete = _wait_for_run(url, run_id, "complete")
+        _assert_source_ran_once(complete)
+        if not writer_path.is_file() or writer_path.read_text(encoding="utf-8") != submitted:
+            raise RuntimeError("浏览器修改日期并继续后，下游文件没有写入修改内容")
+        edit_section = detail_page.locator("#content section").filter(
+            has=detail_page.get_by_role("heading", name="edit_notice · 已完成"),
+        )
+        comparison = edit_section.locator("pre")
+        if comparison.count() != 2:
+            raise RuntimeError("浏览器运行详情没有并排展示原始与提交内容")
+        original_display = json.loads(comparison.nth(0).inner_text())
+        submitted_display = json.loads(comparison.nth(1).inner_text())
+        if original_display != {"content": original} or submitted_display != {"content": submitted}:
+            raise RuntimeError("浏览器运行详情中的原始或提交正文与实际值不一致")
         browser.close()
-    complete = _wait_for_run(url, run_id, "complete")
-    _assert_source_ran_once(complete)
-    if not writer_path.is_file() or writer_path.read_text(encoding="utf-8") != submitted:
-        raise RuntimeError("浏览器修改日期并继续后，下游文件没有写入修改内容")
+    return run_id
 
 
 def main():
@@ -261,12 +277,14 @@ def main():
         try:
             workflow, inputs = _example(url)
             run_id, detail = _run_http_smoke(url, project, workflow, inputs, args.date)
+            browser_run_id = None
             if args.browser:
-                _run_browser_smoke(url, project, workflow, inputs, args.date)
+                browser_run_id = _run_browser_smoke(url, project, workflow, inputs, args.date)
         finally:
             _stop_server(process)
     suffix = "，Playwright 浏览器操作通过" if args.browser else ""
-    print(f"人工编辑端到端冒烟检查通过：保存重开、{SOURCE_NODE} 仅执行一次、继续前无下游文件、日期写入与运行详情对照均通过（运行 {run_id}）{suffix}。")
+    browser_run = f"；浏览器运行 {browser_run_id}" if browser_run_id else ""
+    print(f"人工编辑端到端冒烟检查通过：保存重开（画布仍有人工编辑节点）、{SOURCE_NODE} 仅执行一次、继续前无下游文件、日期写入与运行详情原始/提交对照均通过（HTTP 运行 {run_id}{browser_run}）{suffix}。")
 
 
 if __name__ == "__main__":

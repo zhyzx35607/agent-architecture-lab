@@ -1316,14 +1316,16 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
             if pending:
                 initial_status = "状态：待人工编辑" if editing else "状态：待人工确认"
                 fields = []
+                if editing:
+                    fields.append('<h3>原始内容</h3>')
                 for name, value in pending["fields"].items():
                     field_id = html.escape(name, quote=True)
                     display = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, indent=2)
-                    fields.append(f'<label for="field-{field_id}">{html.escape(name)}</label>')
                     if editing:
                         original = pending.get("original", pending["fields"]).get(name)
                         original = original if isinstance(original, str) else json.dumps(original, ensure_ascii=False, indent=2)
-                        fields.append(f'<h3>原始内容</h3><pre class="original">{html.escape(original)}</pre>')
+                        fields.append(f'<h4>字段：{html.escape(name)}</h4><pre class="original">{html.escape(original)}</pre>')
+                    fields.append(f'<label for="field-{field_id}">{html.escape(name)}</label>')
                     fields.append(f'<textarea id="field-{field_id}">{html.escape(display)}</textarea>')
                 initial_content = (
                     f'<section class="review"><h2>{"待编辑内容" if editing else "待审核内容"}</h2>'
@@ -1350,7 +1352,8 @@ async function reload(){{
  if(pending){{
   const review=node("section",undefined,"review");review.appendChild(node("h2",`${{editing?"待人工编辑":"待人工确认"}}：${{pending.step}}`));
   review.appendChild(node("p",pending.instructions));const fields={{}};
-  for(const [name,value] of Object.entries(pending.fields)){{const original=(pending.original||pending.fields)[name];const label=node("label",name);label.htmlFor=`field-${{name}}`;if(editing){{review.appendChild(node("h3","原始内容"));review.appendChild(node("pre",display(original),"original"));}}const input=node("textarea");input.id=`field-${{name}}`;input.value=display(value);review.append(label,input);fields[name]={{input,original}};}}
+  if(editing)review.appendChild(node("h3","原始内容"));
+  for(const [name,value] of Object.entries(pending.fields)){{const original=(pending.original||pending.fields)[name];const label=node("label",name);label.htmlFor=`field-${{name}}`;if(editing){{review.appendChild(node("h4",`字段：${{name}}`));review.appendChild(node("pre",display(original),"original"));}}const input=node("textarea");input.id=`field-${{name}}`;input.value=display(value);review.append(label,input);fields[name]={{input,original}};}}
   const message=node("p","");message.className="error";
   async function decide(action,includeFields=false){{try{{const payload={{action}};if(includeFields){{const values={{}};for(const [name,field] of Object.entries(fields)){{const text=field.input.value;values[name]=typeof field.original==="string"?text:JSON.parse(text);}}payload.fields=values;}}
    const result=await fetch(`/api/canvas/runs/${{runId}}/decision`,{{method:"POST",headers:{{"Content-Type":"application/json"}},body:JSON.stringify(payload)}});

@@ -206,6 +206,7 @@ def _run_browser_smoke(url, root, workflow, inputs, target_date):
         page = browser.new_page()
         page.goto(url + "canvas", wait_until="domcontentloaded")
         page.locator("#loadHumanEditSample").click()
+        page.locator("#notice").get_by_text("已加载免模型密钥通知示例。", exact=False).wait_for(timeout=10000)
         page.locator("#workflowName").fill(WORKFLOW_NAME)
         page.locator("#rootInputs").fill(json.dumps(inputs, ensure_ascii=False, indent=2))
         page.locator("#saveCanvasWorkflow").click()

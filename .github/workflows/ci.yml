@@ -33,6 +33,8 @@ jobs:
         run: python scripts/smoke_human_edit_step.py
       - name: Smoke test conditional canvas branches
         run: python scripts/smoke_conditional_branches.py
+      - name: Smoke test execution timeline and run download
+        run: python scripts/smoke_execution_timeline.py
       - name: Smoke test ordered list iteration
         run: python examples/list_iteration/smoke.py
       - name: Install Chromium for workflow browser smoke on Ubuntu

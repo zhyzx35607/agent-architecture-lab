@@ -5,6 +5,7 @@ import math
 import os
 import re
 from copy import deepcopy
+from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from time import perf_counter
@@ -22,6 +23,10 @@ _TOOLS = {"classify_ticket", "prepare_application"}
 _FIELD = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*(?:\.[A-Za-z][A-Za-z0-9_-]*)*$")
 _CONDITION_OPERATORS = {"equals", "greater_than", "contains"}
 _MISSING = object()
+
+
+def _utc_timestamp():
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
 
 
 class ApprovalRequired(Exception):
@@ -454,18 +459,24 @@ def run_workflow(workflow, inputs=None, on_event=lambda event: None, *, workspac
         node = nodes[identifier]
         kind = node["type"]
         started = perf_counter()
+        started_at = _utc_timestamp()
         artifact_path = None
-        on_event({"step": identifier, "type": kind, "status": "running"})
         active_edges = [edge for edge in incoming_edges[identifier] if _edge_matches(edge, outputs)]
+        node_inputs = {
+            edge.get("input", "input"): outputs[edge["from"]]
+            for edge in active_edges
+        }
+        values = {**inputs, **outputs, **node_inputs}
+        event_inputs = deepcopy(values)
+        on_event({
+            "step": identifier, "type": kind, "status": "running",
+            "started_at": started_at, "ended_at": None, "duration_ms": None,
+            "inputs": event_inputs,
+        })
         if incoming_edges[identifier] and not active_edges:
             output = None
             status = "skipped"
         else:
-            node_inputs = {
-                edge.get("input", "input"): outputs[edge["from"]]
-                for edge in active_edges
-            }
-            values = {**inputs, **outputs, **node_inputs}
             if kind == "prompt":
                 prompt = _render(node["template"], values, identifier)
                 if node.get("model") and os.environ.get("OPENAI_API_KEY"):
@@ -509,6 +520,9 @@ def run_workflow(workflow, inputs=None, on_event=lambda event: None, *, workspac
                     on_event({
                         "step": identifier, "type": kind, "status": "pending_approval",
                         "output": review_fields, "instructions": node["instructions"],
+                        "started_at": started_at, "ended_at": _utc_timestamp(),
+                        "duration_ms": round((perf_counter() - started) * 1000, 2),
+                        "inputs": event_inputs,
                     })
                     raise ApprovalRequired(identifier, node["instructions"], review_fields, outputs)
             elif kind == "human_edit":
@@ -529,6 +543,9 @@ def run_workflow(workflow, inputs=None, on_event=lambda event: None, *, workspac
                     on_event({
                         "step": identifier, "type": kind, "status": "pending_human_edit",
                         "output": deepcopy(original_fields), "instructions": node["instructions"],
+                        "started_at": started_at, "ended_at": _utc_timestamp(),
+                        "duration_ms": round((perf_counter() - started) * 1000, 2),
+                        "inputs": event_inputs,
                     })
                     raise HumanEditRequired(identifier, node["instructions"], original_fields, outputs)
             elif kind == "list_iteration":
@@ -541,11 +558,16 @@ def run_workflow(workflow, inputs=None, on_event=lambda event: None, *, workspac
                 }
                 output = []
                 for iteration_index, item in items:
+                    iteration_started = perf_counter()
+                    iteration_started_at = _utc_timestamp()
                     running_item = {
                         "index": iteration_index,
                         "input": item,
                         "status": "running",
                         "outputs": {},
+                        "started_at": iteration_started_at,
+                        "ended_at": None,
+                        "duration_ms": None,
                     }
                     on_event({
                         "step": identifier,
@@ -553,6 +575,9 @@ def run_workflow(workflow, inputs=None, on_event=lambda event: None, *, workspac
                         "status": "running",
                         "iteration": iteration_index,
                         "iterations": [*output, running_item],
+                        "started_at": started_at, "ended_at": None,
+                        "duration_ms": round((perf_counter() - started) * 1000, 2),
+                        "inputs": event_inputs,
                     })
                     on_event({
                         "step": identifier,
@@ -560,6 +585,8 @@ def run_workflow(workflow, inputs=None, on_event=lambda event: None, *, workspac
                         "status": "running",
                         "iteration": iteration_index,
                         "input": item,
+                        "started_at": iteration_started_at, "ended_at": None,
+                        "duration_ms": None, "inputs": {"item": deepcopy(item)},
                     })
                     iteration_inputs = {
                         **values,
@@ -581,6 +608,9 @@ def run_workflow(workflow, inputs=None, on_event=lambda event: None, *, workspac
                             "outputs": {},
                             "output": message[:500],
                             "error": message[:500],
+                            "started_at": iteration_started_at,
+                            "ended_at": _utc_timestamp(),
+                            "duration_ms": round((perf_counter() - iteration_started) * 1000, 2),
                         }
                         output.append(result)
                         on_event({
@@ -589,6 +619,9 @@ def run_workflow(workflow, inputs=None, on_event=lambda event: None, *, workspac
                             "status": "running",
                             "iteration": iteration_index,
                             "iterations": list(output),
+                            "started_at": started_at, "ended_at": None,
+                            "duration_ms": round((perf_counter() - started) * 1000, 2),
+                            "inputs": event_inputs,
                         })
                         on_event({
                             "step": identifier,
@@ -599,6 +632,10 @@ def run_workflow(workflow, inputs=None, on_event=lambda event: None, *, workspac
                             "outputs": {},
                             "output": message[:500],
                             "error": message[:500],
+                            "started_at": iteration_started_at,
+                            "ended_at": result["ended_at"],
+                            "duration_ms": result["duration_ms"],
+                            "inputs": {"item": deepcopy(item)},
                         })
                         continue
                     item_output = _iteration_output(subflow, iteration_outputs)
@@ -608,6 +645,9 @@ def run_workflow(workflow, inputs=None, on_event=lambda event: None, *, workspac
                         "status": "complete",
                         "outputs": iteration_outputs,
                         "output": item_output,
+                        "started_at": iteration_started_at,
+                        "ended_at": _utc_timestamp(),
+                        "duration_ms": round((perf_counter() - iteration_started) * 1000, 2),
                     }
                     output.append(result)
                     on_event({
@@ -616,6 +656,9 @@ def run_workflow(workflow, inputs=None, on_event=lambda event: None, *, workspac
                         "status": "running",
                         "iteration": iteration_index,
                         "iterations": list(output),
+                        "started_at": started_at, "ended_at": None,
+                        "duration_ms": round((perf_counter() - started) * 1000, 2),
+                        "inputs": event_inputs,
                     })
                     on_event({
                         "step": identifier,
@@ -625,6 +668,10 @@ def run_workflow(workflow, inputs=None, on_event=lambda event: None, *, workspac
                         "input": item,
                         "outputs": iteration_outputs,
                         "output": item_output,
+                        "started_at": result["started_at"],
+                        "ended_at": result["ended_at"],
+                        "duration_ms": result["duration_ms"],
+                        "inputs": {"item": deepcopy(item)},
                     })
             elif kind == "file_write":
                 content = _render(node["template"], values, identifier)
@@ -647,7 +694,10 @@ def run_workflow(workflow, inputs=None, on_event=lambda event: None, *, workspac
             "type": kind,
             "status": status,
             "output": output if status == "complete" else "未被所选分支执行",
+            "started_at": started_at,
+            "ended_at": _utc_timestamp(),
             "duration_ms": round((perf_counter() - started) * 1000, 2),
+            "inputs": event_inputs,
         }
         if kind == "condition" and status == "complete":
             event["comparison"] = output

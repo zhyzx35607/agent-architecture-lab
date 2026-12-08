@@ -12,7 +12,7 @@
 .kind-human_edit .kind-icon{background:#e9f4ff;color:#2458b5}
 .human-edit-original{white-space:pre-wrap;overflow-wrap:anywhere;background:#fff;padding:8px;border:1px solid #eadfce;border-radius:6px;color:#47556d;font:12px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;margin:4px 0 8px}
 .iteration-table-wrap{overflow:auto;margin-top:8px}.iteration-table{width:100%;border-collapse:collapse;font-size:12px}.iteration-table th,.iteration-table td{border:1px solid #e1e6ef;padding:7px;text-align:left;vertical-align:top}.iteration-table th{background:#f5f7fb;color:#4b5870}.iteration-table td{white-space:pre-wrap;overflow-wrap:anywhere}.iteration-table .iteration-index{white-space:nowrap}
-.starter-dialog{width:min(980px,calc(100vw - 28px));max-width:none;max-height:calc(100vh - 32px);padding:0;border:1px solid #d7deea;border-radius:12px;color:#172033;box-shadow:0 22px 70px #14213d40}.starter-dialog::backdrop{background:#14213d80}.starter-dialog-head,.starter-actions{display:flex;align-items:center;gap:12px;padding:14px 18px;background:#fff}.starter-dialog-head{border-bottom:1px solid #e2e7ef}.starter-dialog-head h2{font-size:17px;margin:0}.starter-dialog-head button{margin-left:auto}.starter-dialog-message{margin:0;padding:10px 18px 0}.starter-browser{display:grid;grid-template-columns:minmax(230px,300px) minmax(0,1fr);gap:14px;padding:14px 18px;max-height:calc(100vh - 190px);min-height:330px}.starter-list{overflow:auto;display:grid;align-content:start;gap:8px}.starter-card{display:block;width:100%;text-align:left;padding:10px 11px;border-color:#e1e6ef}.starter-card.active{border-color:#3873d4;background:#edf4ff}.starter-card strong,.starter-card span{display:block}.starter-card strong{font-size:13px;margin-bottom:4px}.starter-card span{color:#64718a;font-size:12px;line-height:1.45}.starter-preview{min-width:0;overflow:auto;padding:2px 4px}.starter-preview h3{font-size:16px;margin:0 0 7px}.starter-preview p{line-height:1.5;margin:6px 0 12px;color:#53617a}.starter-preview h4{font-size:12px;margin:14px 0 6px;color:#53617a}.starter-preview ul{margin:4px 0 12px;padding-left:20px;color:#53617a;font-size:12px;line-height:1.6}.starter-preview pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f7f9fc;border:1px solid #e3e8f0;border-radius:7px;padding:10px;font:12px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace}.starter-actions{border-top:1px solid #e2e7ef;justify-content:space-between}.starter-actions .small{margin-right:auto}@media(max-width:700px){.starter-browser{grid-template-columns:1fr;max-height:calc(100vh - 210px);min-height:0}.starter-list{max-height:180px}.starter-preview{max-height:40vh}}
+.runs-actions{display:flex;align-items:center;gap:8px;min-width:0}.runs-actions #runSummary{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.run-list{grid-template-columns:minmax(0,1fr);gap:7px}.timeline-step{border:1px solid #dfe5ee;border-radius:8px;overflow:hidden;background:#fff}.timeline-step[open]{border-color:#cbd6e7}.timeline-step>summary{list-style:none;display:grid;grid-template-columns:24px minmax(0,1fr) auto auto;align-items:center;gap:9px;padding:9px 10px;background:#f8f9fc}.timeline-step>summary::-webkit-details-marker{display:none}.timeline-step>summary::marker{content:""}.timeline-index{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:#e8eef9;color:#36578f;font-size:11px;font-weight:700}.timeline-title{display:grid;gap:3px;min-width:0}.timeline-title strong,.timeline-input-summary,.timeline-output-summary{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.timeline-title strong{font-size:12px;color:#25344d}.timeline-input-summary,.timeline-output-summary{font-size:11px;color:#6a7790}.timeline-step .badge{white-space:nowrap}.timeline-metrics{display:grid;gap:2px;text-align:right;white-space:nowrap}.timeline-content{padding:9px 11px;border-top:1px solid #e7ebf2}.timeline-content pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto;background:#f7f9fc;border:1px solid #e3e8f0;border-radius:6px;padding:8px;margin:5px 0 9px;color:#32415c;font:12px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace}.timeline-section{margin:0 0 10px}.timeline-section:last-child{margin-bottom:0}.timeline-section h3{font-size:11px;color:#53617a;margin:0 0 4px}.timeline-output-head{display:flex;align-items:center;justify-content:space-between;gap:8px}.timeline-output-head button{padding:4px 8px;font-size:11px}.timeline-note{margin:5px 0;color:#6a7790;font-size:12px;line-height:1.45}@media(max-width:700px){.starter-browser{grid-template-columns:1fr;max-height:calc(100vh - 210px);min-height:0}.starter-list{max-height:180px}.starter-preview{max-height:40vh}}@media(max-width:560px){.runs-head{align-items:flex-start;gap:8px;flex-direction:column}.runs-actions{width:100%;justify-content:space-between}.timeline-step>summary{grid-template-columns:22px minmax(0,1fr) auto;gap:6px}.timeline-metrics{grid-column:2/4;grid-row:2;text-align:left;display:flex;gap:8px}.timeline-step .badge{grid-column:3;grid-row:1}}
 </style>
 </head>
 <body>
@@ -40,7 +40,7 @@
         <button id="validateWorkflow">检查工作流</button>
       </div>
       <section class="runs" aria-live="polite">
-        <div class="runs-head"><h2>运行详情</h2><span class="small" id="runSummary">加载或创建工作流后即可运行。</span></div>
+        <div class="runs-head"><h2>运行详情</h2><div class="runs-actions"><span class="small" id="runSummary">加载或创建工作流后即可运行。</span><button id="downloadRunRecord" type="button" disabled>下载运行记录</button></div></div>
         <div class="history-list" id="runHistory" aria-label="最近运行记录"></div>
         <section class="approval-panel" id="approvalPanel" hidden aria-live="polite"></section>
         <div class="run-list" id="runList"><div class="empty">运行后可在此查看各步骤的输出和耗时。</div></div>
@@ -817,20 +817,199 @@
     wrap.appendChild(table);
     card.appendChild(wrap);
   }
+  function eventStartTime(event) {
+    const value = event.started_at ?? event.startedAt ?? event.start_time ?? event.startTime;
+    if (value == null || value === "") return null;
+    const timestamp = typeof value === "number" && value < 1e12 ? value * 1000 : value;
+    const date = new Date(timestamp);
+    return Number.isNaN(date.getTime()) ? null : date;
+  }
+  function formatStartTime(date) {
+    return date ? new Intl.DateTimeFormat("zh-CN", {dateStyle:"short", timeStyle:"medium", hour12:false}).format(date) : "开始时间未记录";
+  }
+  function eventEndTime(event) {
+    const value = event.ended_at ?? event.endedAt ?? event.end_time ?? event.endTime;
+    if (value == null || value === "") return null;
+    const timestamp = typeof value === "number" && value < 1e12 ? value * 1000 : value;
+    const date = new Date(timestamp);
+    return Number.isNaN(date.getTime()) ? null : date;
+  }
+  function formatEndTime(event) {
+    const date = eventEndTime(event);
+    if (date) return new Intl.DateTimeFormat("zh-CN", {dateStyle:"short", timeStyle:"medium", hour12:false}).format(date);
+    return event.status === "running" ? "进行中" : "结束时间未记录";
+  }
+  function formatDuration(event, startedAt) {
+    let duration = Number(event.duration_ms ?? event.durationMs);
+    if (!Number.isFinite(duration) && event.status === "running" && startedAt) duration = Date.now() - startedAt.getTime();
+    if (!Number.isFinite(duration)) return "耗时未记录";
+    return duration < 1000 ? `${Math.max(0, Math.round(duration))} 毫秒` : `${(duration / 1000).toFixed(2)} 秒`;
+  }
+  function eventInput(event) {
+    for (const key of ["inputs", "input", "actual_inputs", "actual_input", "input_summary"]) {
+      if (event[key] !== undefined) return {available:true, value:event[key]};
+    }
+    return {available:false, value:undefined};
+  }
+  function contentText(value) {
+    if (value === null) return "null";
+    if (value === undefined) return "";
+    return typeof value === "string" ? value : JSON.stringify(value, null, 2);
+  }
+  function inputPreview(input) {
+    if (!input.available) return "暂无输入记录";
+    const text = contentText(input.value).replace(/\s+/g, " ").trim();
+    return text ? (text.length > 110 ? `${text.slice(0, 110)}…` : text) : "（空）";
+  }
+  function outputPreview(output) {
+    if (!output.available) return "暂无输出记录";
+    const text = contentText(output.value).replace(/\s+/g, " ").trim();
+    return text ? (text.length > 110 ? `${text.slice(0, 110)}…` : text) : "（空）";
+  }
+  function collectStepRuns(events) {
+    const byStep = new Map();
+    events.forEach((event, index) => {
+      if (!event || !event.step || event.type === "list_iteration_item") return;
+      const startedAt = eventStartTime(event);
+      let record = byStep.get(event.step);
+      if (!record) {
+        record = {step:event.step, event:{}, firstIndex:index, startedAt:null};
+        byStep.set(event.step, record);
+      }
+      record.event = {...record.event, ...event};
+      if (!record.startedAt && startedAt) record.startedAt = startedAt;
+    });
+    return [...byStep.values()];
+  }
+  function stepOutput(event) {
+    if (event.output !== undefined) return {available:true, value:event.output};
+    if (event.outputs !== undefined) return {available:true, value:event.outputs};
+    if (event.edited_output !== undefined) return {available:true, value:event.edited_output};
+    return {available:false, value:undefined};
+  }
+  async function copyNodeOutput(value) {
+    const text = contentText(value);
+    if (navigator.clipboard && window.isSecureContext) {
+      try { await navigator.clipboard.writeText(text); return; } catch (_) {}
+    }
+    const input = document.createElement("textarea");
+    input.value = text;
+    input.style.position = "fixed";
+    input.style.opacity = "0";
+    document.body.appendChild(input);
+    input.select();
+    const copied = document.execCommand("copy");
+    input.remove();
+    if (!copied) throw new Error("浏览器未能访问剪贴板");
+  }
   function renderRuns() {
     runList.replaceChildren();
     renderApproval();
-    const events=currentRun&&Array.isArray(currentRun.events)?currentRun.events:[];
-    if(!events.length){runList.innerHTML='<div class="empty">运行步骤的输出和耗时将在这里显示。</div>';return;}
-    const latestByStep=new Map();for(const event of events)if(event.step)latestByStep.set(event.step,event);
-    for(const event of latestByStep.values()){const node=(currentRun.workflow&&currentRun.workflow.nodes||workflow.nodes).find(item=>item.id===event.step);const card=document.createElement("article");card.className="run-card";
-      const top=document.createElement("div");top.className="run-card-top";const name=document.createElement("strong");name.textContent=`${node&&node.label||event.step} · ${event.step}`;const badge=document.createElement("span");badge.className=`badge ${event.status||""}`;badge.textContent=statusLabel(event.status);top.append(name,badge);if(event.duration_ms!=null){const time=document.createElement("span");time.className="small";time.textContent=`${event.duration_ms} 毫秒`;top.appendChild(time);}card.appendChild(top);
-      if(event.comparison){const comparison=event.comparison;const summary=document.createElement("p");summary.className="small";summary.textContent=`${comparison.field}：${comparison.field_available===false?"未提供":comparisonValue(comparison.actual)} · ${operatorLabel(comparison.operator)} ${comparisonValue(comparison.expected)} · 已选择${comparison.branch==="true"?"成立":"默认"}分支`;card.appendChild(summary);}
-      if(node&&node.type==="list_iteration")renderIterationResults(card,event);
-      else if(event.type==="human_edit"&&event.status==="complete"){
-        for(const [label,value] of [["原始内容",event.original_output],["提交内容",event.edited_output]]){const comparison=document.createElement("div");comparison.className="human-edit-original";comparison.textContent=`${label}：\n${safeText(value)}`;card.appendChild(comparison);}
-      }else{const pre=document.createElement("pre");pre.textContent=event.status==="error"?(event.error||"步骤失败"):event.status==="running"?"运行中…":event.status==="skipped"?"未被所选分支执行":safeText(event.output);card.appendChild(pre);}
-      runList.appendChild(card);}
+    const downloadButton = document.getElementById("downloadRunRecord");
+    downloadButton.disabled = !currentRun || !runKey(currentRun);
+    const events = currentRun && Array.isArray(currentRun.events) ? currentRun.events : [];
+    if (!events.length) {
+      const empty = document.createElement("div");
+      empty.className = "empty";
+      empty.textContent = "运行步骤的输出、输入和耗时将在这里按执行顺序显示。";
+      runList.appendChild(empty);
+      return;
+    }
+    const nodes = (currentRun.workflow && currentRun.workflow.nodes || workflow.nodes);
+    for (const [index, record] of collectStepRuns(events).entries()) {
+      const {step, event, startedAt} = record;
+      const node = nodes.find(item => item.id === step);
+      const input = eventInput(event);
+      const output = stepOutput(event);
+      const card = document.createElement("details");
+      card.className = "timeline-step";
+      const summary = document.createElement("summary");
+      const order = document.createElement("span");
+      order.className = "timeline-index";
+      order.textContent = String(index + 1);
+      const title = document.createElement("span");
+      title.className = "timeline-title";
+      const name = document.createElement("strong");
+      name.textContent = `${node && node.label || step} · ${step}`;
+      const preview = document.createElement("span");
+      preview.className = "timeline-input-summary";
+      preview.textContent = `输入：${inputPreview(input)}`;
+      const outputSummary = document.createElement("span");
+      outputSummary.className = "timeline-output-summary";
+      outputSummary.textContent = `输出：${outputPreview(output)}`;
+      title.append(name, preview, outputSummary);
+      const badge = document.createElement("span");
+      badge.className = `badge ${event.status || ""}`;
+      badge.textContent = statusLabel(event.status);
+      const metrics = document.createElement("span");
+      metrics.className = "timeline-metrics small";
+      const duration = document.createElement("span");
+      duration.textContent = `耗时 ${formatDuration(event, startedAt)}`;
+      const begin = document.createElement("span");
+      begin.textContent = `开始 ${formatStartTime(startedAt)}`;
+      const end = document.createElement("span");
+      end.textContent = `结束 ${formatEndTime(event)}`;
+      metrics.append(duration, begin, end);
+      summary.append(order, title, badge, metrics);
+      card.appendChild(summary);
+
+      const content = document.createElement("div");
+      content.className = "timeline-content";
+      const inputSection = document.createElement("section");
+      inputSection.className = "timeline-section";
+      const inputTitle = document.createElement("h3");
+      inputTitle.textContent = "完整输入";
+      const inputBody = document.createElement("pre");
+      inputBody.textContent = input.available ? contentText(input.value) : "该运行记录没有保存节点输入。";
+      inputSection.append(inputTitle, inputBody);
+      content.appendChild(inputSection);
+
+      if (event.comparison) {
+        const comparison = event.comparison;
+        const detail = document.createElement("p");
+        detail.className = "timeline-note";
+        detail.textContent = `${comparison.field}：${comparison.field_available === false ? "未提供" : comparisonValue(comparison.actual)} · ${operatorLabel(comparison.operator)} ${comparisonValue(comparison.expected)} · 已选择${comparison.branch === "true" ? "成立" : "默认"}分支`;
+        content.appendChild(detail);
+      }
+      if (node && node.type === "list_iteration") {
+        renderIterationResults(content, event);
+      } else if (event.type === "human_edit" && event.status === "complete") {
+        for (const [label, value] of [["原始内容",event.original_output], ["提交内容",event.edited_output]]) {
+          if (value === undefined) continue;
+          const detail = document.createElement("div");
+          detail.className = "human-edit-original";
+          detail.textContent = `${label}：\n${contentText(value)}`;
+          content.appendChild(detail);
+        }
+      }
+      if (output.available) {
+        const outputSection = document.createElement("section");
+        outputSection.className = "timeline-section";
+        const outputHead = document.createElement("div");
+        outputHead.className = "timeline-output-head";
+        const outputTitle = document.createElement("h3");
+        outputTitle.textContent = node && node.type === "list_iteration" ? "完整节点输出" : "节点输出";
+        const copy = document.createElement("button");
+        copy.type = "button";
+        copy.textContent = "复制节点输出";
+        copy.addEventListener("click", async () => {
+          try { await copyNodeOutput(output.value); message(`已复制「${node && node.label || step}」的输出。`, "success"); }
+          catch (error) { message(`复制节点输出失败：${error.message}`, "error"); }
+        });
+        const outputBody = document.createElement("pre");
+        outputBody.textContent = contentText(output.value);
+        outputHead.append(outputTitle, copy);
+        outputSection.append(outputHead, outputBody);
+        content.appendChild(outputSection);
+      } else if (!(node && node.type === "list_iteration" && Array.isArray(event.iterations))) {
+        const note = document.createElement("p");
+        note.className = "timeline-note";
+        note.textContent = event.status === "error" ? (event.error || "节点运行失败。") : event.status === "running" ? "节点仍在运行，输出尚未产生。" : event.status === "skipped" ? "该节点未在所选分支中执行。" : "该节点没有记录输出。";
+        content.appendChild(note);
+      }
+      card.appendChild(content);
+      runList.appendChild(card);
+    }
   }
   async function refreshRunList(autoOpen=false) {
     try{
@@ -875,6 +1054,18 @@
     }catch(error){if(version===runViewVersion){runSummary.textContent="运行失败";message(error.message,"error");}}
     finally{button.disabled=false;}
   }
+  function downloadRunRecord() {
+    if (!currentRun || !runKey(currentRun)) return;
+    const id = String(runKey(currentRun)).replace(/[^A-Za-z0-9._-]/g, "_");
+    const blob = new Blob([JSON.stringify(currentRun, null, 2)], {type:"application/json;charset=utf-8"});
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `运行记录-${id}.json`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+    message("完整运行记录已下载。", "success");
+  }
   canvas.addEventListener("pointerdown",event=>{
     const el=event.target.closest(".node");
     if(!el){if(!connectFrom&&selectedId){selectedId=null;render();}return;}
@@ -908,6 +1099,7 @@
   document.getElementById("connectNode").addEventListener("click",()=>{if(!selectedId){message("请先选择来源节点。","error");return;}connectFrom=selectedId;message(`请选择 ${connectFrom} 的目标节点。`);render();});
   document.getElementById("validateWorkflow").addEventListener("click",validateServer);
   document.getElementById("runWorkflow").addEventListener("click",run);
+  document.getElementById("downloadRunRecord").addEventListener("click",downloadRunRecord);
   document.getElementById("rootInputs").addEventListener("input",()=>{if(nodeById(selectedId)&&nodeById(selectedId).type==="condition")renderInspector();});
   workflowName.addEventListener("input",()=>{workflow.name=workflowName.value;});
   document.getElementById("exportYaml").addEventListener("click",async()=>{try{const result=JSON.parse(await request("/api/canvas/export",{workflow}));document.getElementById("yamlText").value=result.yaml;message("可读的工作流 YAML 已导出到下方。","success");}catch(error){message(error.message,"error");}});

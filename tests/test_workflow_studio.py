@@ -192,7 +192,10 @@ class WorkflowStudioHttpTests(TestCase):
         self.assertEqual(json.loads(body)[0]["id"], run_id)
         status, _, page = self.request("GET", f"/runs/{run_id}")
         self.assertEqual(status, 200)
-        self.assertIn("待审核", page.decode("utf-8"))
+        detail_html = page.decode("utf-8")
+        self.assertIn("待审核", detail_html)
+        for control in ("下载完整运行记录", "复制节点输出", "timeline-node", "/download"):
+            self.assertIn(control, detail_html)
         for action in ("批准", "修改后批准", "拒绝执行"):
             self.assertIn(action, page.decode("utf-8"))
 

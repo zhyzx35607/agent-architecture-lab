@@ -505,10 +505,29 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                     )
                     canvas_runs.save(current)
         except Exception as exc:
+            message = str(exc).strip() or type(exc).__name__
             with state_lock:
                 current = canvas_runs.get(run_id)
                 if current is not None:
-                    message = str(exc).strip() or type(exc).__name__
+                    latest_node_event = next((event for event in reversed(current.get("events", []))
+                                              if event.get("type") != "list_iteration_item"), None)
+                    if latest_node_event and latest_node_event.get("status") == "running":
+                        ended_at = datetime.now(timezone.utc)
+                        started_at = latest_node_event["started_at"]
+                        duration_ms = round(max(
+                            0, (ended_at - datetime.fromisoformat(started_at)).total_seconds() * 1000
+                        ), 2)
+                        current.setdefault("events", []).append({
+                            "step": latest_node_event["step"],
+                            "type": latest_node_event["type"],
+                            "status": "error",
+                            "output": message[:500],
+                            "error": message[:500],
+                            "started_at": started_at,
+                            "ended_at": ended_at.isoformat(timespec="milliseconds"),
+                            "duration_ms": duration_ms,
+                            "inputs": deepcopy(latest_node_event.get("inputs", {})),
+                        })
                     current.update(status="error", error=message[:500], pending_approval=None,
                                    updatedAt=datetime.now(timezone.utc).isoformat())
                     canvas_runs.save(current)
@@ -670,6 +689,19 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                 with state_lock:
                     records = canvas_runs.list()
                     self._json(200, [canvas_run_view(record) for record in records])
+            elif route.path.startswith("/api/canvas/runs/") and route.path.endswith("/download"):
+                run_id = route.path.removeprefix("/api/canvas/runs/").removesuffix("/download").rstrip("/")
+                if not _RUN_ID.fullmatch(run_id):
+                    self._json(400, {"error": "运行编号无效"})
+                else:
+                    with state_lock:
+                        record = canvas_runs.get(run_id)
+                    if record is None:
+                        self._json(404, {"error": "未找到运行记录"})
+                    else:
+                        body = json.dumps(record, ensure_ascii=False, indent=2).encode("utf-8")
+                        self._send(200, "application/json; charset=utf-8", body,
+                                   extra={"Content-Disposition": f'attachment; filename="run-{run_id}.json"'})
             elif route.path.startswith("/api/canvas/runs/"):
                 run_id = route.path.removeprefix("/api/canvas/runs/")
                 if not _RUN_ID.fullmatch(run_id):
@@ -1361,13 +1393,16 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                 )
             body = f"""<!doctype html><html lang="zh-CN"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>工作流运行详情</title>
-<style>body{{font:15px/1.55 system-ui,sans-serif;max-width:900px;margin:32px auto;padding:0 18px;color:#172033}}a{{color:#2458b5}}section,.review{{border:1px solid #d7dfeb;border-radius:9px;padding:14px;margin:14px 0}}pre,textarea{{white-space:pre-wrap;overflow-wrap:anywhere;background:#f5f7fb;padding:12px;border-radius:6px;width:100%;box-sizing:border-box}}textarea{{min-height:150px;font:inherit}}button{{padding:9px 13px;border:1px solid #bcc8d9;border-radius:7px;background:white;cursor:pointer;margin:8px 8px 0 0}}button.primary{{background:#2458b5;color:white;border-color:#2458b5}}button.reject{{color:#a12f36}}.muted{{color:#65728a}}.error{{color:#a12f36}}.comparison{{border:1px solid #dce5f0;border-radius:8px;background:#f7f9fc;padding:10px;margin:8px 0;color:#34435e}}.comparison p{{margin:3px 0}}.comparison strong{{color:#192a45}}.iterations{{width:100%;border-collapse:collapse;margin-top:10px}}.iterations th,.iterations td{{border:1px solid #d7dfeb;padding:8px;text-align:left;vertical-align:top;white-space:pre-wrap;overflow-wrap:anywhere}}.iterations th{{background:#f5f7fb}}.iterations td:last-child{{min-width:220px}}</style>
+<style>body{{font:15px/1.55 system-ui,sans-serif;max-width:900px;margin:32px auto;padding:0 18px;color:#172033}}a{{color:#2458b5}}section,.review{{border:1px solid #d7dfeb;border-radius:9px;padding:14px;margin:14px 0}}pre,textarea{{white-space:pre-wrap;overflow-wrap:anywhere;background:#f5f7fb;padding:12px;border-radius:6px;width:100%;box-sizing:border-box}}textarea{{min-height:150px;font:inherit}}button{{padding:9px 13px;border:1px solid #bcc8d9;border-radius:7px;background:white;cursor:pointer;margin:8px 8px 0 0}}button.primary{{background:#2458b5;color:white;border-color:#2458b5}}button.reject{{color:#a12f36}}.muted{{color:#65728a}}.error{{color:#a12f36}}.comparison{{border:1px solid #dce5f0;border-radius:8px;background:#f7f9fc;padding:10px;margin:8px 0;color:#34435e}}.comparison p{{margin:3px 0}}.comparison strong{{color:#192a45}}.iterations{{width:100%;border-collapse:collapse;margin-top:10px}}.iterations th,.iterations td{{border:1px solid #d7dfeb;padding:8px;text-align:left;vertical-align:top;white-space:pre-wrap;overflow-wrap:anywhere}}.iterations th{{background:#f5f7fb}}.iterations td:last-child{{min-width:220px}}.timeline-node{{border:1px solid #d7dfeb;border-radius:9px;padding:12px 14px;margin:12px 0}}.timeline-node summary{{cursor:pointer;list-style-position:inside}}.timeline-node summary strong{{margin-right:5px}}.timeline-node pre{{margin-bottom:8px}}.download{{display:inline-block;padding:9px 13px;border:1px solid #bcc8d9;border-radius:7px;text-decoration:none;background:white;margin:8px 0}}</style>
 <p><a href="/canvas">返回工作流画布</a></p><h1 id="title">工作流运行</h1><p id="status" class="muted">{html.escape(initial_status)}</p><main id="content">{initial_content}</main>
 <script>
 const runId={run_id};
 const statusEl=document.getElementById("status"), content=document.getElementById("content");
 function node(tag,text,cls){{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(cls)el.className=cls;return el;}}
-function display(value){{return typeof value==="string"?value:JSON.stringify(value,null,2);}}
+function display(value){{return typeof value==="string"?value:JSON.stringify(value,null,2)??"无输出";}}
+function timeLabel(value){{if(!value)return "—";const date=new Date(value);return Number.isNaN(date.getTime())?value:date.toLocaleString("zh-CN");}}
+function durationLabel(value){{return typeof value==="number"?`${{Math.round(value)}} 毫秒`:"运行中";}}
+function inputSummary(value){{const text=typeof value==="string"?value:JSON.stringify(value);return text.length>100?text.slice(0,97)+"…":text;}}
 function statusLabel(status){{return ({{queued:"排队中",running:"运行中",pending_approval:"待人工确认",pending_human_edit:"待人工编辑",complete:"已完成",rejected:"已拒绝",error:"失败",skipped:"未执行（未选中分支）"}})[status]||status||"未知";}}
 function operatorLabel(operator){{return ({{equals:"等于",contains:"包含",greater_than:"大于"}})[operator]||operator;}}
 async function reload(){{
@@ -1392,15 +1427,23 @@ async function reload(){{
    const edit=node("button","修改后批准","primary");edit.addEventListener("click",()=>decide("approve",true));
    const reject=node("button","拒绝执行","reject");reject.addEventListener("click",()=>decide("reject"));review.append(message,approve,edit,reject);}}content.appendChild(review);
  }}
- const latestByStep=new Map();for(const event of data.events||[])if(event.step&&event.type!=="list_iteration_item")latestByStep.set(event.step,event);
- for(const event of latestByStep.values()){{const section=node("section");section.appendChild(node("h2",`${{event.step}} · ${{statusLabel(event.status)}}`));
-  if(event.type==="list_iteration"){{const items=Array.isArray(event.iterations)?event.iterations:[];if(!items.length){{section.appendChild(node("p",event.status==="complete"?"无待处理项":"等待列表项开始处理。","muted"));}}
+ const download=node("a","下载完整运行记录");download.className="download";download.href=`/api/canvas/runs/${{runId}}/download`;download.download=`run-${{runId}}.json`;content.appendChild(download);
+ const grouped=new Map();for(const event of data.events||[]){{if(!event.step||event.type==="list_iteration_item")continue;const existing=grouped.get(event.step);if(existing)existing.latest=event;else grouped.set(event.step,{{first:event,latest:event}});}}
+ for(const entry of grouped.values()){{const first=entry.first,event=entry.latest,inputs=event.inputs!==undefined?event.inputs:(first.inputs||{{}});
+  const output=event.output!==undefined?event.output:(event.iterations!==undefined?event.iterations:(event.error||event.message||"无输出"));
+  const details=node("details",undefined,"timeline-node"),summary=node("summary");
+  summary.appendChild(node("strong",event.step));summary.appendChild(node("span",`· ${{statusLabel(event.status)}} · ${{durationLabel(event.duration_ms)}} · ${{timeLabel(event.started_at||first.started_at)}}`));
+  summary.appendChild(node("p",`输入摘要：${{inputSummary(inputs)}}`,"muted"));details.appendChild(summary);
+  details.appendChild(node("p",`开始：${{timeLabel(event.started_at||first.started_at)}} · 结束：${{timeLabel(event.ended_at)}} · 耗时：${{durationLabel(event.duration_ms)}}`,"muted"));
+  details.appendChild(node("h3","完整输入"));details.appendChild(node("pre",display(inputs)));
+  if(event.type==="list_iteration"){{const items=Array.isArray(event.iterations)?event.iterations:[];if(!items.length){{details.appendChild(node("p",event.status==="complete"?"无待处理项":"等待列表项开始处理。","muted"));}}
    else{{const table=node("table",undefined,"iterations"),head=node("thead"),header=node("tr");for(const title of ["原始序号","输入","状态","输出"])header.appendChild(node("th",title));head.appendChild(header);table.appendChild(head);const body=node("tbody");
-    for(const item of items){{const row=node("tr");row.appendChild(node("td",item.index==null?"—":String(item.index)));row.appendChild(node("td",display(item.input)));row.appendChild(node("td",statusLabel(item.status)));row.appendChild(node("td",item.status==="error"?(item.error||"该项处理失败"):display(item.output!==undefined?item.output:item.outputs)));body.appendChild(row);}}table.appendChild(body);section.appendChild(table);}}}}
-  else if(event.comparison){{const result=event.comparison;const comparison=node("div",undefined,"comparison");comparison.appendChild(node("p",`比较字段：${{result.field}}`));comparison.appendChild(node("p",`实际值：${{result.field_available===false?"未提供":display(result.actual)}}`));comparison.appendChild(node("p",`比较规则：${{operatorLabel(result.operator)}} ${{display(result.expected)}}`));comparison.appendChild(node("p",`判断结果：条件${{result.matched?"成立":"不成立"}}`));comparison.appendChild(node("p",`已选择：${{result.branch==="true"?"条件成立出口":"默认出口"}}`));section.appendChild(comparison);}}
-  else if(event.type==="human_edit"&&event.status==="complete"){{section.appendChild(node("h3","原始内容"));section.appendChild(node("pre",display(event.original_output)));section.appendChild(node("h3","提交内容"));section.appendChild(node("pre",display(event.edited_output)));}}
-  else section.appendChild(node("pre",display(event.output)));
-  content.appendChild(section);}}
+    for(const item of items){{const row=node("tr");row.appendChild(node("td",item.index==null?"—":String(item.index)));row.appendChild(node("td",display(item.input)));row.appendChild(node("td",statusLabel(item.status)));row.appendChild(node("td",item.status==="error"?(item.error||"该项处理失败"):display(item.output!==undefined?item.output:item.outputs)));body.appendChild(row);}}table.appendChild(body);details.appendChild(table);}}}}
+  else if(event.comparison){{const result=event.comparison,comparison=node("div",undefined,"comparison");comparison.appendChild(node("p",`比较字段：${{result.field}}`));comparison.appendChild(node("p",`实际值：${{result.field_available===false?"未提供":display(result.actual)}}`));comparison.appendChild(node("p",`比较规则：${{operatorLabel(result.operator)}} ${{display(result.expected)}}`));comparison.appendChild(node("p",`判断结果：条件${{result.matched?"成立":"不成立"}}`));comparison.appendChild(node("p",`已选择：${{result.branch==="true"?"条件成立出口":"默认出口"}}`));details.appendChild(comparison);}}
+  else if(event.type==="human_edit"&&event.status==="complete"){{details.appendChild(node("h3","原始内容"));details.appendChild(node("pre",display(event.original_output)));details.appendChild(node("h3","提交内容"));details.appendChild(node("pre",display(event.edited_output)));}}
+  const copy=node("button","复制节点输出");copy.addEventListener("click",async()=>{{try{{await navigator.clipboard.writeText(display(output));copy.textContent="已复制";}}catch(error){{statusEl.textContent="复制失败，请手动选择下方输出。";statusEl.className="error";}}}});
+  details.appendChild(node("h3","节点输出"));details.appendChild(copy);details.appendChild(node("pre",display(output)));content.appendChild(details);
+ }}
  if(data.status==="running"||data.status==="queued")setTimeout(()=>reload().catch(showError),1200);
 }}
 function showError(error){{statusEl.textContent=error.message;statusEl.className="error";}}

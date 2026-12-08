@@ -38,15 +38,29 @@ class WorkflowCanvasTests(unittest.TestCase):
 
     def test_offline_sample_runs_every_configured_component(self):
         events = []
+        ticket = "Urgent: our billing dashboard is down after a duplicate charge."
         outputs = run_workflow(
             self.workflow,
-            {"ticket": "Urgent: our billing dashboard is down after a duplicate charge."},
+            {"ticket": ticket},
             events.append,
         )
         self.assertEqual(set(outputs), {node["id"] for node in self.workflow["nodes"]})
         self.assertEqual([event["step"] for event in events if event["status"] == "complete"],
                          topological_order(self.workflow))
         self.assertTrue(all(event["duration_ms"] >= 0 for event in events if event["status"] == "complete"))
+        for step in topological_order(self.workflow):
+            started = next(event for event in events if event["step"] == step and event["status"] == "running")
+            completed = next(event for event in events if event["step"] == step and event["status"] == "complete")
+            self.assertEqual(started["started_at"], completed["started_at"])
+            self.assertIsNone(started["ended_at"])
+            self.assertIsNone(started["duration_ms"])
+            self.assertLessEqual(started["started_at"], completed["ended_at"])
+            self.assertIsInstance(started["inputs"], dict)
+            self.assertEqual(started["inputs"], completed["inputs"])
+        self.assertEqual(events[0]["inputs"]["ticket"], ticket)
+        classify = next(event for event in events
+                        if event["step"] == "classify_ticket" and event["status"] == "complete")
+        self.assertEqual(classify["inputs"]["text"], outputs["prepare_ticket"])
         self.assertIn("Support triage", outputs["triage_result"])
         self.assertIn('"route": "urgent"', outputs["triage_result"])
         self.assertTrue(outputs["review_triage"]["approved"])

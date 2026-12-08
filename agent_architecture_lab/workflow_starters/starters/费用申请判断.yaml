@@ -1,0 +1,54 @@
+id: expense-request-routing
+title: 费用申请整理与金额判断
+description: 整理申请人、金额和事由，并根据金额生成不同的审核提示。无需配置模型密钥。
+inputs:
+  application:
+    applicant: 林青
+    amount: 1680
+    purpose: 购买项目测试设备
+workflow:
+  name: 费用申请整理与金额判断
+  nodes:
+    - id: prepare_application
+      type: tool
+      label: 整理申请信息
+      tool: prepare_application
+      x: 100
+      y: 180
+    - id: amount_condition
+      type: condition
+      label: 判断申请金额
+      field: prepare_application.amount
+      operator: greater_than
+      value: 1000
+      x: 400
+      y: 180
+    - id: detailed_review
+      type: output
+      label: 大额申请提示
+      template: |-
+        申请人：{{prepare_application.applicant}}
+        金额：{{prepare_application.amount}} 元
+        事由：{{prepare_application.purpose}}
+        建议：金额超过 1000 元，请补充预算依据后提交审核。
+      x: 720
+      y: 80
+    - id: standard_review
+      type: output
+      label: 常规申请提示
+      template: |-
+        申请人：{{prepare_application.applicant}}
+        金额：{{prepare_application.amount}} 元
+        事由：{{prepare_application.purpose}}
+        建议：可按常规费用流程提交审核。
+      x: 720
+      y: 280
+  edges:
+    - from: amount_condition
+      to: detailed_review
+      input: route
+      when: "true"
+    - from: amount_condition
+      to: standard_review
+      input: route
+      when: default

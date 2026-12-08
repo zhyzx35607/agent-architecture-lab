@@ -35,3 +35,5 @@ jobs:
         run: python scripts/smoke_conditional_branches.py
       - name: Smoke test ordered list iteration
         run: python examples/list_iteration/smoke.py
+      - name: Smoke test workflow starter creation and execution
+        run: python scripts/smoke_workflow_starters.py

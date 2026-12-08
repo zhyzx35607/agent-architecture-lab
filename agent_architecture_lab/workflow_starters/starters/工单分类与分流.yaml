@@ -1,0 +1,64 @@
+id: support-ticket-triage
+title: 工单分类与分流
+description: 使用内置分类工具识别工单类别和优先级，并给出建议处理队列。无需配置模型密钥。
+inputs:
+  ticket: "Urgent outage：登录服务目前不可用，团队无法进入系统，请尽快协助。"
+workflow:
+  name: 工单分类与分流
+  nodes:
+    - id: prepare_ticket
+      type: prompt
+      label: 整理工单内容
+      x: 80
+      y: 140
+      template: "{{ticket}}"
+    - id: classify_ticket
+      type: tool
+      label: 分类并判断优先级
+      tool: classify_ticket
+      x: 360
+      y: 140
+    - id: route_ticket
+      type: router
+      label: 选择处理队列
+      field: priority
+      routes:
+        high: 紧急队列
+        medium: 常规队列
+        low: 常规队列
+        default: 常规队列
+      x: 640
+      y: 140
+    - id: review_triage
+      type: reviewer
+      label: 检查分类结果
+      criteria:
+        - category
+        - priority
+        - route
+      x: 920
+      y: 140
+    - id: triage_result
+      type: output
+      label: 工单分流结果
+      template: |-
+        工单分流建议
+        分类：{{review_triage.triage.category}}
+        优先级：{{review_triage.triage.priority}}
+        处理队列：{{review_triage.triage.route}}
+        判断依据：{{review_triage.triage.reason}}
+      x: 1200
+      y: 140
+  edges:
+    - from: prepare_ticket
+      to: classify_ticket
+      input: text
+    - from: classify_ticket
+      to: route_ticket
+      input: triage
+    - from: route_ticket
+      to: review_triage
+      input: triage
+    - from: review_triage
+      to: triage_result
+      input: review

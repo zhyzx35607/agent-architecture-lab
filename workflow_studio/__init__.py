@@ -41,6 +41,7 @@ from agent_architecture_lab.workflow_gallery import (
     list_workflows as list_gallery_workflows,
 )
 from agent_architecture_lab.workflow_forms import WorkflowFormStore, map_inputs as map_form_inputs
+from agent_architecture_lab.workflow_starters import list_starters
 from shared_sdk.openai_stdlib import OpenAIClient
 
 _HTML = Path(__file__).with_name("index.html")
@@ -641,6 +642,8 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                     ),
                     "inputs": {"names": "林澄\n周可\n陈晓"},
                 })
+            elif route.path == "/api/canvas/starters":
+                self._json(200, list_starters())
             elif route.path == "/api/canvas/workflows":
                 self._json(200, canvas_workflows.list())
             elif route.path.startswith("/api/canvas/workflows/"):

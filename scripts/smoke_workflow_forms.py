@@ -64,7 +64,7 @@ def wait_for_server(process, port):
             raise RuntimeError("Workflow Studio 服务在启动完成前退出")
         try:
             status, body = request(port, "GET", "/")
-            if status == 200 and b"Workflow Studio" in body:
+            if status == 200 and "工作流工作台".encode() in body:
                 return
         except OSError:
             pass
@@ -83,7 +83,7 @@ def stop_server(process):
 
 def smoke(project, port):
     status, page = request(port, "GET", "/")
-    if status != 200 or b"Workflow Studio" not in page:
+    if status != 200 or "工作流工作台".encode() not in page:
         raise RuntimeError("Workflow Studio 编辑器未能打开")
 
     example = require_json(port, "GET", "/api/workflow-forms/example")

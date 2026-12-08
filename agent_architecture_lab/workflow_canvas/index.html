@@ -12,6 +12,7 @@
 .kind-human_edit .kind-icon{background:#e9f4ff;color:#2458b5}
 .human-edit-original{white-space:pre-wrap;overflow-wrap:anywhere;background:#fff;padding:8px;border:1px solid #eadfce;border-radius:6px;color:#47556d;font:12px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;margin:4px 0 8px}
 .iteration-table-wrap{overflow:auto;margin-top:8px}.iteration-table{width:100%;border-collapse:collapse;font-size:12px}.iteration-table th,.iteration-table td{border:1px solid #e1e6ef;padding:7px;text-align:left;vertical-align:top}.iteration-table th{background:#f5f7fb;color:#4b5870}.iteration-table td{white-space:pre-wrap;overflow-wrap:anywhere}.iteration-table .iteration-index{white-space:nowrap}
+.starter-dialog{width:min(980px,calc(100vw - 28px));max-width:none;max-height:calc(100vh - 32px);padding:0;border:1px solid #d7deea;border-radius:12px;color:#172033;box-shadow:0 22px 70px #14213d40}.starter-dialog::backdrop{background:#14213d80}.starter-dialog-head,.starter-actions{display:flex;align-items:center;gap:12px;padding:14px 18px;background:#fff}.starter-dialog-head{border-bottom:1px solid #e2e7ef}.starter-dialog-head h2{font-size:17px;margin:0}.starter-dialog-head button{margin-left:auto}.starter-dialog-message{margin:0;padding:10px 18px 0}.starter-browser{display:grid;grid-template-columns:minmax(230px,300px) minmax(0,1fr);gap:14px;padding:14px 18px;max-height:calc(100vh - 190px);min-height:330px}.starter-list{overflow:auto;display:grid;align-content:start;gap:8px}.starter-card{display:block;width:100%;text-align:left;padding:10px 11px;border-color:#e1e6ef}.starter-card.active{border-color:#3873d4;background:#edf4ff}.starter-card strong,.starter-card span{display:block}.starter-card strong{font-size:13px;margin-bottom:4px}.starter-card span{color:#64718a;font-size:12px;line-height:1.45}.starter-preview{min-width:0;overflow:auto;padding:2px 4px}.starter-preview h3{font-size:16px;margin:0 0 7px}.starter-preview p{line-height:1.5;margin:6px 0 12px;color:#53617a}.starter-preview h4{font-size:12px;margin:14px 0 6px;color:#53617a}.starter-preview ul{margin:4px 0 12px;padding-left:20px;color:#53617a;font-size:12px;line-height:1.6}.starter-preview pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f7f9fc;border:1px solid #e3e8f0;border-radius:7px;padding:10px;font:12px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace}.starter-actions{border-top:1px solid #e2e7ef;justify-content:space-between}.starter-actions .small{margin-right:auto}@media(max-width:700px){.starter-browser{grid-template-columns:1fr;max-height:calc(100vh - 210px);min-height:0}.starter-list{max-height:180px}.starter-preview{max-height:40vh}}
 </style>
 </head>
 <body>
@@ -19,6 +20,7 @@
   <h1>工作流画布</h1>
   <div class="workflow-title"><label for="workflowName" class="small">工作流名称</label><input class="field" id="workflowName" value="人工确认示例" aria-label="工作流名称"></div>
   <div class="toolbar">
+    <button id="openStarters">工作流模板库</button>
     <select class="field" id="newNodeType" aria-label="新节点类型" style="width:auto">
       <option value="prompt">提示</option><option value="tool">工具</option><option value="router">路由</option><option value="condition">条件</option><option value="reviewer">自动审核</option><option value="approval">人工确认</option><option value="human_edit">人工编辑</option><option value="file_write">写入文件</option><option value="list_iteration">列表循环</option><option value="output">输出</option>
     </select>
@@ -72,6 +74,15 @@
     </details>
   </aside>
 </div>
+<dialog class="starter-dialog" id="starterDialog" aria-labelledby="starterDialogTitle">
+  <div class="starter-dialog-head"><h2 id="starterDialogTitle">工作流模板库</h2><button id="closeStarters" aria-label="关闭模板库">关闭</button></div>
+  <p class="starter-dialog-message small" id="starterDialogMessage" role="status">选择模板查看用途、输入示例和流程预览。</p>
+  <div class="starter-browser">
+    <div class="starter-list" id="starterList" aria-label="可用工作流模板"><div class="empty">正在加载模板…</div></div>
+    <article class="starter-preview" id="starterPreview" aria-live="polite"><div class="empty">选择一个模板以查看详情。</div></article>
+  </div>
+  <div class="starter-actions"><span class="small" id="starterSelectionHint">创建后可在当前画布继续编辑并运行。</span><button class="primary" id="createStarter" disabled>创建可编辑副本</button></div>
+</dialog>
 <script>
 (() => {
   const types = ["prompt", "tool", "router", "condition", "reviewer", "approval", "human_edit", "file_write", "list_iteration", "output"];
@@ -86,6 +97,11 @@
   const runHistory = document.getElementById("runHistory");
   const approvalPanel = document.getElementById("approvalPanel");
   const runSummary = document.getElementById("runSummary");
+  const starterDialog = document.getElementById("starterDialog");
+  const starterList = document.getElementById("starterList");
+  const starterPreview = document.getElementById("starterPreview");
+  const starterDialogMessage = document.getElementById("starterDialogMessage");
+  const createStarterButton = document.getElementById("createStarter");
   let workflow = {name:"人工确认示例", nodes:[], edges:[]};
   let selectedId = null;
   let connectFrom = null;
@@ -93,8 +109,18 @@
   let drag = null;
   let currentRun = null;
   let pollTimer = null;
+  let runViewVersion = 0;
+  let workflowStarters = [];
+  let selectedStarter = null;
 
   function message(text, kind="") { notice.textContent = text; notice.className = "message" + (kind ? " " + kind : ""); }
+  function clearRunView() {
+    runViewVersion += 1;
+    if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
+    currentRun = null;
+    statuses = {};
+    return runViewVersion;
+  }
   function defaults(type, id, x, y) {
     const labels = {prompt:"提示",tool:"工具",router:"路由",condition:"条件",reviewer:"自动审核",approval:"人工确认",human_edit:"人工编辑",file_write:"写入文件",list_iteration:"列表循环",output:"输出"};
     const base = {id, type, label:labels[type] || type, x, y};
@@ -421,6 +447,136 @@
     return text;
   }
   async function api(path, payload) { return JSON.parse(await request(path, payload)); }
+  function starterTitle(starter) { return starter.title || starter.workflow && starter.workflow.name || starter.id || "未命名模板"; }
+  function starterGraphSummary(starter) {
+    const nodes = starter.workflow && Array.isArray(starter.workflow.nodes) ? starter.workflow.nodes : [];
+    const labels = nodes.map(node => node.label || node.id || node.type).filter(Boolean);
+    return labels.length ? labels.join(" → ") : "尚无节点预览";
+  }
+  function renderStarterPreview(starter) {
+    selectedStarter = starter;
+    createStarterButton.disabled = false;
+    starterList.querySelectorAll(".starter-card").forEach(card => {
+      card.classList.toggle("active", card.dataset.id === String(starter.id));
+    });
+    starterPreview.replaceChildren();
+    const heading = document.createElement("h3");
+    heading.textContent = starterTitle(starter);
+    starterPreview.appendChild(heading);
+    const purpose = document.createElement("p");
+    purpose.textContent = starter.purpose || "可在画布中继续编辑此工作流。";
+    starterPreview.appendChild(purpose);
+    const addPreviewSection = (label, value) => {
+      const title = document.createElement("h4");
+      title.textContent = label;
+      const content = document.createElement("pre");
+      content.textContent = value;
+      starterPreview.append(title, content);
+    };
+    addPreviewSection("流程预览", `${starter.preview || ""}${starter.preview ? "\n\n" : ""}${starterGraphSummary(starter)}`);
+    const required = Array.isArray(starter.required_inputs) ? starter.required_inputs : [];
+    const requiredTitle = document.createElement("h4");
+    requiredTitle.textContent = "所需输入";
+    const requiredList = document.createElement("ul");
+    if (required.length) {
+      for (const input of required) {
+        const item = document.createElement("li");
+        item.textContent = typeof input === "string" ? input : input.name || input.key || JSON.stringify(input);
+        requiredList.appendChild(item);
+      }
+    } else {
+      const item = document.createElement("li");
+      item.textContent = "无需额外输入";
+      requiredList.appendChild(item);
+    }
+    starterPreview.append(requiredTitle, requiredList);
+    addPreviewSection("输入示例", JSON.stringify(starter.input_examples || {}, null, 2));
+    starterDialogMessage.textContent = `${starterGraphSummary(starter)}。创建副本后，可在画布中修改节点和输入。`;
+  }
+  async function loadWorkflowStarters() {
+    if (!workflowStarters.length) {
+      const data = await api("/api/workflow-starters");
+      workflowStarters = Array.isArray(data) ? data : data.starters || [];
+    }
+    starterList.replaceChildren();
+    if (!workflowStarters.length) {
+      const empty = document.createElement("div");
+      empty.className = "empty";
+      empty.textContent = "暂时没有可用模板。";
+      starterList.appendChild(empty);
+      starterPreview.innerHTML = '<div class="empty">模板库中没有可预览的工作流。</div>';
+      selectedStarter = null;
+      createStarterButton.disabled = true;
+      return;
+    }
+    for (const starter of workflowStarters) {
+      const card = document.createElement("button");
+      card.className = "starter-card";
+      card.dataset.id = String(starter.id || "");
+      const title = document.createElement("strong");
+      title.textContent = starterTitle(starter);
+      const summary = document.createElement("span");
+      summary.textContent = starter.purpose || starter.preview || "可编辑工作流模板";
+      card.append(title, summary);
+      card.addEventListener("click", () => renderStarterPreview(starter));
+      starterList.appendChild(card);
+    }
+    const previouslySelected = workflowStarters.find(starter => selectedStarter && String(starter.id) === String(selectedStarter.id));
+    renderStarterPreview(previouslySelected || workflowStarters[0]);
+  }
+  async function openStarterCatalog(starterId = "") {
+    if (!starterDialog.open) starterDialog.showModal();
+    starterDialogMessage.textContent = "正在读取工作流模板…";
+    try {
+      await loadWorkflowStarters();
+      if (starterId) {
+        const starter = workflowStarters.find(item => String(item.id) === String(starterId));
+        if (!starter) throw new Error("找不到指定的工作流模板。");
+        renderStarterPreview(starter);
+      }
+    } catch (error) {
+      starterDialogMessage.textContent = `无法读取模板：${error.message}`;
+      starterList.replaceChildren();
+      const empty = document.createElement("div");
+      empty.className = "empty";
+      empty.textContent = "模板暂时无法加载，请稍后重试。";
+      starterList.appendChild(empty);
+      createStarterButton.disabled = true;
+    }
+  }
+  function createSelectedStarter() {
+    const starter = selectedStarter;
+    if (!starter || !starter.workflow || !Array.isArray(starter.workflow.nodes) || !Array.isArray(starter.workflow.edges)) {
+      starterDialogMessage.textContent = "此模板暂时无法在画布中打开。";
+      return;
+    }
+    const copy = JSON.parse(JSON.stringify(starter.workflow));
+    copy.name = `${starterTitle(starter)}（副本）`;
+    clearRunView();
+    setWorkflow(copy);
+    const examples = starter.input_examples && typeof starter.input_examples === "object" && !Array.isArray(starter.input_examples) ? starter.input_examples : {};
+    document.getElementById("rootInputs").value = JSON.stringify(examples, null, 2);
+    renderRuns();
+    runSummary.textContent = `已创建模板副本“${copy.name}”`;
+    message(`已从“${starterTitle(starter)}”创建可编辑副本，可填写输入后运行。`, "success");
+    starterDialog.close();
+  }
+  async function loadStarterFromUrl() {
+    const starterId = new URLSearchParams(window.location.search).get("starter");
+    if (!starterId) return;
+    const version = clearRunView();
+    try {
+      await loadWorkflowStarters();
+      if (version !== runViewVersion) return;
+      const starter = workflowStarters.find(item => String(item.id) === starterId);
+      if (!starter) throw new Error("找不到指定的工作流模板。");
+      selectedStarter = starter;
+      createSelectedStarter();
+    } catch (error) {
+      if (version !== runViewVersion) return;
+      message(`无法打开工作流模板：${error.message}`, "error");
+    }
+  }
   async function refreshSavedCanvasWorkflows(selectedName="") {
     const select = document.getElementById("savedCanvasWorkflows");
     const data = await api("/api/canvas/workflows");
@@ -452,14 +608,16 @@
   async function openSavedCanvasWorkflow() {
     const name = document.getElementById("savedCanvasWorkflows").value;
     if (!name) { message("请先选择要打开的工作流。", "error"); return; }
+    const version = clearRunView();
     try {
       const data = await api(`/api/canvas/workflows/${encodeURIComponent(name)}`);
+      if (version !== runViewVersion) return;
       setWorkflow(data);
       showCanvasForm(name);
-      statuses = {}; currentRun = null; renderRuns();
+      renderRuns();
       runSummary.textContent = `已打开工作流“${name}”`;
       message(`已打开工作流“${name}”，可继续编辑或运行。`, "success");
-    } catch (error) { message(`打开工作流失败：${error.message}`, "error"); }
+    } catch (error) { if (version === runViewVersion) message(`打开工作流失败：${error.message}`, "error"); }
   }
   function statusLabel(status) {
     return ({queued:"排队中",running:"运行中",pending:"等待审核",pending_approval:"待人工确认",pending_human_edit:"待人工编辑",waiting_approval:"待人工确认",paused:"已暂停",interrupted:"已中断",complete:"已完成",completed:"已完成",finished:"已完成",rejected:"已拒绝",error:"失败",skipped:"未执行（未选中分支）"})[status] || status || "未知";
@@ -470,46 +628,52 @@
   function runStatus(run) { return run && (run.status || ""); }
   function isActiveRun(run) { return ["queued","running","pending","pending_approval","pending_human_edit","waiting_approval","paused"].includes(runStatus(run)); }
   async function loadSample() {
-    try { const data=JSON.parse(await request("/api/canvas/example")); setWorkflow(data); statuses={};currentRun=null;renderRuns();runSummary.textContent="已加载支持工单示例";message("已加载支持工单示例。可检查画布、编辑输入或运行工作流。","success"); }
-    catch(error){message(`无法加载示例：${error.message}`,"error");}
+    const version = clearRunView();
+    try { const data=JSON.parse(await request("/api/canvas/example")); if(version!==runViewVersion)return; setWorkflow(data);renderRuns();runSummary.textContent="已加载支持工单示例";message("已加载支持工单示例。可检查画布、编辑输入或运行工作流。","success"); }
+    catch(error){if(version===runViewVersion)message(`无法加载示例：${error.message}`,"error");}
   }
   async function loadApprovalSample() {
-    try { const data=await api("/api/canvas/human-approval-example"); const graph=data.workflow||data;setWorkflow(graph); statuses={};currentRun=null;renderRuns();document.getElementById("rootInputs").value=JSON.stringify(data.inputs||{draft:"请生成一份供人工审核的本地文件草稿。"},null,2);runSummary.textContent="已加载人工确认示例";message("已加载人工确认示例。运行后可在待审核面板修改内容并批准或拒绝。","success"); }
-    catch(error){message(`无法加载人工确认示例：${error.message}`,"error");}
+    const version = clearRunView();
+    try { const data=await api("/api/canvas/human-approval-example"); if(version!==runViewVersion)return; const graph=data.workflow||data;setWorkflow(graph);renderRuns();document.getElementById("rootInputs").value=JSON.stringify(data.inputs||{draft:"请生成一份供人工审核的本地文件草稿。"},null,2);runSummary.textContent="已加载人工确认示例";message("已加载人工确认示例。运行后可在待审核面板修改内容并批准或拒绝。","success"); }
+    catch(error){if(version===runViewVersion)message(`无法加载人工确认示例：${error.message}`,"error");}
   }
   async function loadHumanEditSample() {
+    const version = clearRunView();
     try {
       const data = await api("/api/canvas/human-edit-example");
+      if (version !== runViewVersion) return;
       setWorkflow(data.workflow || data);
-      statuses = {}; currentRun = null; renderRuns();
+      renderRuns();
       document.getElementById("rootInputs").value = JSON.stringify(data.inputs || {}, null, 2);
       runSummary.textContent = "已加载人工编辑示例";
       message("已加载免模型密钥通知示例。运行到人工编辑节点后，可修改内容并继续写出文件。", "success");
-    } catch (error) { message(`无法加载人工编辑示例：${error.message}`, "error"); }
+    } catch (error) { if (version === runViewVersion) message(`无法加载人工编辑示例：${error.message}`, "error"); }
   }
   async function loadConditionalSample() {
+    const version = clearRunView();
     try {
       const data = await api("/api/canvas/conditional-branches-example");
+      if (version !== runViewVersion) return;
       setWorkflow(data.workflow);
-      statuses = {};
-      currentRun = null;
       renderRuns();
       document.getElementById("rootInputs").value = JSON.stringify(data.inputs, null, 2);
       runSummary.textContent = "已加载订单分流示例";
       message("已加载免密钥订单分流示例，可修改金额后运行。", "success");
     } catch (error) {
-      message(`无法加载订单分流示例：${error.message}`, "error");
+      if (version === runViewVersion) message(`无法加载订单分流示例：${error.message}`, "error");
     }
   }
   async function loadListIterationSample() {
+    const version = clearRunView();
     try {
       const data = await api("/api/canvas/list-iteration-example");
+      if (version !== runViewVersion) return;
       setWorkflow(data.workflow || data);
-      statuses = {}; currentRun = null; renderRuns();
+      renderRuns();
       document.getElementById("rootInputs").value = JSON.stringify(data.inputs || {names:"张三\n李四\n王五"}, null, 2);
       runSummary.textContent = "已加载名单循环示例";
       message("已加载免模型密钥名单回执示例，可直接运行三条输入。", "success");
-    } catch (error) { message(`无法加载名单循环示例：${error.message}`, "error"); }
+    } catch (error) { if (version === runViewVersion) message(`无法加载名单循环示例：${error.message}`, "error"); }
   }
   function setWorkflow(data) {
     workflow={name:data.name||"untitled-workflow",nodes:Array.isArray(data.nodes)?data.nodes:[],edges:Array.isArray(data.edges)?data.edges:[]};
@@ -638,7 +802,10 @@
   }
   async function openRun(id, poll=true) {
     if(pollTimer){clearTimeout(pollTimer);pollTimer=null;}
-    const data=await api(`/api/canvas/runs/${encodeURIComponent(id)}`);currentRun=data.run||data;
+    const version = ++runViewVersion;
+    const data=await api(`/api/canvas/runs/${encodeURIComponent(id)}`);
+    if (version !== runViewVersion) return;
+    currentRun=data.run||data;
     if(currentRun.workflow)setWorkflow(currentRun.workflow);
     const events=Array.isArray(currentRun.events)?currentRun.events:[];statuses={};for(const event of events)if(event.step)statuses[event.step]=event;
     renderRuns();
@@ -650,22 +817,24 @@
   }
   async function submitDecision(action, includeEdits) {
     const id=runKey(currentRun);if(!id)return;
+    const version = runViewVersion;
     let fields={};
     if(includeEdits){for(const input of approvalPanel.querySelectorAll("[data-field]")){let value=input.value;if(input.dataset.json==="true"){try{value=JSON.parse(value);}catch{message(`字段 ${input.dataset.field} 必须是有效 JSON。`,"error");input.focus();return;}}fields[input.dataset.field]=value;}}
     const decision={action};if(includeEdits)decision.fields=fields;
-    try{await api(`/api/canvas/runs/${encodeURIComponent(id)}/decision`,decision);approvalPanel.hidden=true;message(action==="reject"?"已拒绝执行，工作流不会继续。":action==="continue"?"已提交修改，工作流正在继续。":"已提交审核决定，工作流正在继续。","success");await openRun(id);await refreshRunList(false);}
-    catch(error){message(`提交人工处理结果失败：${error.message}`,"error");}
+    try{await api(`/api/canvas/runs/${encodeURIComponent(id)}/decision`,decision);if(version!==runViewVersion)return;approvalPanel.hidden=true;message(action==="reject"?"已拒绝执行，工作流不会继续。":action==="continue"?"已提交修改，工作流正在继续。":"已提交审核决定，工作流正在继续。","success");await openRun(id);await refreshRunList(false);}
+    catch(error){if(version===runViewVersion)message(`提交人工处理结果失败：${error.message}`,"error");}
   }
   async function run() {
     if(!(await validateServer()))return;
     let inputs;try{inputs=JSON.parse(document.getElementById("rootInputs").value||"{}");}catch{message("根输入必须是有效的 JSON 对象。","error");return;}
-    if(pollTimer){clearTimeout(pollTimer);pollTimer=null;}
-    currentRun=null;statuses={};renderRuns();render();runSummary.textContent="正在启动…";
+    const version = clearRunView();
+    renderRuns();render();runSummary.textContent="正在启动…";
     const button=document.getElementById("runWorkflow");button.disabled=true;
     try{
       const result=await api("/api/canvas/runs",{workflow,inputs});const id=runKey(result);if(!id)throw new Error("服务未返回运行编号。");
+      if (version !== runViewVersion) return;
       message("工作流已启动，正在等待节点完成或人工处理。","success");await openRun(id);await refreshRunList(false);
-    }catch(error){runSummary.textContent="运行失败";message(error.message,"error");}
+    }catch(error){if(version===runViewVersion){runSummary.textContent="运行失败";message(error.message,"error");}}
     finally{button.disabled=false;}
   }
   canvas.addEventListener("pointerdown",event=>{
@@ -684,6 +853,9 @@
   document.getElementById("loadApprovalSample").addEventListener("click",loadApprovalSample);
   document.getElementById("loadHumanEditSample").addEventListener("click",loadHumanEditSample);
   document.getElementById("loadListIterationSample").addEventListener("click",loadListIterationSample);
+  document.getElementById("openStarters").addEventListener("click",()=>openStarterCatalog());
+  document.getElementById("closeStarters").addEventListener("click",()=>starterDialog.close());
+  createStarterButton.addEventListener("click",createSelectedStarter);
   document.getElementById("saveCanvasWorkflow").addEventListener("click",saveCanvasWorkflow);
   document.getElementById("openSavedCanvasWorkflow").addEventListener("click",openSavedCanvasWorkflow);
   document.getElementById("connectNode").addEventListener("click",()=>{if(!selectedId){message("请先选择来源节点。","error");return;}connectFrom=selectedId;message(`请选择 ${connectFrom} 的目标节点。`);render();});
@@ -692,10 +864,16 @@
   document.getElementById("rootInputs").addEventListener("input",()=>{if(nodeById(selectedId)&&nodeById(selectedId).type==="condition")renderInspector();});
   workflowName.addEventListener("input",()=>{workflow.name=workflowName.value;});
   document.getElementById("exportYaml").addEventListener("click",async()=>{try{const result=JSON.parse(await request("/api/canvas/export",{workflow}));document.getElementById("yamlText").value=result.yaml;message("可读的工作流 YAML 已导出到下方。","success");}catch(error){message(error.message,"error");}});
-  document.getElementById("importYaml").addEventListener("click",async()=>{try{const text=document.getElementById("yamlText").value;if(!text.trim())throw new Error("请先粘贴或打开工作流 YAML。");const data=JSON.parse(await request("/api/canvas/import",{yaml:text}));setWorkflow(data);message("工作流 YAML 已导入并通过检查。","success");}catch(error){message(error.message,"error");}});
+  document.getElementById("importYaml").addEventListener("click",async()=>{const version=clearRunView();try{const text=document.getElementById("yamlText").value;if(!text.trim())throw new Error("请先粘贴或打开工作流 YAML。");const data=JSON.parse(await request("/api/canvas/import",{yaml:text}));if(version!==runViewVersion)return;setWorkflow(data);renderRuns();message("工作流 YAML 已导入并通过检查。","success");}catch(error){if(version===runViewVersion)message(error.message,"error");}});
   document.getElementById("downloadYaml").addEventListener("click",async()=>{try{const result=JSON.parse(await request("/api/canvas/export",{workflow}));document.getElementById("yamlText").value=result.yaml;const url=URL.createObjectURL(new Blob([result.yaml],{type:"text/yaml"}));const link=document.createElement("a");link.href=url;link.download=`${workflow.name||"workflow"}.yaml`;link.click();URL.revokeObjectURL(url);message("工作流 YAML 已下载。","success");}catch(error){message(error.message,"error");}});
   document.getElementById("yamlFile").addEventListener("change",async event=>{const file=event.target.files&&event.target.files[0];if(!file)return;document.getElementById("yamlText").value=await file.text();message(`已将 ${file.name} 载入 YAML 编辑区，请选择“导入 YAML”打开工作流。`);event.target.value="";});
-  (async()=>{await loadApprovalSample();await refreshRunList(true);try{await refreshSavedCanvasWorkflows();}catch(error){message(`无法读取已保存工作流：${error.message}`,"error");}})();
+  (async()=>{
+    await loadApprovalSample();
+    await refreshRunList(true);
+    try{await refreshSavedCanvasWorkflows();}catch(error){message(`无法读取已保存工作流：${error.message}`,"error");}
+    await loadStarterFromUrl();
+    if(window.location.hash==="#starters")await openStarterCatalog();
+  })();
 })();
 </script>
 </body>

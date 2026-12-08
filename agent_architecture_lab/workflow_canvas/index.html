@@ -12,6 +12,7 @@
 .kind-human_edit .kind-icon{background:#e9f4ff;color:#2458b5}
 .human-edit-original{white-space:pre-wrap;overflow-wrap:anywhere;background:#fff;padding:8px;border:1px solid #eadfce;border-radius:6px;color:#47556d;font:12px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;margin:4px 0 8px}
 .iteration-table-wrap{overflow:auto;margin-top:8px}.iteration-table{width:100%;border-collapse:collapse;font-size:12px}.iteration-table th,.iteration-table td{border:1px solid #e1e6ef;padding:7px;text-align:left;vertical-align:top}.iteration-table th{background:#f5f7fb;color:#4b5870}.iteration-table td{white-space:pre-wrap;overflow-wrap:anywhere}.iteration-table .iteration-index{white-space:nowrap}
+.starter-list{display:grid;gap:8px}.starter-card{border:1px solid #e1e6ef;border-radius:8px;padding:9px}.starter-card.active{border-color:#7397d3;background:#f7faff}.starter-card h4{font-size:13px;margin:0 0 5px}.starter-card p{font-size:12px;line-height:1.45;color:#64718a;margin:0 0 8px}.starter-actions{display:flex;gap:6px}.starter-actions button{padding:6px 8px;font-size:12px}.starter-preview{margin-top:10px;padding:10px;border:1px solid #dce4f1;border-radius:8px;background:#f8faff}.starter-preview h4{margin:0 0 6px;font-size:13px}.starter-preview p{font-size:12px;line-height:1.45;color:#53617a;white-space:pre-wrap;margin:0 0 9px}.starter-preview h5{font-size:11px;color:#61708a;margin:10px 0 5px}.starter-preview ol{font-size:12px;color:#53617a;padding-left:20px;margin:0}.starter-preview li{margin:3px 0}.starter-preview pre{font:11px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;background:#fff;border:1px solid #e3e8f0;border-radius:6px;padding:7px;margin:0;max-height:150px;overflow:auto}
 </style>
 </head>
 <body>
@@ -47,6 +48,13 @@
   </main>
   <aside class="sidebar">
     <div id="notice" class="message" role="status">加载示例工作流或添加节点以开始。</div>
+    <section class="section" aria-labelledby="starterHeading">
+      <h3 id="starterHeading">工作流模板库</h3>
+      <p class="small">浏览实用流程，预览节点和输入示例后创建可编辑副本。</p>
+      <div id="starterStatus" class="small" role="status">正在加载模板…</div>
+      <div id="starterList" class="starter-list"></div>
+      <section id="starterPreview" class="starter-preview" aria-live="polite" hidden></section>
+    </section>
     <section class="section">
       <h2 class="panel-title" id="inspectorTitle">工作流输入</h2>
       <div id="workflowInspector">
@@ -93,6 +101,117 @@
   let drag = null;
   let currentRun = null;
   let pollTimer = null;
+  let starters = [];
+  let activeStarterId = null;
+
+  function createStarterCopy(starter) {
+    const graph = JSON.parse(JSON.stringify(starter.workflow));
+    graph.name = `${starter.title}_副本`;
+    if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
+    statuses = {};
+    currentRun = null;
+    setWorkflow(graph);
+    document.getElementById("rootInputs").value = JSON.stringify(starter.inputs || {}, null, 2);
+    renderRuns();
+    runSummary.textContent = `已创建“${graph.name}”`;
+    message(`已创建“${graph.name}”，可继续编辑并直接运行。`, "success");
+  }
+
+  function renderStarterPreview(starter) {
+    const preview = document.getElementById("starterPreview");
+    preview.replaceChildren();
+    preview.hidden = false;
+
+    const title = document.createElement("h4");
+    title.textContent = `模板预览：${starter.title}`;
+    preview.appendChild(title);
+
+    const description = document.createElement("p");
+    description.textContent = starter.description || "暂无说明。";
+    preview.appendChild(description);
+
+    const graph = starter.workflow || {};
+    const nodeTitle = document.createElement("h5");
+    nodeTitle.textContent = `节点结构（${(graph.nodes || []).length} 个节点，${(graph.edges || []).length} 个连接）`;
+    preview.appendChild(nodeTitle);
+
+    const nodeList = document.createElement("ol");
+    for (const node of graph.nodes || []) {
+      const item = document.createElement("li");
+      item.textContent = `${node.label || node.id}（${node.type}）`;
+      nodeList.appendChild(item);
+    }
+    preview.appendChild(nodeList);
+
+    const inputTitle = document.createElement("h5");
+    inputTitle.textContent = "输入示例";
+    preview.appendChild(inputTitle);
+
+    const inputExample = document.createElement("pre");
+    inputExample.textContent = JSON.stringify(starter.inputs || {}, null, 2);
+    preview.appendChild(inputExample);
+
+    const create = document.createElement("button");
+    create.className = "primary";
+    create.style.marginTop = "9px";
+    create.textContent = "创建可编辑副本";
+    create.addEventListener("click", () => createStarterCopy(starter));
+    preview.appendChild(create);
+  }
+
+  function renderStarterLibrary() {
+    const list = document.getElementById("starterList");
+    list.replaceChildren();
+    for (const starter of starters) {
+      const card = document.createElement("article");
+      card.className = `starter-card${activeStarterId === starter.id ? " active" : ""}`;
+
+      const title = document.createElement("h4");
+      title.textContent = starter.title;
+      card.appendChild(title);
+
+      const description = document.createElement("p");
+      description.textContent = starter.description || "暂无说明。";
+      card.appendChild(description);
+
+      const actions = document.createElement("div");
+      actions.className = "starter-actions";
+      const preview = document.createElement("button");
+      preview.textContent = "预览";
+      preview.setAttribute("aria-label", `预览模板：${starter.title}`);
+      preview.addEventListener("click", () => {
+        activeStarterId = starter.id;
+        renderStarterLibrary();
+        renderStarterPreview(starter);
+      });
+      const create = document.createElement("button");
+      create.className = "primary";
+      create.textContent = "创建副本";
+      create.addEventListener("click", () => createStarterCopy(starter));
+      actions.append(preview, create);
+      card.appendChild(actions);
+      list.appendChild(card);
+    }
+  }
+
+  async function loadStarterLibrary() {
+    const status = document.getElementById("starterStatus");
+    try {
+      const data = await api("/api/canvas/starters");
+      starters = Array.isArray(data) ? data : data.starters || [];
+      status.textContent = starters.length ? `${starters.length} 个可用模板` : "暂无可用模板。";
+      renderStarterLibrary();
+    } catch (error) {
+      status.replaceChildren();
+      const text = document.createElement("span");
+      text.textContent = `模板加载失败：${error.message}。`;
+      const retry = document.createElement("button");
+      retry.textContent = "重试";
+      retry.style.marginLeft = "6px";
+      retry.addEventListener("click", loadStarterLibrary);
+      status.append(text, retry);
+    }
+  }
 
   function message(text, kind="") { notice.textContent = text; notice.className = "message" + (kind ? " " + kind : ""); }
   function defaults(type, id, x, y) {
@@ -695,6 +814,7 @@
   document.getElementById("importYaml").addEventListener("click",async()=>{try{const text=document.getElementById("yamlText").value;if(!text.trim())throw new Error("请先粘贴或打开工作流 YAML。");const data=JSON.parse(await request("/api/canvas/import",{yaml:text}));setWorkflow(data);message("工作流 YAML 已导入并通过检查。","success");}catch(error){message(error.message,"error");}});
   document.getElementById("downloadYaml").addEventListener("click",async()=>{try{const result=JSON.parse(await request("/api/canvas/export",{workflow}));document.getElementById("yamlText").value=result.yaml;const url=URL.createObjectURL(new Blob([result.yaml],{type:"text/yaml"}));const link=document.createElement("a");link.href=url;link.download=`${workflow.name||"workflow"}.yaml`;link.click();URL.revokeObjectURL(url);message("工作流 YAML 已下载。","success");}catch(error){message(error.message,"error");}});
   document.getElementById("yamlFile").addEventListener("change",async event=>{const file=event.target.files&&event.target.files[0];if(!file)return;document.getElementById("yamlText").value=await file.text();message(`已将 ${file.name} 载入 YAML 编辑区，请选择“导入 YAML”打开工作流。`);event.target.value="";});
+  loadStarterLibrary();
   (async()=>{await loadApprovalSample();await refreshRunList(true);try{await refreshSavedCanvasWorkflows();}catch(error){message(`无法读取已保存工作流：${error.message}`,"error");}})();
 })();
 </script>

@@ -3,6 +3,7 @@
 import copy
 import http.client
 import json
+import os
 import shutil
 import socket
 import subprocess
@@ -218,4 +219,8 @@ if __name__ == "__main__":
     try:
         main()
     except (OSError, ValueError, RuntimeError, KeyError, TypeError, subprocess.TimeoutExpired) as error:
-        raise SystemExit(f"Step playground smoke failed: {error}") from None
+        message = f"Step playground smoke failed: {error}"
+        if os.environ.get("GITHUB_ACTIONS") == "true":
+            annotation = message.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+            print(f"::error title=Step playground smoke failed::{annotation}", flush=True)
+        raise SystemExit(message) from None

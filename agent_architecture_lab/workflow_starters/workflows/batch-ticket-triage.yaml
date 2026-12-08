@@ -1,0 +1,29 @@
+name: 批量工单分类
+nodes:
+  - id: classify_tickets
+    type: list_iteration
+    label: 逐条分类工单
+    items: tickets
+    item_variable: ticket
+    subflow:
+      name: 单条工单分类
+      nodes:
+        - id: ticket_text
+          type: prompt
+          label: 读取当前工单
+          template: "{{ticket}}"
+          x: 80
+          y: 100
+        - id: classify_ticket
+          type: tool
+          label: 判断类别和优先级
+          tool: classify_ticket
+          x: 360
+          y: 100
+      edges:
+        - from: ticket_text
+          to: classify_ticket
+          input: text
+    x: 140
+    y: 160
+edges: []

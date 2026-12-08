@@ -67,7 +67,7 @@ class WorkflowStudioHttpTests(TestCase):
         status, _, page = self.request("GET", "/")
         self.assertEqual(status, 200)
         for control in ("工作流工作台".encode(), b'id="steps"', b'id="save"', b'id="run"',
-                        "使用 CSV 批量运行".encode(), b"Move step up", b"Step outputs"):
+                        "使用 CSV 批量运行".encode(), "上移步骤".encode(), "步骤输出".encode()):
             self.assertIn(control, page)
 
         status, _, files = self.request("GET", "/api/files")
@@ -284,7 +284,7 @@ class WorkflowStudioHttpTests(TestCase):
         self.assertEqual(rows[0]["original"]["team"], "accounts")
         self.assertIn('"category": "account access"', rows[0]["outputs"]["triage_ticket"])
         self.assertIn('"category": "billing"', rows[1]["outputs"]["triage_ticket"])
-        self.assertEqual(rows[2]["error"], "Ticket text is required")
+        self.assertEqual(rows[2]["error"], "必须填写工单内容")
 
         run_id = rows[0]["run_id"]
         self.assertEqual(rows[0]["run_url"], f"/runs/{run_id}")
@@ -307,7 +307,7 @@ class WorkflowStudioHttpTests(TestCase):
         self.assertEqual([row["ticket_id"] for row in exported], ["T-100", "T-101", "T-102"])
         self.assertEqual([row["team"] for row in exported], ["accounts", "billing", "platform"])
         self.assertEqual(exported[0]["output_triage_ticket"], rows[0]["outputs"]["triage_ticket"])
-        self.assertEqual(exported[2]["error"], "Ticket text is required")
+        self.assertEqual(exported[2]["error"], "必须填写工单内容")
 
         with tempfile.TemporaryDirectory() as temporary:
             output = Path(temporary) / "cli-results.csv"
@@ -321,4 +321,4 @@ class WorkflowStudioHttpTests(TestCase):
             with output.open(encoding="utf-8", newline="") as stream:
                 cli_rows = list(csv.DictReader(stream))
             self.assertEqual([row["ticket_id"] for row in cli_rows], ["T-100", "T-101", "T-102"])
-            self.assertEqual(cli_rows[2]["error"], "Ticket text is required")
+            self.assertEqual(cli_rows[2]["error"], "必须填写工单内容")

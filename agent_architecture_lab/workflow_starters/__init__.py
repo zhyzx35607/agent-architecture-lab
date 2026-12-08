@@ -47,6 +47,19 @@ _STARTERS = (
         },
         "file": "customer-reply-draft.yaml",
     },
+    {
+        "id": "batch-ticket-triage",
+        "title": "批量工单分类",
+        "purpose": "按行填写多个工单，逐条判断类别、优先级和处理依据，适合集中整理待处理请求。",
+        "preview": "逐项检查登录故障、账单咨询和账户资料问题，并为每条工单给出分类与优先级。",
+        "required_inputs": ["tickets"],
+        "input_examples": {
+            "tickets": "Urgent outage：登录服务目前不可用，团队无法进入系统。\n"
+            "请帮我核对上个月的 billing 重复扣款。\n"
+            "如何修改 account 个人资料中的联系电话？",
+        },
+        "file": "batch-ticket-triage.yaml",
+    },
 )
 
 

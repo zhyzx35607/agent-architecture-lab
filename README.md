@@ -18,7 +18,7 @@
 | [06 MCTS 搜索](06-mcts-tree-search-agent/) | UCB1 选择、批量预留与奖励验证 | 搜索预算与无效分支剪枝 |
 | [07 分层记忆](07-hierarchical-memory-agent/) | 工作、情景、语义与程序记忆 | 租户隔离检索与事实校验 |
 | [08 事件驱动协作总线](08-event-driven-swarm-bus/) | 异步订阅、租约与因果追踪 | 背压、租约过期与循环限制 |
-| [Workflow Studio](workflow_studio/) | 本地可视化编辑与运行 | 项目文件工作流、连线画布和人工确认 |
+| [Workflow Studio](workflow_studio/) | 本地可视化编辑与运行 | 项目文件工作流、连线画布、人工编辑与人工确认 |
 
 每个实验都可以单独运行。在实验目录执行 `python demo.py` 可运行离线示例；添加 `--trace path.json` 可保存事件轨迹。
 
@@ -31,7 +31,7 @@ python -m pip install -r workflow_studio/requirements.txt
 python -m workflow_studio serve
 ```
 
-打开终端输出的本地地址（默认 `http://127.0.0.1:8766/`）。默认项目目录是启动命令时的当前目录。需要操作其他目录时，使用 `python -m workflow_studio serve --directory /path/to/project`。编辑器支持本地文件工作流、运行结果查看、CSV 批量运行、工作流比较和 API 发布；画布还支持人工确认节点。
+打开终端输出的本地地址（默认 `http://127.0.0.1:8766/`）。默认项目目录是启动命令时的当前目录。需要操作其他目录时，使用 `python -m workflow_studio serve --directory /path/to/project`。编辑器支持本地文件工作流、运行结果查看、CSV 批量运行、工作流比较和 API 发布；画布支持人工编辑和人工确认节点。
 
 ## Agent 人设比较
 
@@ -101,7 +101,17 @@ python -m workflow_studio.step_playground_smoke
 
 ### 连线画布与人工确认
 
-打开 `http://127.0.0.1:8766/canvas` 可编辑提示、工具、路由、条件、顺序列表循环、审核、人工确认、文件写入和输出节点。节点位置、输入连线和配置都可以导入或导出为 YAML。人工确认节点会暂停工作流，在运行详情中展示待审核字段；审核者可以直接批准、修改后批准或拒绝。待审核运行会持久保存，刷新页面或重启 Workflow Studio 后仍可从运行列表恢复并继续处理。
+打开 `http://127.0.0.1:8766/canvas` 可编辑提示、工具、路由、条件、顺序列表循环、审核、人工编辑、人工确认、文件写入和输出节点。节点位置、输入连线和配置都可以导入或导出为 YAML。人工确认节点会暂停工作流，在运行详情中展示待审核字段；审核者可以直接批准、修改后批准或拒绝。待审核运行会持久保存，刷新页面或重启 Workflow Studio 后仍可从运行列表恢复并继续处理。
+
+“人工编辑”节点适合先让工作流生成草稿，再由使用者修改后交给下游节点。可以设置提示说明和可编辑字段；运行到节点时，Studio 保存原始字段并暂停。使用者在运行详情中对照原文修改内容，点击“继续”后，下游收到提交的新值；此前完成的步骤从检查点恢复，不会重跑。与人工确认不同，人工编辑不包含批准或拒绝流程。
+
+免密钥通知示例位于 [`examples/human_edit_step/`](examples/human_edit_step/)。它按固定模板生成系统维护通知，等待修改维护日期，再把提交后的正文写入项目目录中的 `通知文件/系统维护通知.txt`。可以在画布中选择“打开文件”导入 `notification-workflow.yaml` 并保存；也可在 Studio 已启动时直接运行命令保存并启动示例：
+
+```console
+python examples/human_edit_step/run.py --url http://127.0.0.1:8766 --open
+```
+
+命令会在当前 Studio 项目目录保存工作流并打开运行详情。默认草稿日期是 `2026年12月12日`；在待编辑字段中将其改为 `2027年1月15日`，然后继续。继续前不会生成通知文件，继续后可在项目目录核对修改后的日期。完整浏览器操作与检查步骤见[人工编辑通知示例说明](examples/human_edit_step/README.md)。
 
 条件节点可直接引用工作流输入或上游输出字段，例如 `application.amount`。首版支持相等（`equals`）、数字大于（`greater_than`）和文本包含（`contains`）。将命中路线连到 `when: true` 出口，并用 `when: default` 配置默认路线。执行时只运行选中的后续节点，运行详情显示字段值、比较规则和路线选择，其他分支标为“未执行”。条件配置和连线会随工作流保存及导入、导出。
 

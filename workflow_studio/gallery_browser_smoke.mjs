@@ -6,7 +6,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 const baseUrl = process.argv[2];
 if (!baseUrl) throw new Error("用法：node gallery_browser_smoke.mjs http://127.0.0.1:端口 工作流名称");
-const canvasUrl = new URL("/canvas#starters", baseUrl).href;
+const canvasUrl = new URL("/canvas", baseUrl).href;
 const homeUrl = new URL("/", baseUrl).href;
 const favoriteWorkflowName = process.argv[3];
 if (!favoriteWorkflowName) throw new Error("用法：node gallery_browser_smoke.mjs http://127.0.0.1:端口 工作流名称");
@@ -45,6 +45,10 @@ async function waitFor(read, description, timeout = 15000) {
   const deadline = Date.now() + timeout;
   let last;
   while (Date.now() < deadline) {
+    if (browser && (browser.exitCode !== null || browser.signalCode !== null)) {
+      const reason = browser.exitCode === null ? `signal ${browser.signalCode}` : `exit code ${browser.exitCode}`;
+      throw new Error(`Chromium exited with ${reason} before ${description}`);
+    }
     last = await read();
     if (last) return last;
     await delay(100);
@@ -69,7 +73,7 @@ try {
   const activePort = await waitFor(async () => {
     try { return (await readFile(activePortFile, "utf8")).split("\n")[0]; }
     catch { return ""; }
-  }, "Chromium DevTools 启动", 10000);
+  }, "Chromium DevTools 启动", 30000);
   const target = await waitFor(async () => {
     try {
       const response = await fetch(`http://127.0.0.1:${activePort}/json/new?${encodeURIComponent(canvasUrl)}`, { method: "PUT" });
@@ -105,7 +109,9 @@ try {
   }
   await command("Page.enable");
   await command("Runtime.enable");
-  await waitFor(() => evaluate(`Boolean(document.querySelector('#starterList .starter-card[data-id="support-ticket-triage"]'))`), "加载支持工单模板");
+  await waitFor(() => evaluate(`document.readyState === 'complete' && Boolean(document.querySelector('#openStarters'))`), "打开工作流画布", 30000);
+  await evaluate(`document.querySelector('#openStarters').click()`);
+  await waitFor(() => evaluate(`Boolean(document.querySelector('#starterList .starter-card[data-id="support-ticket-triage"]'))`), "加载支持工单模板", 30000);
   await evaluate(`document.querySelector('#starterList .starter-card[data-id="support-ticket-triage"]').click()`);
   const preview = await waitFor(() => evaluate(`(() => { const p=document.querySelector('#starterPreview'); return p?.innerText.includes('输入示例') ? p.innerText : ''; })()`), "显示模板预览");
   if (!preview.includes("支持工单分类") || !preview.includes("Urgent outage")) {
@@ -119,14 +125,14 @@ try {
   await evaluate(`document.querySelector('#runWorkflow').click()`);
   const summary = await waitFor(() => evaluate(`(() => { const text=document.querySelector('#runSummary')?.innerText || ''; return text.includes('已完成') || text.includes('失败') ? text : ''; })()`), "画布运行完成", 20000);
   if (!summary.includes("已完成")) throw new Error(`模板副本运行未完成：${summary}`);
-  const result = await evaluate(`(() => ({cards:[...document.querySelectorAll('#runList .run-card')].map(card=>card.innerText).join(String.fromCharCode(10)), detail:document.querySelector('#runSummary a')?.innerText || '', detailUrl:document.querySelector('#runSummary a')?.href || ''}))()`);
+  const result = await evaluate(`(() => ({cards:[...document.querySelectorAll('#runList .timeline-step')].map(card=>{card.open=true;return card.innerText;}).join(String.fromCharCode(10)), detail:document.querySelector('#runSummary a')?.innerText || '', detailUrl:document.querySelector('#runSummary a')?.href || ''}))()`);
   if (!result.cards.includes('technical') || !result.cards.includes('high') || !result.cards.includes('工单分类：技术支持')) {
     throw new Error(`画布结果未显示真实分类、优先级和摘要输出：${result.cards}`);
   }
   if (!result.detail.includes("查看运行详情页") || !result.detailUrl) throw new Error("画布结果缺少运行详情入口");
 
   await command("Page.navigate", { url: result.detailUrl });
-  const detail = await waitFor(() => evaluate(`(() => { const title=document.querySelector('#title')?.innerText || ''; const status=document.querySelector('#status')?.innerText || ''; const content=document.querySelector('#content')?.innerText || ''; return title.includes('运行详情') && status.includes('已完成') ? {title,status,content} : null; })()`), "打开已完成运行详情", 15000);
+  const detail = await waitFor(() => evaluate(`(() => { const title=document.querySelector('#title')?.innerText || ''; const status=document.querySelector('#status')?.innerText || ''; document.querySelectorAll('#content .timeline-node').forEach(node=>node.open=true); const content=document.querySelector('#content')?.innerText || ''; return title.includes('运行详情') && status.includes('已完成') ? {title,status,content} : null; })()`), "打开已完成运行详情", 15000);
   if (!detail.content.includes("technical") || !detail.content.includes("high") || !detail.content.includes("技术支持")) {
     throw new Error(`运行详情页未显示真实分类、优先级和摘要输出：${detail.content}`);
   }

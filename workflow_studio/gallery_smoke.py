@@ -101,7 +101,7 @@ def _run_browser_workflow(url, favorite_workflow_name):
     try:
         completed = subprocess.run(
             ["node", str(script), url, favorite_workflow_name], cwd=ROOT, check=True, capture_output=True,
-            text=True, timeout=60,
+            text=True, timeout=90,
         )
     except subprocess.CalledProcessError as error:
         detail = (error.stderr or error.stdout or "浏览器 UI 冒烟验证失败").strip()

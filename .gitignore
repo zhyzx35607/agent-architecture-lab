@@ -10,6 +10,7 @@ __pycache__/
 # Local verification sandboxes and exported traces
 .verify-temp/
 traces/
+.tmp/
 .tmp-browser/
 
 # OS/editor metadata

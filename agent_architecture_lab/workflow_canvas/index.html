@@ -14,6 +14,7 @@
 .iteration-table-wrap{overflow:auto;margin-top:8px}.iteration-table{width:100%;border-collapse:collapse;font-size:12px}.iteration-table th,.iteration-table td{border:1px solid #e1e6ef;padding:7px;text-align:left;vertical-align:top}.iteration-table th{background:#f5f7fb;color:#4b5870}.iteration-table td{white-space:pre-wrap;overflow-wrap:anywhere}.iteration-table .iteration-index{white-space:nowrap}
 .runs-actions{display:flex;align-items:center;gap:8px;min-width:0}.runs-actions #runSummary{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.run-list{grid-template-columns:minmax(0,1fr);gap:7px}.timeline-step{border:1px solid #dfe5ee;border-radius:8px;overflow:hidden;background:#fff}.timeline-step[open]{border-color:#cbd6e7}.timeline-step>summary{list-style:none;display:grid;grid-template-columns:24px minmax(0,1fr) auto auto;align-items:center;gap:9px;padding:9px 10px;background:#f8f9fc}.timeline-step>summary::-webkit-details-marker{display:none}.timeline-step>summary::marker{content:""}.timeline-index{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:#e8eef9;color:#36578f;font-size:11px;font-weight:700}.timeline-title{display:grid;gap:3px;min-width:0}.timeline-title strong,.timeline-input-summary,.timeline-output-summary{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.timeline-title strong{font-size:12px;color:#25344d}.timeline-input-summary,.timeline-output-summary{font-size:11px;color:#6a7790}.timeline-step .badge{white-space:nowrap}.timeline-metrics{display:grid;gap:2px;text-align:right;white-space:nowrap}.timeline-content{padding:9px 11px;border-top:1px solid #e7ebf2}.timeline-content pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto;background:#f7f9fc;border:1px solid #e3e8f0;border-radius:6px;padding:8px;margin:5px 0 9px;color:#32415c;font:12px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace}.timeline-section{margin:0 0 10px}.timeline-section:last-child{margin-bottom:0}.timeline-section h3{font-size:11px;color:#53617a;margin:0 0 4px}.timeline-output-head{display:flex;align-items:center;justify-content:space-between;gap:8px}.timeline-output-head button{padding:4px 8px;font-size:11px}.timeline-note{margin:5px 0;color:#6a7790;font-size:12px;line-height:1.45}@media(max-width:700px){.starter-browser{grid-template-columns:1fr;max-height:calc(100vh - 210px);min-height:0}.starter-list{max-height:180px}.starter-preview{max-height:40vh}}@media(max-width:560px){.runs-head{align-items:flex-start;gap:8px;flex-direction:column}.runs-actions{width:100%;justify-content:space-between}.timeline-step>summary{grid-template-columns:22px minmax(0,1fr) auto;gap:6px}.timeline-metrics{grid-column:2/4;grid-row:2;text-align:left;display:flex;gap:8px}.timeline-step .badge{grid-column:3;grid-row:1}}
 .template-detail-dialog{width:min(760px,calc(100vw - 32px));max-height:85vh;border:1px solid #cbd3e1;border-radius:10px;padding:18px;box-shadow:0 16px 50px #192b4930}.template-detail-dialog::backdrop{background:#17203366}.template-detail-head{display:flex;align-items:center;justify-content:space-between;gap:12px}.template-detail-head h2{font-size:16px;margin:0}.template-detail-dialog pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:65vh;overflow:auto;background:#f7f9fc;border:1px solid #e3e8f0;border-radius:7px;padding:12px;font:12px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace}
+.workflow-import-dialog{width:min(1080px,calc(100vw - 28px));max-height:92vh;border:1px solid #cbd3e1;border-radius:10px;padding:18px;box-shadow:0 16px 50px #192b4930}.workflow-import-dialog::backdrop{background:#17203366}.workflow-import-head,.workflow-import-actions{display:flex;align-items:center;justify-content:space-between;gap:12px}.workflow-import-head h2{font-size:16px;margin:0}.workflow-import-name{max-width:420px}.workflow-import-layout{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(300px,.85fr);gap:14px;margin:14px 0}.workflow-import-preview{min-height:390px;max-height:56vh;overflow:auto;border:1px solid #dfe5ee;border-radius:8px;background-color:#f8faff;background-image:radial-gradient(#d3daea 1px,transparent 1px);background-size:18px 18px}.workflow-import-canvas{position:relative;min-width:720px;min-height:480px}.workflow-import-canvas .edges{position:absolute;inset:0;pointer-events:none;overflow:visible}.workflow-import-node{position:absolute;width:220px;min-height:112px;transform-origin:top left;text-align:left;padding:0;white-space:normal}.workflow-import-node.selected{border:2px solid #3873d4;background:#f7faff}.workflow-import-node .node-head{pointer-events:none}.workflow-import-node .node-body{pointer-events:none}.workflow-import-editor{min-height:330px;height:42vh;resize:vertical;font:12px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace}.workflow-import-actions{justify-content:flex-end}.workflow-import-status{min-height:20px;margin:5px 0;color:#64718a;font-size:12px}.workflow-import-status.error{color:#9c2e2b}@media(max-width:760px){.workflow-import-layout{grid-template-columns:1fr}.workflow-import-preview{min-height:300px}.workflow-import-editor{height:28vh}.workflow-import-name{max-width:none}.workflow-import-head{align-items:flex-start;flex-direction:column}}
 </style>
 </head>
 <body>
@@ -38,6 +39,7 @@
     <div>
       <div class="canvas-tools">
         <button id="connectNode">连接选中节点</button><span class="small" id="connectHelp">先选择来源节点，再点击目标节点。</span><span class="spacer"></span>
+        <button id="exportCanvasWorkflow" type="button">导出配置</button><button id="importCanvasWorkflow" type="button">导入文件</button>
         <button id="validateWorkflow">检查工作流</button>
       </div>
       <section class="runs" aria-live="polite">
@@ -66,6 +68,7 @@
     <section class="section">
       <h3>已保存的画布工作流</h3>
       <div class="inline"><select class="field" id="savedCanvasWorkflows" aria-label="选择已保存的画布工作流"><option value="">选择工作流</option></select><button id="openSavedCanvasWorkflow">打开</button><button id="favoriteSelectedCanvasWorkflow" type="button" disabled>收藏所选工作流</button></div>
+      <div class="inline" style="margin-top:8px"><button id="exportSelectedCanvasWorkflow" type="button" disabled>导出所选配置</button><button id="importSavedCanvasWorkflow" type="button">导入配置文件</button></div>
       <button id="loadListIterationSample" style="margin-top:8px">加载名单循环示例</button>
       <button id="saveCanvasWorkflow" style="margin-top:8px">保存当前工作流</button>
       <button id="favoriteCurrentCanvasWorkflow" type="button" disabled>收藏当前工作流</button>
@@ -105,6 +108,17 @@
   <p class="small" id="workflowTemplateSummary"></p>
   <pre id="workflowTemplateDefinition"></pre>
 </dialog>
+<dialog class="workflow-import-dialog" id="workflowImportDialog" aria-labelledby="workflowImportTitle">
+  <div class="workflow-import-head"><h2 id="workflowImportTitle">导入工作流配置</h2><div class="workflow-title workflow-import-name"><label for="workflowImportName" class="small">工作流名称</label><input class="field" id="workflowImportName" aria-label="导入工作流名称"></div></div>
+  <p class="small" id="workflowImportSummary">检查节点、连接和参数后，确认载入画布。</p>
+  <div class="workflow-import-layout">
+    <div><div class="workflow-import-preview" id="workflowImportPreview" aria-label="导入工作流画布预览"></div><p class="small">选择画布节点可查看并修正完整配置，连接关系会随配置保留。</p></div>
+    <div><label class="small" for="workflowImportNodeConfig">所选节点配置（JSON）</label><textarea id="workflowImportNodeConfig" class="field workflow-import-editor" spellcheck="false" aria-label="所选节点配置"></textarea><button id="applyWorkflowImportNode" type="button">应用节点配置</button></div>
+  </div>
+  <p class="workflow-import-status" id="workflowImportStatus" role="status"></p>
+  <div class="workflow-import-actions"><button id="cancelWorkflowImport" type="button">取消</button><button class="primary" id="confirmWorkflowImport" type="button">导入到画布</button></div>
+</dialog>
+<input type="file" id="workflowImportFile" accept=".yaml,.yml,.json,text/yaml,application/json,text/plain" hidden>
 <script>
 (() => {
   const types = ["prompt", "tool", "router", "condition", "reviewer", "approval", "human_edit", "file_write", "list_iteration", "output"];
@@ -125,6 +139,9 @@
   const starterDialogMessage = document.getElementById("starterDialogMessage");
   const createStarterButton = document.getElementById("createStarter");
   const workflowTemplateDialog = document.getElementById("workflowTemplateDialog");
+  const workflowImportDialog = document.getElementById("workflowImportDialog");
+  const workflowImportPreview = document.getElementById("workflowImportPreview");
+  const workflowImportNodeConfig = document.getElementById("workflowImportNodeConfig");
   let workflow = {name:"人工确认示例", nodes:[], edges:[]};
   let selectedId = null;
   let connectFrom = null;
@@ -136,6 +153,9 @@
   let workflowStarters = [];
   let selectedStarter = null;
   let sourceCanvasWorkflow = "";
+  let pendingImportWorkflow = null;
+  let selectedImportNodeId = null;
+  let importNodeConfigDirty = false;
   const canvasFavorites = new Set();
 
   function message(text, kind="") { notice.textContent = text; notice.className = "message" + (kind ? " " + kind : ""); }
@@ -144,6 +164,7 @@
     const selectedName = document.getElementById("savedCanvasWorkflows").value;
     const selectedButton = document.getElementById("favoriteSelectedCanvasWorkflow");
     const currentButton = document.getElementById("favoriteCurrentCanvasWorkflow");
+    document.getElementById("exportSelectedCanvasWorkflow").disabled = !selectedName;
     selectedButton.disabled = !selectedName;
     selectedButton.textContent = selectedName && canvasFavorites.has(canvasFavoriteKey(selectedName))
       ? "取消所选收藏" : "收藏所选工作流";
@@ -823,6 +844,176 @@
     workflow={name:data.name||"untitled-workflow",nodes:Array.isArray(data.nodes)?data.nodes:[],edges:Array.isArray(data.edges)?data.edges:[]};
     sourceCanvasWorkflow=sourceName;workflowName.value=workflow.name;selectedId=null;connectFrom=null;document.getElementById("openCanvasForm").hidden=true;render();syncCanvasFavoriteControls();
   }
+  function setWorkflowImportStatus(text, kind="") {
+    const status = document.getElementById("workflowImportStatus");
+    status.textContent = text;
+    status.className = `workflow-import-status${kind ? ` ${kind}` : ""}`;
+  }
+  function importNodeById(id) {
+    return pendingImportWorkflow && pendingImportWorkflow.nodes.find(node => node.id === id);
+  }
+  function drawWorkflowImportPreview() {
+    workflowImportPreview.replaceChildren();
+    if (!pendingImportWorkflow) return;
+
+    const preview = document.createElement("div");
+    preview.className = "workflow-import-canvas";
+    preview.style.width = "1600px";
+    preview.style.height = "960px";
+    const edges = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    edges.setAttribute("class", "edges");
+    edges.setAttribute("viewBox", "0 0 1600 960");
+    for (const edge of pendingImportWorkflow.edges) {
+      const from = importNodeById(edge.from);
+      const to = importNodeById(edge.to);
+      if (!from || !to) continue;
+      const sx = (Number(from.x) || 0) + 220;
+      const sy = (Number(from.y) || 0) + 56;
+      const tx = Number(to.x) || 0;
+      const ty = (Number(to.y) || 0) + 56;
+      const curve = Math.max(44, Math.abs(tx - sx) * .45);
+      const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      path.setAttribute("d", `M ${sx} ${sy} C ${sx + curve} ${sy}, ${tx - curve} ${ty}, ${tx} ${ty}`);
+      path.setAttribute("class", "edge");
+      edges.appendChild(path);
+      const arrow = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      arrow.setAttribute("d", `M ${tx - 8} ${ty - 5} L ${tx} ${ty} L ${tx - 8} ${ty + 5} Z`);
+      arrow.setAttribute("class", "edge-arrow");
+      edges.appendChild(arrow);
+    }
+    preview.appendChild(edges);
+
+    for (const node of pendingImportWorkflow.nodes) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = `workflow-import-node node kind-${node.type}${selectedImportNodeId === node.id ? " selected" : ""}`;
+      button.style.left = `${Number(node.x) || 0}px`;
+      button.style.top = `${Number(node.y) || 0}px`;
+      button.setAttribute("aria-pressed", String(selectedImportNodeId === node.id));
+      button.setAttribute("aria-label", `编辑 ${node.label || node.id} 节点配置`);
+      button.innerHTML = '<div class="node-head"><span class="kind-icon"></span><span class="node-title"></span></div><div class="node-body"></div><div class="node-id"></div>';
+      button.querySelector(".kind-icon").textContent = icons[node.type] || "•";
+      button.querySelector(".node-title").textContent = node.label || node.id;
+      button.querySelector(".node-body").textContent = nodeCaption(node);
+      button.querySelector(".node-id").textContent = node.id;
+      button.addEventListener("click", () => selectWorkflowImportNode(node.id));
+      preview.appendChild(button);
+    }
+    workflowImportPreview.appendChild(preview);
+  }
+  function selectWorkflowImportNode(id) {
+    if (importNodeConfigDirty) {
+      setWorkflowImportStatus("请先应用当前节点配置，再选择其他节点。", "error");
+      return;
+    }
+    const node = importNodeById(id);
+    if (!node) return;
+    selectedImportNodeId = id;
+    workflowImportNodeConfig.value = JSON.stringify(node, null, 2);
+    drawWorkflowImportPreview();
+    setWorkflowImportStatus(`正在编辑节点“${node.label || node.id}”。`);
+  }
+  function applyWorkflowImportNodeConfig() {
+    if (!pendingImportWorkflow || !selectedImportNodeId) {
+      setWorkflowImportStatus("请先选择要编辑的节点。", "error");
+      return false;
+    }
+    let updated;
+    try {
+      updated = JSON.parse(workflowImportNodeConfig.value);
+    } catch {
+      setWorkflowImportStatus("节点配置必须是有效的 JSON。", "error");
+      return false;
+    }
+    if (!updated || Array.isArray(updated) || typeof updated !== "object") {
+      setWorkflowImportStatus("节点配置必须是 JSON 对象。", "error");
+      return false;
+    }
+    const oldId = selectedImportNodeId;
+    const newId = typeof updated.id === "string" ? updated.id.trim() : "";
+    if (!/^[A-Za-z][A-Za-z0-9_-]*$/.test(newId)) {
+      setWorkflowImportStatus("节点编号必须以字母开头，且只能包含字母、数字、下划线或连字符。", "error");
+      return false;
+    }
+    if (pendingImportWorkflow.nodes.some(node => node.id !== oldId && node.id === newId)) {
+      setWorkflowImportStatus(`节点编号“${newId}”已被使用。`, "error");
+      return false;
+    }
+    if (!types.includes(updated.type)) {
+      setWorkflowImportStatus("节点类型不受支持。", "error");
+      return false;
+    }
+    const index = pendingImportWorkflow.nodes.findIndex(node => node.id === oldId);
+    pendingImportWorkflow.nodes[index] = updated;
+    if (newId !== oldId) {
+      for (const edge of pendingImportWorkflow.edges) {
+        if (edge.from === oldId) edge.from = newId;
+        if (edge.to === oldId) edge.to = newId;
+      }
+      selectedImportNodeId = newId;
+    }
+    importNodeConfigDirty = false;
+    workflowImportNodeConfig.value = JSON.stringify(updated, null, 2);
+    drawWorkflowImportPreview();
+    setWorkflowImportStatus(`已应用节点“${updated.label || updated.id}”的配置。`);
+    return true;
+  }
+  async function openWorkflowImport(text, sourceLabel="") {
+    const result = await api("/api/canvas/import", {yaml:text});
+    pendingImportWorkflow = {
+      name: result.name || "导入的工作流",
+      nodes: result.nodes,
+      edges: result.edges
+    };
+    selectedImportNodeId = null;
+    importNodeConfigDirty = false;
+    document.getElementById("workflowImportName").value = pendingImportWorkflow.name;
+    document.getElementById("workflowImportSummary").textContent = `${pendingImportWorkflow.nodes.length} 个节点，${pendingImportWorkflow.edges.length} 条连接。检查配置后确认载入画布。${sourceLabel ? ` 来源：${sourceLabel}` : ""}`;
+    workflowImportNodeConfig.value = "";
+    drawWorkflowImportPreview();
+    setWorkflowImportStatus("配置已通过结构检查。选择节点可查看和修正参数。");
+    workflowImportDialog.showModal();
+    if (pendingImportWorkflow.nodes.length) selectWorkflowImportNode(pendingImportWorkflow.nodes[0].id);
+  }
+  async function confirmWorkflowImport() {
+    if (!pendingImportWorkflow) return;
+    if (importNodeConfigDirty && !applyWorkflowImportNodeConfig()) return;
+    const imported = {
+      ...pendingImportWorkflow,
+      name: document.getElementById("workflowImportName").value.trim() || "导入的工作流"
+    };
+    try {
+      await request("/api/canvas/export", {workflow:imported});
+      clearRunView();
+      setWorkflow(imported);
+      document.getElementById("rootInputs").value = "{}";
+      renderRuns();
+      runSummary.textContent = "工作流已导入，可检查输入后运行。";
+      pendingImportWorkflow = null;
+      workflowImportDialog.close();
+      message(`已导入工作流“${workflow.name}”，可继续编辑、保存或运行。`, "success");
+    } catch (error) {
+      setWorkflowImportStatus(error.message, "error");
+    }
+  }
+  function downloadWorkflowYaml(yaml, name) {
+    const safeName = String(name || "workflow").replace(/[\\/:*?"<>|]/g, "_").trim() || "workflow";
+    const url = URL.createObjectURL(new Blob([yaml], {type:"text/yaml;charset=utf-8"}));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${safeName}.yaml`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+  }
+  async function exportWorkflowYaml(targetWorkflow, name, download=true) {
+    const result = await api("/api/canvas/export", {workflow:targetWorkflow});
+    document.getElementById("yamlText").value = result.yaml;
+    if (download) downloadWorkflowYaml(result.yaml, name || targetWorkflow.name);
+    return result.yaml;
+  }
+  function openWorkflowImportFilePicker() {
+    document.getElementById("workflowImportFile").click();
+  }
   function addNode(type) {
     const base=type.replace(/[^a-z]/g,"")||"step";let index=workflow.nodes.length+1;let id=`${base}_${index}`;
     while(workflow.nodes.some(node=>node.id===id)){index++;id=`${base}_${index}`;}
@@ -1202,6 +1393,23 @@
   document.getElementById("deleteWorkflowTemplate").addEventListener("click",deleteWorkflowTemplate);
   document.getElementById("createWorkflowFromTemplate").addEventListener("click",createWorkflowFromTemplate);
   document.getElementById("savedCanvasWorkflows").addEventListener("change",syncCanvasFavoriteControls);
+  document.getElementById("exportCanvasWorkflow").addEventListener("click",async()=>{
+    try{
+      await exportWorkflowYaml(workflow,workflow.name);
+      message(`已导出工作流“${workflow.name}”配置。`,"success");
+    }catch(error){message(error.message,"error");}
+  });
+  document.getElementById("importCanvasWorkflow").addEventListener("click",openWorkflowImportFilePicker);
+  document.getElementById("importSavedCanvasWorkflow").addEventListener("click",openWorkflowImportFilePicker);
+  document.getElementById("exportSelectedCanvasWorkflow").addEventListener("click",async()=>{
+    const name=document.getElementById("savedCanvasWorkflows").value;
+    if(!name)return;
+    try{
+      const saved=await api(`/api/canvas/workflows/${encodeURIComponent(name)}`);
+      await exportWorkflowYaml(saved,name);
+      message(`已导出已保存工作流“${name}”配置。`,"success");
+    }catch(error){message(error.message,"error");}
+  });
   document.getElementById("favoriteSelectedCanvasWorkflow").addEventListener("click",()=>{
     const name=document.getElementById("savedCanvasWorkflows").value;
     if(name)setCanvasFavorite(name,!canvasFavorites.has(canvasFavoriteKey(name)));
@@ -1215,10 +1423,54 @@
   document.getElementById("downloadRunRecord").addEventListener("click",downloadRunRecord);
   document.getElementById("rootInputs").addEventListener("input",()=>{if(nodeById(selectedId)&&nodeById(selectedId).type==="condition")renderInspector();});
   workflowName.addEventListener("input",()=>{workflow.name=workflowName.value;});
-  document.getElementById("exportYaml").addEventListener("click",async()=>{try{const result=JSON.parse(await request("/api/canvas/export",{workflow}));document.getElementById("yamlText").value=result.yaml;message("可读的工作流 YAML 已导出到下方。","success");}catch(error){message(error.message,"error");}});
-  document.getElementById("importYaml").addEventListener("click",async()=>{const version=clearRunView();try{const text=document.getElementById("yamlText").value;if(!text.trim())throw new Error("请先粘贴或打开工作流 YAML。");const data=JSON.parse(await request("/api/canvas/import",{yaml:text}));if(version!==runViewVersion)return;setWorkflow(data);renderRuns();message("工作流 YAML 已导入并通过检查。","success");}catch(error){if(version===runViewVersion)message(error.message,"error");}});
-  document.getElementById("downloadYaml").addEventListener("click",async()=>{try{const result=JSON.parse(await request("/api/canvas/export",{workflow}));document.getElementById("yamlText").value=result.yaml;const url=URL.createObjectURL(new Blob([result.yaml],{type:"text/yaml"}));const link=document.createElement("a");link.href=url;link.download=`${workflow.name||"workflow"}.yaml`;link.click();URL.revokeObjectURL(url);message("工作流 YAML 已下载。","success");}catch(error){message(error.message,"error");}});
-  document.getElementById("yamlFile").addEventListener("change",async event=>{const file=event.target.files&&event.target.files[0];if(!file)return;document.getElementById("yamlText").value=await file.text();message(`已将 ${file.name} 载入 YAML 编辑区，请选择“导入 YAML”打开工作流。`);event.target.value="";});
+  document.getElementById("exportYaml").addEventListener("click",async()=>{
+    try{await exportWorkflowYaml(workflow,workflow.name,false);message("可读的工作流 YAML 已导出到下方。","success");}
+    catch(error){message(error.message,"error");}
+  });
+  document.getElementById("importYaml").addEventListener("click",async()=>{
+    const text=document.getElementById("yamlText").value;
+    if(!text.trim()){message("请先粘贴或打开工作流 YAML。","error");return;}
+    try{await openWorkflowImport(text,"YAML 文本");}
+    catch(error){message(error.message,"error");}
+  });
+  document.getElementById("downloadYaml").addEventListener("click",async()=>{
+    try{await exportWorkflowYaml(workflow,workflow.name);message("工作流 YAML 已下载。","success");}
+    catch(error){message(error.message,"error");}
+  });
+  document.getElementById("yamlFile").addEventListener("change",async event=>{
+    const file=event.target.files&&event.target.files[0];
+    if(!file)return;
+    try{
+      const text=await file.text();
+      document.getElementById("yamlText").value=text;
+      await openWorkflowImport(text,file.name);
+    }catch(error){message(error.message,"error");}
+    finally{event.target.value="";}
+  });
+  document.getElementById("workflowImportFile").addEventListener("change",async event=>{
+    const file=event.target.files&&event.target.files[0];
+    if(!file)return;
+    try{
+      const text=await file.text();
+      document.getElementById("yamlText").value=text;
+      await openWorkflowImport(text,file.name);
+    }catch(error){message(error.message,"error");}
+    finally{event.target.value="";}
+  });
+  workflowImportNodeConfig.addEventListener("input",()=>{importNodeConfigDirty=true;});
+  document.getElementById("applyWorkflowImportNode").addEventListener("click",applyWorkflowImportNodeConfig);
+  document.getElementById("confirmWorkflowImport").addEventListener("click",confirmWorkflowImport);
+  document.getElementById("cancelWorkflowImport").addEventListener("click",()=>{
+    pendingImportWorkflow=null;
+    selectedImportNodeId=null;
+    importNodeConfigDirty=false;
+    workflowImportDialog.close();
+  });
+  workflowImportDialog.addEventListener("cancel",()=>{
+    pendingImportWorkflow=null;
+    selectedImportNodeId=null;
+    importNodeConfigDirty=false;
+  });
   (async()=>{
     await loadApprovalSample();
     await refreshRunList(true);

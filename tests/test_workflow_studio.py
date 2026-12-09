@@ -117,6 +117,10 @@ class WorkflowStudioHttpTests(TestCase):
         self.assertIn("运行详情".encode(), page)
         self.assertIn("修改后批准".encode(), page)
         self.assertIn(b'id="runList"', page)
+        self.assertIn(b'id="exportCanvasWorkflow"', page)
+        self.assertIn(b'id="importCanvasWorkflow"', page)
+        self.assertIn(b'id="exportSelectedCanvasWorkflow"', page)
+        self.assertIn(b'id="importSavedCanvasWorkflow"', page)
 
         status, _, body = self.request("GET", "/api/canvas/example")
         self.assertEqual(status, 200)
@@ -129,7 +133,9 @@ class WorkflowStudioHttpTests(TestCase):
         yaml_text = json.loads(body)["yaml"]
         status, _, body = self.request("POST", "/api/canvas/import", {"yaml": yaml_text})
         self.assertEqual(status, 200)
-        self.assertEqual(json.loads(body), workflow)
+        imported = json.loads(body)
+        self.assertEqual(imported, workflow)
+        workflow = imported
 
         status, _, body = self.request("POST", "/api/canvas/run", {
             "workflow": workflow,

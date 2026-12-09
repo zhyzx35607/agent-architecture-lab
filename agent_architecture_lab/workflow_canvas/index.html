@@ -13,6 +13,7 @@
 .human-edit-original{white-space:pre-wrap;overflow-wrap:anywhere;background:#fff;padding:8px;border:1px solid #eadfce;border-radius:6px;color:#47556d;font:12px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;margin:4px 0 8px}
 .iteration-table-wrap{overflow:auto;margin-top:8px}.iteration-table{width:100%;border-collapse:collapse;font-size:12px}.iteration-table th,.iteration-table td{border:1px solid #e1e6ef;padding:7px;text-align:left;vertical-align:top}.iteration-table th{background:#f5f7fb;color:#4b5870}.iteration-table td{white-space:pre-wrap;overflow-wrap:anywhere}.iteration-table .iteration-index{white-space:nowrap}
 .runs-actions{display:flex;align-items:center;gap:8px;min-width:0}.runs-actions #runSummary{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.run-list{grid-template-columns:minmax(0,1fr);gap:7px}.timeline-step{border:1px solid #dfe5ee;border-radius:8px;overflow:hidden;background:#fff}.timeline-step[open]{border-color:#cbd6e7}.timeline-step>summary{list-style:none;display:grid;grid-template-columns:24px minmax(0,1fr) auto auto;align-items:center;gap:9px;padding:9px 10px;background:#f8f9fc}.timeline-step>summary::-webkit-details-marker{display:none}.timeline-step>summary::marker{content:""}.timeline-index{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:#e8eef9;color:#36578f;font-size:11px;font-weight:700}.timeline-title{display:grid;gap:3px;min-width:0}.timeline-title strong,.timeline-input-summary,.timeline-output-summary{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.timeline-title strong{font-size:12px;color:#25344d}.timeline-input-summary,.timeline-output-summary{font-size:11px;color:#6a7790}.timeline-step .badge{white-space:nowrap}.timeline-metrics{display:grid;gap:2px;text-align:right;white-space:nowrap}.timeline-content{padding:9px 11px;border-top:1px solid #e7ebf2}.timeline-content pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto;background:#f7f9fc;border:1px solid #e3e8f0;border-radius:6px;padding:8px;margin:5px 0 9px;color:#32415c;font:12px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace}.timeline-section{margin:0 0 10px}.timeline-section:last-child{margin-bottom:0}.timeline-section h3{font-size:11px;color:#53617a;margin:0 0 4px}.timeline-output-head{display:flex;align-items:center;justify-content:space-between;gap:8px}.timeline-output-head button{padding:4px 8px;font-size:11px}.timeline-note{margin:5px 0;color:#6a7790;font-size:12px;line-height:1.45}@media(max-width:700px){.starter-browser{grid-template-columns:1fr;max-height:calc(100vh - 210px);min-height:0}.starter-list{max-height:180px}.starter-preview{max-height:40vh}}@media(max-width:560px){.runs-head{align-items:flex-start;gap:8px;flex-direction:column}.runs-actions{width:100%;justify-content:space-between}.timeline-step>summary{grid-template-columns:22px minmax(0,1fr) auto;gap:6px}.timeline-metrics{grid-column:2/4;grid-row:2;text-align:left;display:flex;gap:8px}.timeline-step .badge{grid-column:3;grid-row:1}}
+.template-detail-dialog{width:min(760px,calc(100vw - 32px));max-height:85vh;border:1px solid #cbd3e1;border-radius:10px;padding:18px;box-shadow:0 16px 50px #192b4930}.template-detail-dialog::backdrop{background:#17203366}.template-detail-head{display:flex;align-items:center;justify-content:space-between;gap:12px}.template-detail-head h2{font-size:16px;margin:0}.template-detail-dialog pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:65vh;overflow:auto;background:#f7f9fc;border:1px solid #e3e8f0;border-radius:7px;padding:12px;font:12px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace}
 </style>
 </head>
 <body>
@@ -71,6 +72,16 @@
       <p class="small"><a id="openCanvasForm" hidden target="_blank" rel="noopener">打开运行表单</a></p>
       <p class="small">保存后可在此重新打开并继续编辑。</p>
     </section>
+    <section class="section" aria-labelledby="workflowTemplatesHeading">
+      <h3 id="workflowTemplatesHeading">我的工作流模板</h3>
+      <div class="form-row"><label for="workflowTemplateName">模板名称</label><input class="field" id="workflowTemplateName" placeholder="默认使用当前工作流名称"></div>
+      <button id="saveWorkflowTemplate" type="button">保存当前工作流为模板</button>
+      <div class="form-row" style="margin-top:12px"><label for="savedWorkflowTemplates">已保存的模板</label><select class="field" id="savedWorkflowTemplates" aria-label="选择已保存的工作流模板"><option value="">选择模板</option></select></div>
+      <div class="inline"><button id="viewWorkflowTemplate" type="button" disabled>查看</button><button id="deleteWorkflowTemplate" class="danger" type="button" disabled>删除</button></div>
+      <div class="form-row" style="margin-top:10px"><label for="renameWorkflowTemplateName">新模板名称</label><div class="inline"><input class="field" id="renameWorkflowTemplateName" placeholder="重命名所选模板"><button id="renameWorkflowTemplate" type="button" disabled>重命名</button></div></div>
+      <div class="form-row"><label for="templateWorkflowName">副本工作流名称</label><div class="inline"><input class="field" id="templateWorkflowName" placeholder="例如：支持工单处理副本"><button class="primary" id="createWorkflowFromTemplate" type="button" disabled>创建副本</button></div></div>
+      <p class="small">副本会进入已保存的画布工作流，可继续编辑并通过“运行工作流”交给执行器。</p>
+    </section>
     <details class="section" open>
       <summary>工作流 YAML</summary>
       <p class="small">导出易读的 YAML，或在此粘贴工作流后导入。</p>
@@ -88,6 +99,11 @@
     <article class="starter-preview" id="starterPreview" aria-live="polite"><div class="empty">选择一个模板以查看详情。</div></article>
   </div>
   <div class="starter-actions"><span class="small" id="starterSelectionHint">创建后可在当前画布继续编辑并运行。</span><button class="primary" id="createStarter" disabled>创建可编辑副本</button></div>
+</dialog>
+<dialog class="template-detail-dialog" id="workflowTemplateDialog" aria-labelledby="workflowTemplateDialogTitle">
+  <div class="template-detail-head"><h2 id="workflowTemplateDialogTitle">工作流模板详情</h2><button id="closeWorkflowTemplateDialog" type="button">关闭</button></div>
+  <p class="small" id="workflowTemplateSummary"></p>
+  <pre id="workflowTemplateDefinition"></pre>
 </dialog>
 <script>
 (() => {
@@ -108,6 +124,7 @@
   const starterPreview = document.getElementById("starterPreview");
   const starterDialogMessage = document.getElementById("starterDialogMessage");
   const createStarterButton = document.getElementById("createStarter");
+  const workflowTemplateDialog = document.getElementById("workflowTemplateDialog");
   let workflow = {name:"人工确认示例", nodes:[], edges:[]};
   let selectedId = null;
   let connectFrom = null;
@@ -619,6 +636,95 @@
     if (selectedName && names.includes(selectedName)) select.value = selectedName;
     syncCanvasFavoriteControls();
   }
+  function syncWorkflowTemplateControls() {
+    const selected = document.getElementById("savedWorkflowTemplates").value;
+    document.getElementById("viewWorkflowTemplate").disabled = !selected;
+    document.getElementById("deleteWorkflowTemplate").disabled = !selected;
+    document.getElementById("renameWorkflowTemplate").disabled = !selected;
+    document.getElementById("createWorkflowFromTemplate").disabled = !selected;
+    if (selected) {
+      document.getElementById("renameWorkflowTemplateName").value = selected;
+      document.getElementById("templateWorkflowName").placeholder = `${selected}（副本）`;
+    }
+  }
+  async function refreshWorkflowTemplates(selectedName="") {
+    const select = document.getElementById("savedWorkflowTemplates");
+    const previous = select.value;
+    const data = await api("/api/canvas/templates");
+    const names = Array.isArray(data) ? data : (data.templates || []);
+    select.replaceChildren(new Option("选择模板", ""), ...names.map(name => new Option(name, name)));
+    const next = selectedName || (names.includes(previous) ? previous : "");
+    if (next && names.includes(next)) select.value = next;
+    syncWorkflowTemplateControls();
+    return names;
+  }
+  async function saveWorkflowTemplate() {
+    const name = document.getElementById("workflowTemplateName").value.trim() || workflow.name.trim();
+    if (!name) { message("请填写模板名称。", "error"); return; }
+    if (!(await validateServer())) return;
+    try {
+      await api("/api/canvas/templates", {name, workflow});
+      await refreshWorkflowTemplates(name);
+      document.getElementById("workflowTemplateName").value = name;
+      message(`已将当前工作流保存为模板“${name}”。`, "success");
+    } catch (error) { message(`保存工作流模板失败：${error.message}`, "error"); }
+  }
+  async function viewWorkflowTemplate() {
+    const name = document.getElementById("savedWorkflowTemplates").value;
+    if (!name) { message("请先选择要查看的模板。", "error"); return; }
+    try {
+      const data = await api(`/api/canvas/templates/${encodeURIComponent(name)}`);
+      const graph = data.workflow || {};
+      const nodes = Array.isArray(graph.nodes) ? graph.nodes : [];
+      const edges = Array.isArray(graph.edges) ? graph.edges : [];
+      document.getElementById("workflowTemplateDialogTitle").textContent = `模板：${data.name || name}`;
+      document.getElementById("workflowTemplateSummary").textContent = `${nodes.length} 个节点，${edges.length} 条连接。完整配置如下。`;
+      document.getElementById("workflowTemplateDefinition").textContent = JSON.stringify(graph, null, 2);
+      workflowTemplateDialog.showModal();
+    } catch (error) { message(`查看工作流模板失败：${error.message}`, "error"); }
+  }
+  async function renameWorkflowTemplate() {
+    const select = document.getElementById("savedWorkflowTemplates");
+    const currentName = select.value;
+    const newName = document.getElementById("renameWorkflowTemplateName").value.trim();
+    if (!currentName) { message("请先选择要重命名的模板。", "error"); return; }
+    if (!newName) { message("请填写新的模板名称。", "error"); return; }
+    try {
+      await api(`/api/canvas/templates/${encodeURIComponent(currentName)}/rename`, {newName});
+      await refreshWorkflowTemplates(newName);
+      message(`已将模板“${currentName}”重命名为“${newName}”。`, "success");
+    } catch (error) { message(`重命名工作流模板失败：${error.message}`, "error"); }
+  }
+  async function deleteWorkflowTemplate() {
+    const select = document.getElementById("savedWorkflowTemplates");
+    const name = select.value;
+    if (!name) { message("请先选择要删除的模板。", "error"); return; }
+    try {
+      await api(`/api/canvas/templates/${encodeURIComponent(name)}/delete`, {});
+      await refreshWorkflowTemplates();
+      document.getElementById("renameWorkflowTemplateName").value = "";
+      document.getElementById("templateWorkflowName").value = "";
+      message(`已删除工作流模板“${name}”。`, "success");
+    } catch (error) { message(`删除工作流模板失败：${error.message}`, "error"); }
+  }
+  async function createWorkflowFromTemplate() {
+    const templateName = document.getElementById("savedWorkflowTemplates").value;
+    const name = document.getElementById("templateWorkflowName").value.trim();
+    if (!templateName) { message("请先选择要复制的模板。", "error"); return; }
+    if (!name) { message("请填写副本工作流名称。", "error"); return; }
+    const version = clearRunView();
+    try {
+      const data = await api(`/api/canvas/templates/${encodeURIComponent(templateName)}/workflows`, {name});
+      if (version !== runViewVersion) return;
+      setWorkflow(data.workflow, data.name);
+      showCanvasForm(data.name);
+      await refreshSavedCanvasWorkflows(data.name);
+      document.getElementById("templateWorkflowName").value = "";
+      renderRuns();
+      runSummary.textContent = `已创建模板副本“${data.name}”`;
+      message(`已从模板“${templateName}”创建可编辑工作流“${data.name}”。调整输入后可直接运行。`, "success");
+    } catch (error) { if (version === runViewVersion) message(`创建模板副本失败：${error.message}`, "error"); }
+  }
   function showCanvasForm(name) {
     const link = document.getElementById("openCanvasForm");
     link.href = `/forms/canvas-${encodeURIComponent(name)}`;
@@ -1088,6 +1194,13 @@
   createStarterButton.addEventListener("click",createSelectedStarter);
   document.getElementById("saveCanvasWorkflow").addEventListener("click",saveCanvasWorkflow);
   document.getElementById("openSavedCanvasWorkflow").addEventListener("click",openSavedCanvasWorkflow);
+  document.getElementById("saveWorkflowTemplate").addEventListener("click",saveWorkflowTemplate);
+  document.getElementById("savedWorkflowTemplates").addEventListener("change",syncWorkflowTemplateControls);
+  document.getElementById("viewWorkflowTemplate").addEventListener("click",viewWorkflowTemplate);
+  document.getElementById("closeWorkflowTemplateDialog").addEventListener("click",()=>workflowTemplateDialog.close());
+  document.getElementById("renameWorkflowTemplate").addEventListener("click",renameWorkflowTemplate);
+  document.getElementById("deleteWorkflowTemplate").addEventListener("click",deleteWorkflowTemplate);
+  document.getElementById("createWorkflowFromTemplate").addEventListener("click",createWorkflowFromTemplate);
   document.getElementById("savedCanvasWorkflows").addEventListener("change",syncCanvasFavoriteControls);
   document.getElementById("favoriteSelectedCanvasWorkflow").addEventListener("click",()=>{
     const name=document.getElementById("savedCanvasWorkflows").value;
@@ -1110,6 +1223,7 @@
     await loadApprovalSample();
     await refreshRunList(true);
     try{await refreshSavedCanvasWorkflows();}catch(error){message(`无法读取已保存工作流：${error.message}`,"error");}
+    try{await refreshWorkflowTemplates();}catch(error){message(`无法读取工作流模板：${error.message}`,"error");}
     try{await refreshCanvasFavorites();}catch(error){message(`无法读取工作流收藏：${error.message}`,"error");}
     await loadStarterFromUrl();
     const favoriteName=new URLSearchParams(window.location.search).get("workflow");

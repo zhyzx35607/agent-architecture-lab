@@ -43,6 +43,7 @@ from agent_architecture_lab.workflow_gallery import (
 from agent_architecture_lab.workflow_starters import (
     list_workflows as list_workflow_starters,
 )
+from agent_architecture_lab.workflow_templates import WorkflowTemplateStore
 from agent_architecture_lab.workflow_forms import WorkflowFormStore, map_inputs as map_form_inputs
 from agent_architecture_lab.workflow_favorites import WorkflowFavoritesStore
 from shared_sdk.openai_stdlib import OpenAIClient
@@ -338,6 +339,7 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
     batch_runs = {}
     full_runs = {}
     canvas_workflows = CanvasWorkflowStore(root)
+    workflow_templates = WorkflowTemplateStore(root)
     workflow_favorites = WorkflowFavoritesStore(root)
     canvas_runs = HumanApprovalRunStore(root)
     forms = WorkflowFormStore(root)
@@ -677,6 +679,16 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                 } for starter in starters])
             elif route.path == "/api/canvas/workflows":
                 self._json(200, canvas_workflows.list())
+            elif route.path == "/api/canvas/templates":
+                self._json(200, workflow_templates.list())
+            elif route.path.startswith("/api/canvas/templates/"):
+                name = unquote(route.path.removeprefix("/api/canvas/templates/"))
+                try:
+                    template = workflow_templates.get(name)
+                except (FileNotFoundError, ValueError):
+                    self._json(404, {"error": "未找到工作流模板"})
+                else:
+                    self._json(200, template)
             elif route.path.startswith("/api/canvas/workflows/"):
                 name = unquote(route.path.removeprefix("/api/canvas/workflows/"))
                 try:
@@ -785,6 +797,17 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                     self._run_canvas_workflow_form(name, payload)
                 elif route.path == "/api/canvas/workflows":
                     self._save_canvas_workflow(payload)
+                elif route.path == "/api/canvas/templates":
+                    self._save_workflow_template(payload)
+                elif route.path.startswith("/api/canvas/templates/") and route.path.endswith("/rename"):
+                    name = unquote(route.path.removeprefix("/api/canvas/templates/").removesuffix("/rename").rstrip("/"))
+                    self._rename_workflow_template(name, payload)
+                elif route.path.startswith("/api/canvas/templates/") and route.path.endswith("/delete"):
+                    name = unquote(route.path.removeprefix("/api/canvas/templates/").removesuffix("/delete").rstrip("/"))
+                    self._delete_workflow_template(name)
+                elif route.path.startswith("/api/canvas/templates/") and route.path.endswith("/workflows"):
+                    name = unquote(route.path.removeprefix("/api/canvas/templates/").removesuffix("/workflows").rstrip("/"))
+                    self._create_workflow_from_template(name, payload)
                 elif route.path.startswith("/api/workflow-forms/"):
                     self._save_workflow_form(unquote(route.path.removeprefix("/api/workflow-forms/")), payload)
                 elif route.path == "/api/run":
@@ -835,6 +858,44 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                         self._json(404, {"error": "未找到已保存的画布工作流"})
                         return
             self._json(200, workflow_favorites.set_favorite(kind, name, favorite))
+
+        def _save_workflow_template(self, payload):
+            if not isinstance(payload, dict):
+                raise TypeError("请提供工作流模板")
+            name = payload.get("name")
+            workflow = payload.get("workflow")
+            if not isinstance(workflow, dict):
+                raise TypeError("请提供要保存的工作流")
+            workflow_templates.save(name, workflow)
+            self._json(200, {"name": name})
+
+        def _rename_workflow_template(self, name, payload):
+            if not isinstance(payload, dict) or not isinstance(payload.get("newName"), str):
+                raise TypeError("请提供新的模板名称")
+            try:
+                workflow_templates.rename(name, payload["newName"])
+            except FileNotFoundError:
+                self._json(404, {"error": "未找到工作流模板"})
+                return
+            self._json(200, {"name": payload["newName"]})
+
+        def _delete_workflow_template(self, name):
+            try:
+                workflow_templates.delete(name)
+            except FileNotFoundError:
+                self._json(404, {"error": "未找到工作流模板"})
+                return
+            self._json(200, {"name": name})
+
+        def _create_workflow_from_template(self, template_name, payload):
+            if not isinstance(payload, dict) or not isinstance(payload.get("name"), str):
+                raise TypeError("请提供新工作流名称")
+            try:
+                workflow = workflow_templates.create_workflow(template_name, payload["name"])
+            except FileNotFoundError:
+                self._json(404, {"error": "未找到工作流模板"})
+                return
+            self._json(200, {"name": payload["name"], "workflow": workflow})
 
         def _files(self):
             names = []

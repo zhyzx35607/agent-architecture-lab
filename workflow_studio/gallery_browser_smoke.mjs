@@ -1,6 +1,5 @@
 import { spawn } from "node:child_process";
-import { access, mkdtemp, readFile, readdir, rm } from "node:fs/promises";
-import { homedir, tmpdir } from "node:os";
+import { access, mkdir, mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -12,11 +11,7 @@ const favoriteWorkflowName = process.argv[3];
 if (!favoriteWorkflowName) throw new Error("用法：node gallery_browser_smoke.mjs http://127.0.0.1:端口 工作流名称");
 
 async function findBrowser() {
-  const browserCache = process.env.PLAYWRIGHT_BROWSERS_PATH || (process.platform === "win32"
-    ? join(process.env.LOCALAPPDATA || join(homedir(), "AppData", "Local"), "ms-playwright")
-    : process.platform === "darwin"
-      ? join(homedir(), "Library", "Caches", "ms-playwright")
-      : join(homedir(), ".cache", "ms-playwright"));
+  const browserCache = process.env.PLAYWRIGHT_BROWSERS_PATH || join(process.cwd(), ".tmp", "ms-playwright");
   const installDirectories = await readdir(browserCache, { withFileTypes: true }).catch(() => []);
   const chromiumInstalls = installDirectories
     .filter(entry => entry.isDirectory() && entry.name.startsWith("chromium-"))
@@ -56,7 +51,8 @@ async function waitFor(read, description, timeout = 15000) {
   throw new Error(`等待超时：${description}${last ? `（${last}）` : ""}`);
 }
 
-const profileRoot = process.platform === "linux" ? "/tmp" : tmpdir();
+const profileRoot = process.env.TMPDIR || join(process.cwd(), ".tmp");
+await mkdir(profileRoot, { recursive: true });
 const profile = await mkdtemp(join(profileRoot, "workflow-gallery-chrome-"));
 let browser;
 let socket;
@@ -67,7 +63,7 @@ try {
     `--user-data-dir=${profile}`, "about:blank",
   ], {
     stdio: "ignore",
-    env: process.platform === "linux" ? {...process.env, TMPDIR: profileRoot} : process.env,
+    env: {...process.env, TMPDIR: profileRoot},
   });
   const activePortFile = join(profile, "DevToolsActivePort");
   const activePort = await waitFor(async () => {

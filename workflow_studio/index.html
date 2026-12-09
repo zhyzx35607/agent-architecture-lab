@@ -1070,7 +1070,7 @@ byId("run").onclick = async () => {
     if (!response.ok || !response.body) throw new Error("无法启动工作流");
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
-    let buffer = "", failed = false;
+    let buffer = "", failed = false, finished = false;
     while (true) {
       const {value, done} = await reader.read();
       buffer += decoder.decode(value || new Uint8Array(), {stream: !done});
@@ -1083,6 +1083,7 @@ byId("run").onclick = async () => {
         if (event.step) outputCard(event);
         if (event.status === "error") { failed = true; setStatus(event.error, "error"); refreshFullRuns().catch(() => {}); }
         if (event.status === "finished") {
+          finished = true;
           setStatus("工作流已完成。请从输出步骤打开 Markdown 文件。", "success");
           refreshFullRuns().catch(error => setStatus(error.message, "error"));
         }
@@ -1093,7 +1094,7 @@ byId("run").onclick = async () => {
       const event = JSON.parse(buffer);
       if (event.status === "error") { failed = true; setStatus(event.error, "error"); refreshFullRuns().catch(() => {}); }
     }
-    if (!failed && !byId("status").textContent.startsWith("Workflow finished")) setStatus("工作流结束，但未收到完成事件。", "error");
+    if (!failed && !finished) setStatus("工作流结束，但未收到完成事件。", "error");
   } catch (error) { setStatus(error.message, "error"); }
   finally { running = false; byId("run").disabled = false; byId("try-step").disabled = playgroundRunning; }
 };
@@ -1163,10 +1164,12 @@ Promise.all([fetch("/api/files").then(response => response.json()), refreshWorkf
     const selectedFavorite = selectedName && favorites.has(favoriteKey("workflow", selectedName));
     selectedButton.disabled = !selectedName;
     selectedButton.textContent = selectedFavorite ? "取消所选收藏" : "收藏所选工作流";
+    selectedButton.setAttribute("aria-pressed", String(Boolean(selectedFavorite)));
 
     const currentFavorite = sourceWorkflow && favorites.has(favoriteKey("workflow", sourceWorkflow));
     currentButton.disabled = !sourceWorkflow;
     currentButton.textContent = currentFavorite ? "取消当前收藏" : "收藏当前工作流";
+    currentButton.setAttribute("aria-pressed", String(Boolean(currentFavorite)));
   }
 
   function renderFavorites(references) {

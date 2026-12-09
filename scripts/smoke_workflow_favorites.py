@@ -1,25 +1,22 @@
-"""Verify favorite workflows through the real local Workflow Studio server."""
+"""通过真实 CLI 启动服务，验证工作流收藏、执行和重启恢复。"""
 
 import json
 from http.client import HTTPConnection
 from pathlib import Path
+import socket
+import subprocess
 import sys
 from tempfile import TemporaryDirectory
-from threading import Thread
 from time import sleep
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
-
-from workflow_studio import make_server
 
 WORKFLOW_NAME = "offline-ticket-triage"
 FAVORITE = {"kind": "workflow", "name": WORKFLOW_NAME}
 
 
-def _request(server, method, path, payload=None):
-    host, port = server.server_address
-    connection = HTTPConnection(host, port, timeout=5)
+def _request(port, method, path, payload=None):
+    connection = HTTPConnection("127.0.0.1", port, timeout=5)
     try:
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8") if payload is not None else None
         headers = {"Content-Type": "application/json"} if body is not None else {}
@@ -31,31 +28,42 @@ def _request(server, method, path, payload=None):
 
 
 def _start_server(directory):
-    server = make_server(directory, port=0)
-    thread = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
-    thread.start()
-    for _ in range(100):
-        try:
-            status, _ = _request(server, "GET", "/")
-            if status == 200:
-                return server, thread
-        except OSError:
-            pass
-        sleep(0.05)
-    server.shutdown()
-    thread.join()
-    server.server_close()
-    raise RuntimeError("Workflow Studio 服务未能启动")
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        port = listener.getsockname()[1]
+    process = subprocess.Popen(
+        [sys.executable, "-m", "workflow_studio", "serve", "--directory", str(directory),
+         "--port", str(port)],
+        cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    try:
+        for _ in range(100):
+            if process.poll() is not None:
+                raise RuntimeError("Workflow Studio 服务在启动完成前退出")
+            try:
+                status, _ = _request(port, "GET", "/")
+                if status == 200:
+                    return process, port
+            except OSError:
+                pass
+            sleep(0.05)
+        raise RuntimeError("Workflow Studio 服务未能启动")
+    except Exception:
+        _stop_server(process)
+        raise
 
 
-def _stop_server(server, thread):
-    server.shutdown()
-    thread.join()
-    server.server_close()
+def _stop_server(process):
+    process.terminate()
+    try:
+        process.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait(timeout=5)
 
 
-def _json_response(server, method, path, payload=None):
-    status, body = _request(server, method, path, payload)
+def _json_response(port, method, path, payload=None):
+    status, body = _request(port, method, path, payload)
     if status != 200:
         raise RuntimeError(f"{method} {path} 返回 HTTP {status}：{body.decode('utf-8', errors='replace')}")
     return json.loads(body)
@@ -72,9 +80,9 @@ def main():
         workflows.mkdir()
         (workflows / fixture.name).write_bytes(fixture.read_bytes())
 
-        server, thread = _start_server(project)
+        process, port = _start_server(project)
         try:
-            status, page = _request(server, "GET", "/")
+            status, page = _request(port, "GET", "/")
             page_text = page.decode("utf-8")
             homepage_features = (
                 'id="workflow-favorites"',
@@ -90,7 +98,7 @@ def main():
             if status != 200 or any(feature not in page_text for feature in homepage_features):
                 raise RuntimeError("首页未提供工作流收藏入口")
 
-            status, canvas_page = _request(server, "GET", "/canvas")
+            status, canvas_page = _request(port, "GET", "/canvas")
             canvas_text = canvas_page.decode("utf-8")
             canvas_features = (
                 'id="favoriteSelectedCanvasWorkflow"',
@@ -101,35 +109,35 @@ def main():
             if status != 200 or any(feature not in canvas_text for feature in canvas_features):
                 raise RuntimeError("画布工作流列表或详情未提供收藏入口")
 
-            workflows_list = _json_response(server, "GET", "/api/workflows")
+            workflows_list = _json_response(port, "GET", "/api/workflows")
             if WORKFLOW_NAME not in workflows_list:
                 raise RuntimeError("工作流列表未载入离线示例")
 
-            if _json_response(server, "GET", "/api/workflow-favorites") != []:
+            if _json_response(port, "GET", "/api/workflow-favorites") != []:
                 raise RuntimeError("临时项目的初始收藏列表应为空")
-            favorites = _json_response(server, "POST", "/api/workflow-favorites", {
+            favorites = _json_response(port, "POST", "/api/workflow-favorites", {
                 **FAVORITE, "favorite": True,
             })
             if favorites != [FAVORITE]:
                 raise RuntimeError(f"收藏操作返回了意外列表：{favorites}")
-            if _json_response(server, "GET", "/api/workflow-favorites") != [FAVORITE]:
+            if _json_response(port, "GET", "/api/workflow-favorites") != [FAVORITE]:
                 raise RuntimeError("收藏 GET 未返回刚保存的工作流")
-            favorites = _json_response(server, "POST", "/api/workflow-favorites", {
+            favorites = _json_response(port, "POST", "/api/workflow-favorites", {
                 **FAVORITE, "favorite": False,
             })
-            if favorites != [] or _json_response(server, "GET", "/api/workflow-favorites") != []:
+            if favorites != [] or _json_response(port, "GET", "/api/workflow-favorites") != []:
                 raise RuntimeError("取消收藏后仍保留了工作流")
-            favorites = _json_response(server, "POST", "/api/workflow-favorites", {
+            favorites = _json_response(port, "POST", "/api/workflow-favorites", {
                 **FAVORITE, "favorite": True,
             })
             if favorites != [FAVORITE]:
                 raise RuntimeError(f"重新收藏操作返回了意外列表：{favorites}")
 
-            workflow = _json_response(server, "GET", f"/api/workflows/{WORKFLOW_NAME}")
+            workflow = _json_response(port, "GET", f"/api/workflows/{WORKFLOW_NAME}")
             if workflow.get("name") != "Offline support ticket triage":
                 raise RuntimeError("收藏工作流配置未能打开")
 
-            status, run_body = _request(server, "POST", "/api/run", {
+            status, run_body = _request(port, "POST", "/api/run", {
                 "workflow": workflow,
                 "inputs": {"ticket": "URGENT invoice was charged twice"},
             })
@@ -149,14 +157,14 @@ def main():
             if json.loads(persisted_path.read_text(encoding="utf-8")) != [FAVORITE]:
                 raise RuntimeError("收藏 JSON 文件内容不正确")
         finally:
-            _stop_server(server, thread)
+            _stop_server(process)
 
-        server, thread = _start_server(project)
+        process, port = _start_server(project)
         try:
-            if _json_response(server, "GET", "/api/workflow-favorites") != [FAVORITE]:
+            if _json_response(port, "GET", "/api/workflow-favorites") != [FAVORITE]:
                 raise RuntimeError("服务重启后未恢复收藏")
         finally:
-            _stop_server(server, thread)
+            _stop_server(process)
 
     print("工作流收藏冒烟验证通过：已完成列表读取、收藏与取消收藏、配置打开、实际运行和重启恢复。")
 

@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { access, mkdir, mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
 
 const baseUrl = process.argv[2];
 if (!baseUrl) throw new Error("用法：node gallery_browser_smoke.mjs http://127.0.0.1:端口 工作流名称");
@@ -62,6 +63,7 @@ try {
     "--no-first-run", "--no-default-browser-check", "--remote-debugging-port=0",
     `--user-data-dir=${profile}`, "about:blank",
   ], {
+    cwd: workspace,
     stdio: "ignore",
     env: {...process.env, TMPDIR: profileRoot},
   });
@@ -103,6 +105,20 @@ try {
     if (response.exceptionDetails) throw new Error(response.exceptionDetails.text);
     return response.result.value;
   }
+  async function toggleWorkflowFavorite(buttonId, favorite, label, description) {
+    await evaluate(`document.querySelector(${JSON.stringify(buttonId)}).click()`);
+    const name = JSON.stringify(favoriteWorkflowName);
+    await waitFor(() => evaluate(`(async () => {
+      const references = await fetch('/api/workflow-favorites').then(response => response.json());
+      const present = references.some(item => item.kind === 'workflow' && item.name === ${name});
+      const cardPresent = [...document.querySelectorAll('#workflow-favorites article')]
+        .some(card => card.querySelector('h3')?.innerText === ${name});
+      const button = document.querySelector(${JSON.stringify(buttonId)});
+      return present === ${favorite} && cardPresent === ${favorite}
+        && button?.textContent.trim() === ${JSON.stringify(label)}
+        && button?.getAttribute('aria-pressed') === '${favorite}';
+    })()`), description);
+  }
   await command("Page.enable");
   await command("Runtime.enable");
   await waitFor(() => evaluate(`document.readyState === 'complete' && Boolean(document.querySelector('#openStarters'))`), "打开工作流画布", 30000);
@@ -137,6 +153,20 @@ try {
   const favoriteName = JSON.stringify(favoriteWorkflowName);
   await waitFor(() => evaluate(`(() => [...document.querySelectorAll('#workflow-favorites article')]
     .some(card => card.querySelector('h3')?.innerText === ${favoriteName}))()`), "首页显示已收藏工作流");
+  await waitFor(() => evaluate(`[...document.querySelectorAll('#saved option')].some(option => option.value === ${favoriteName})`), "工作流列表加载收藏项");
+  await evaluate(`(() => {
+    const select = document.querySelector('#saved');
+    select.value = ${favoriteName};
+    select.dispatchEvent(new Event('change', {bubbles:true}));
+  })()`);
+  await waitFor(() => evaluate(`document.querySelector('#favorite-selected')?.getAttribute('aria-pressed') === 'true'`), "列表收藏状态同步");
+  await toggleWorkflowFavorite("#favorite-selected", false, "收藏所选工作流", "从工作流列表取消收藏");
+  await toggleWorkflowFavorite("#favorite-selected", true, "取消所选收藏", "从工作流列表重新收藏");
+  await evaluate(`document.querySelector('#load').click()`);
+  await waitFor(() => evaluate(`document.querySelector('#favorite-current')?.getAttribute('aria-pressed') === 'true'
+    && document.querySelector('#workflow-name')?.value === 'Offline support ticket triage'`), "载入工作流并同步当前收藏状态");
+  await toggleWorkflowFavorite("#favorite-current", false, "收藏当前工作流", "从当前工作流配置取消收藏");
+  await toggleWorkflowFavorite("#favorite-current", true, "取消当前收藏", "从当前工作流配置重新收藏");
   await evaluate(`(() => {
     const card = [...document.querySelectorAll('#workflow-favorites article')]
       .find(item => item.querySelector('h3')?.innerText === ${favoriteName});
@@ -156,7 +186,30 @@ try {
       || favoriteConfiguration.firstStep !== "triage_ticket") {
     throw new Error(`首页收藏未加载正确配置：${JSON.stringify(favoriteConfiguration)}`);
   }
-  console.log(`浏览器 UI 冒烟验证通过：${copy}，${result.detail}，${detail.status}，首页收藏配置 ${favoriteConfiguration.savedName}`);
+
+  await command("Page.navigate", { url: homeUrl });
+  await waitFor(() => evaluate(`(() => [...document.querySelectorAll('#workflow-favorites article')]
+    .some(card => card.querySelector('h3')?.innerText === ${favoriteName}))()`), "首页重新显示已收藏工作流");
+  await evaluate(`(() => {
+    const card = [...document.querySelectorAll('#workflow-favorites article')]
+      .find(item => item.querySelector('h3')?.innerText === ${favoriteName});
+    const run = [...(card?.querySelectorAll('a') || [])].find(link => link.innerText.trim() === '直接运行');
+    run?.click();
+    return Boolean(run);
+  })()`);
+  const favoriteRun = await waitFor(() => evaluate(`(() => {
+    const params = new URLSearchParams(window.location.search);
+    const card = document.querySelector('#outputs article[data-step="triage_ticket"]');
+    const status = document.querySelector('#status')?.innerText || '';
+    if (params.get('workflow') !== ${favoriteName} || params.get('run') !== '1'
+        || !status.includes('工作流已完成') || !card || card.querySelector('.badge')?.innerText !== '已完成') return null;
+    return {status, output: card.querySelector('pre')?.innerText || ''};
+  })()`), "从首页直接运行收藏工作流", 20000);
+  const favoriteOutput = JSON.parse(favoriteRun.output);
+  if (favoriteOutput.category !== "general support" || favoriteOutput.priority !== "normal") {
+    throw new Error(`首页直接运行收藏工作流产生了意外输出：${JSON.stringify(favoriteOutput)}`);
+  }
+  console.log(`浏览器 UI 冒烟验证通过：${copy}，${result.detail}，${detail.status}，首页收藏配置 ${favoriteConfiguration.savedName}，收藏工作流直接运行成功`);
 } finally {
   if (socket) socket.close();
   if (browser && browser.exitCode === null) {

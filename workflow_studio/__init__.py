@@ -339,7 +339,7 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
     batch_runs = {}
     full_runs = {}
     canvas_workflows = CanvasWorkflowStore(root)
-    workflow_templates = WorkflowTemplateStore(root)
+    workflow_templates = WorkflowTemplateStore(root, canvas_workflows)
     workflow_favorites = WorkflowFavoritesStore(root)
     canvas_runs = HumanApprovalRunStore(root)
     forms = WorkflowFormStore(root)

@@ -106,6 +106,14 @@ try {
     if (response.exceptionDetails) throw new Error(response.exceptionDetails.text);
     return response.result.value;
   }
+  async function setValue(selector, value) {
+    await evaluate(`(() => {
+      const field = document.querySelector(${JSON.stringify(selector)});
+      field.value = ${JSON.stringify(value)};
+      field.dispatchEvent(new Event('input', {bubbles:true}));
+      field.dispatchEvent(new Event('change', {bubbles:true}));
+    })()`);
+  }
   async function toggleWorkflowFavorite(buttonId, favorite, label, description) {
     await evaluate(`document.querySelector(${JSON.stringify(buttonId)}).click()`);
     const name = JSON.stringify(favoriteWorkflowName);
@@ -124,88 +132,101 @@ try {
   await command("Runtime.enable");
   await waitFor(() => evaluate(`document.readyState === 'complete' && Boolean(document.querySelector('#openStarters'))`), "打开工作流画布", 30000);
 
-  const canvasTemplateName = "浏览器冒烟工单模板";
-  const renamedCanvasTemplate = "重命名浏览器冒烟工单模板";
-  const canvasTemplateCopyName = "浏览器冒烟模板副本";
-  const canvasTemplateInputs = {ticket: "Urgent outage: customers cannot sign in because the service is down."};
+  const sourceWorkflowName = "模板UI烟测原工作流";
+  const templateName = "模板UI烟测模板";
+  const renamedTemplateName = "模板UI烟测已重命名模板";
+  const copyWorkflowName = "模板UI烟测独立副本";
+  const editMarker = "模板副本编辑：UI 冒烟验证";
   await evaluate(`document.querySelector('#loadSample').click()`);
-  const loadedGraph = await waitFor(() => evaluate(`(() => {
-    const nodes = [...document.querySelectorAll('#canvas .node')].map(node => node.dataset.id);
-    const edges = document.querySelectorAll('#edges .edge').length;
-    return nodes.includes('triage_result') && edges > 0 ? {nodes, edges} : null;
-  })()`), "从画布加载多节点示例工作流");
-  await evaluate(`(() => {
-    const field = document.querySelector('#workflowTemplateName');
-    field.value = ${JSON.stringify(canvasTemplateName)};
-    field.dispatchEvent(new Event('input', {bubbles:true}));
-    document.querySelector('#saveWorkflowTemplate').click();
-  })()`);
-  await waitFor(() => evaluate(`document.querySelector('#savedWorkflowTemplates')?.value === ${JSON.stringify(canvasTemplateName)}`), "从画布保存工作流模板");
+  await waitFor(() => evaluate(`Boolean(document.querySelector('.node[data-id="triage_result"]'))`), "加载支持工单画布示例");
+  await setValue("#workflowName", sourceWorkflowName);
+  await evaluate(`document.querySelector('#saveCanvasWorkflow').click()`);
+  const sourceSnapshot = await waitFor(() => evaluate(`(async () => {
+    const names = await fetch('/api/canvas/workflows').then(response => response.json());
+    if (!names.includes(${JSON.stringify(sourceWorkflowName)})) return null;
+    return fetch('/api/canvas/workflows/' + encodeURIComponent(${JSON.stringify(sourceWorkflowName)})).then(response => response.json());
+  })()`), "保存原始画布工作流");
+  await setValue("#workflowTemplateName", templateName);
+  await evaluate(`document.querySelector('#saveWorkflowTemplate').click()`);
+  await waitFor(() => evaluate(`(async () => {
+    const names = await fetch('/api/canvas/templates').then(response => response.json());
+    return names.includes(${JSON.stringify(templateName)})
+      && document.querySelector('#savedWorkflowTemplates').value === ${JSON.stringify(templateName)};
+  })()`), "从画布保存并选中模板");
   await evaluate(`document.querySelector('#viewWorkflowTemplate').click()`);
-  const viewedGraph = await waitFor(() => evaluate(`(() => {
+  const viewedTemplate = await waitFor(() => evaluate(`(() => {
     const dialog = document.querySelector('#workflowTemplateDialog');
-    const summary = document.querySelector('#workflowTemplateSummary')?.innerText || '';
-    if (!dialog?.open || !summary.includes('${loadedGraph.nodes.length} 个节点') || !summary.includes('${loadedGraph.edges} 条连接')) return null;
-    return JSON.parse(document.querySelector('#workflowTemplateDefinition').textContent);
-  })()`), "查看已保存的工作流模板");
-  if (viewedGraph.nodes.length !== loadedGraph.nodes.length || viewedGraph.edges.length !== loadedGraph.edges
-      || !viewedGraph.nodes.some(node => node.id === "triage_result")) {
-    throw new Error(`模板详情未保留画布节点及连接：${JSON.stringify(viewedGraph)}`);
+    if (!dialog.open) return null;
+    return {title:document.querySelector('#workflowTemplateDialogTitle').innerText,
+      graph:JSON.parse(document.querySelector('#workflowTemplateDefinition').innerText)};
+  })()`), "浏览已保存模板");
+  if (viewedTemplate.title !== `模板：${templateName}`
+      || JSON.stringify(viewedTemplate.graph) !== JSON.stringify(sourceSnapshot)) {
+    throw new Error(`模板浏览未显示原工作流配置：${JSON.stringify(viewedTemplate)}`);
   }
   await evaluate(`document.querySelector('#closeWorkflowTemplateDialog').click()`);
+  await setValue("#renameWorkflowTemplateName", renamedTemplateName);
+  await evaluate(`document.querySelector('#renameWorkflowTemplate').click()`);
+  await waitFor(() => evaluate(`(async () => {
+    const names = await fetch('/api/canvas/templates').then(response => response.json());
+    return names.includes(${JSON.stringify(renamedTemplateName)})
+      && !names.includes(${JSON.stringify(templateName)})
+      && document.querySelector('#savedWorkflowTemplates').value === ${JSON.stringify(renamedTemplateName)};
+  })()`), "重命名并重新浏览模板");
+  const templateSnapshot = await evaluate(`fetch('/api/canvas/templates/' + encodeURIComponent(${JSON.stringify(renamedTemplateName)})).then(response => response.json())`);
+  await setValue("#templateWorkflowName", copyWorkflowName);
+  await evaluate(`document.querySelector('#createWorkflowFromTemplate').click()`);
+  await waitFor(() => evaluate(`document.querySelector('#workflowName')?.value === ${JSON.stringify(copyWorkflowName)}
+    && document.querySelector('#runSummary')?.innerText.includes('已创建模板副本')
+    && Boolean(document.querySelector('.node[data-id="triage_result"]'))`), "从模板创建独立画布副本");
   await evaluate(`(() => {
-    const field = document.querySelector('#renameWorkflowTemplateName');
-    field.value = ${JSON.stringify(renamedCanvasTemplate)};
-    field.dispatchEvent(new Event('input', {bubbles:true}));
-    document.querySelector('#renameWorkflowTemplate').click();
-  })()`);
-  await waitFor(() => evaluate(`document.querySelector('#savedWorkflowTemplates')?.value === ${JSON.stringify(renamedCanvasTemplate)}`), "通过画布重命名工作流模板");
-  await evaluate(`(() => {
-    const field = document.querySelector('#templateWorkflowName');
-    field.value = ${JSON.stringify(canvasTemplateCopyName)};
-    field.dispatchEvent(new Event('input', {bubbles:true}));
-    document.querySelector('#createWorkflowFromTemplate').click();
-  })()`);
-  const createdCanvasCopy = await waitFor(() => evaluate(`(() => {
-    const name = document.querySelector('#workflowName')?.value;
-    const nodes = [...document.querySelectorAll('#canvas .node')].map(node => node.dataset.id);
-    const edges = document.querySelectorAll('#edges .edge').length;
-    return name === ${JSON.stringify(canvasTemplateCopyName)} && nodes.length === ${loadedGraph.nodes.length} && edges === ${loadedGraph.edges}
-      ? {name, nodes, edges} : null;
-  })()`), "从工作流模板创建可编辑副本");
-  await evaluate(`(() => {
-    const node = document.querySelector('#canvas .node[data-id="triage_result"]');
+    const node = document.querySelector('.node[data-id="triage_result"]');
     node.focus();
     node.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', bubbles:true}));
   })()`);
-  const editedTemplateOutput = "模板副本编辑：浏览器冒烟验证";
-  await waitFor(() => evaluate(`Boolean(document.querySelector('#field-template'))`), "打开副本结果节点配置");
-  await evaluate(`(() => {
-    const field = document.querySelector('#field-template');
-    field.value += '\\n${editedTemplateOutput}';
-    field.dispatchEvent(new Event('input', {bubbles:true}));
-  })()`);
-  await evaluate(`(() => {
-    const field = document.querySelector('#rootInputs');
-    field.value = ${JSON.stringify(JSON.stringify(canvasTemplateInputs, null, 2))};
-    field.dispatchEvent(new Event('input', {bubbles:true}));
-  })()`);
+  const outputTemplate = await waitFor(() => evaluate(`document.querySelector('#field-template')?.value || ''`), "选中副本的输出节点并打开编辑器");
+  await setValue("#field-template", `${outputTemplate}\n${editMarker}`);
+  const templateWorkflow = { ticket: "Urgent outage：模板副本输入验证，登录服务目前不可用。" };
+  await setValue("#rootInputs", JSON.stringify(templateWorkflow, null, 2));
+  await evaluate(`document.querySelector('#saveCanvasWorkflow').click()`);
+  const editedCopySnapshot = await waitFor(() => evaluate(`(async () => {
+    const response = await fetch('/api/canvas/workflows/' + encodeURIComponent(${JSON.stringify(copyWorkflowName)}));
+    if (!response.ok) return null;
+    const workflow = await response.json();
+    return workflow.nodes.some(node => node.id === 'triage_result' && node.template.includes(${JSON.stringify(editMarker)}))
+      ? workflow : null;
+  })()`), "保存已编辑的独立副本");
   await evaluate(`document.querySelector('#runWorkflow').click()`);
-  const canvasTemplateRun = await waitFor(() => evaluate(`(() => {
+  const templateRunSummary = await waitFor(() => evaluate(`(() => {
     const summary = document.querySelector('#runSummary')?.innerText || '';
-    if (!summary.includes('已完成')) return null;
-    const cards = [...document.querySelectorAll('#runList .timeline-step')];
-    for (const card of cards) card.open = true;
-    return {summary, cards:cards.map(card => card.innerText).join(String.fromCharCode(10))};
-  })()`), "运行编辑后的工作流模板副本", 20000);
-  if (!canvasTemplateRun.cards.includes("technical") || !canvasTemplateRun.cards.includes("high")
-      || !canvasTemplateRun.cards.includes(editedTemplateOutput)
-      || (canvasTemplateRun.cards.match(/已完成/g) || []).length < createdCanvasCopy.nodes.length) {
-    throw new Error(`模板副本没有显示所有节点的实际运行结果或副本编辑：${canvasTemplateRun.cards}`);
+    return summary.includes('已完成') || summary.includes('失败') ? summary : '';
+  })()`), "运行已编辑的模板副本", 20000);
+  if (!templateRunSummary.includes("已完成")) throw new Error(`模板副本运行未完成：${templateRunSummary}`);
+  const templateRun = await evaluate(`(() => ({cards:[...document.querySelectorAll('#runList .timeline-step')]
+    .map(card=>{card.open=true;return card.innerText;}).join(String.fromCharCode(10)),
+    detail:document.querySelector('#runSummary a')?.innerText || ''}))()`);
+  if (!templateRun.cards.includes("technical") || !templateRun.cards.includes("high")
+      || !templateRun.cards.includes(editMarker) || !templateRun.detail.includes("查看运行详情页")) {
+    throw new Error(`模板副本运行结果缺少预期分类、编辑内容或详情入口：${templateRun.cards}`);
+  }
+  const preserved = await evaluate(`(async () => {
+    const [sourceResponse, templateResponse] = await Promise.all([
+      fetch('/api/canvas/workflows/' + encodeURIComponent(${JSON.stringify(sourceWorkflowName)})),
+      fetch('/api/canvas/templates/' + encodeURIComponent(${JSON.stringify(renamedTemplateName)})),
+    ]);
+    const source = await sourceResponse.json();
+    const template = await templateResponse.json();
+    return {sourceUnchanged:JSON.stringify(source) === ${JSON.stringify(JSON.stringify(sourceSnapshot))},
+      templateUnchanged:JSON.stringify(template.workflow) === ${JSON.stringify(JSON.stringify(templateSnapshot.workflow))},
+      copySaved:JSON.stringify(await fetch('/api/canvas/workflows/' + encodeURIComponent(${JSON.stringify(copyWorkflowName)})).then(response => response.json()))
+        === ${JSON.stringify(JSON.stringify(editedCopySnapshot))}};
+  })()`);
+  if (!preserved.sourceUnchanged || !preserved.templateUnchanged || !preserved.copySaved) {
+    throw new Error(`模板副本运行后原工作流、模板或副本保存状态不正确：${JSON.stringify(preserved)}`);
   }
   await evaluate(`document.querySelector('#deleteWorkflowTemplate').click()`);
-  await waitFor(() => evaluate(`![...document.querySelectorAll('#savedWorkflowTemplates option')]
-    .some(option => option.value === ${JSON.stringify(renamedCanvasTemplate)})`), "通过画布删除工作流模板");
+  await waitFor(() => evaluate(`fetch('/api/canvas/templates').then(response => response.json())
+    .then(names => !names.includes(${JSON.stringify(renamedTemplateName)}))`), "删除已验证的工作流模板");
 
   await evaluate(`document.querySelector('#openStarters').click()`);
   await waitFor(() => evaluate(`Boolean(document.querySelector('#starterList .starter-card[data-id="support-ticket-triage"]'))`), "加载支持工单模板", 30000);
@@ -296,7 +317,7 @@ try {
   if (favoriteOutput.category !== "general support" || favoriteOutput.priority !== "normal") {
     throw new Error(`首页直接运行收藏工作流产生了意外输出：${JSON.stringify(favoriteOutput)}`);
   }
-  console.log(`浏览器 UI 冒烟验证通过：画布模板已保存、查看、重命名、创建副本、编辑、运行并删除（${createdCanvasCopy.nodes.length} 个节点）；${copy}，${result.detail}，${detail.status}，首页收藏配置 ${favoriteConfiguration.savedName}，收藏工作流直接运行成功`);
+  console.log(`浏览器 UI 冒烟验证通过：${sourceWorkflowName} → ${renamedTemplateName} → ${copyWorkflowName}（保存、浏览、重命名、编辑并运行，原工作流与模板保持不变），${copy}，${result.detail}，${detail.status}，首页收藏配置 ${favoriteConfiguration.savedName}，收藏工作流直接运行成功`);
 } finally {
   if (socket) socket.close();
   if (browser && browser.exitCode === null) {

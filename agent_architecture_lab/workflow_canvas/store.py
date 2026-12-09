@@ -1,6 +1,8 @@
 """Persist editable canvas workflows in a Workflow Studio project."""
 
+import os
 import re
+import threading
 from pathlib import Path
 from uuid import uuid4
 
@@ -15,6 +17,7 @@ class CanvasWorkflowStore:
     def __init__(self, project_root):
         self.project = Path(project_root).resolve(strict=True)
         self.directory = self.project / ".workflow-studio" / "canvas-workflows"
+        self._lock = threading.RLock()
         current = self.project
         for part in (".workflow-studio", "canvas-workflows"):
             current = current / part
@@ -48,8 +51,29 @@ class CanvasWorkflowStore:
         validated = validate_workflow(workflow)
         path = self.directory / f"{name}.yaml"
         temporary = self.directory / f".{name}.{uuid4().hex}.tmp"
-        if path.is_symlink() or temporary.is_symlink():
-            raise ValueError("画布工作流不能覆盖符号链接")
-        temporary.write_text(dump_workflow(validated), encoding="utf-8")
-        temporary.replace(path)
+        with self._lock:
+            if path.is_symlink() or temporary.is_symlink():
+                raise ValueError("画布工作流不能覆盖符号链接")
+            temporary.write_text(dump_workflow(validated), encoding="utf-8")
+            temporary.replace(path)
+        return validated
+
+    def create(self, name, workflow):
+        """Create a workflow only if its name is still available."""
+        name = self._validate_name(name)
+        validated = validate_workflow(workflow)
+        path = self.directory / f"{name}.yaml"
+        temporary = self.directory / f".{name}.{uuid4().hex}.tmp"
+        with self._lock:
+            if path.is_symlink() or temporary.is_symlink():
+                raise ValueError("画布工作流不能覆盖符号链接")
+            try:
+                with temporary.open("x", encoding="utf-8") as stream:
+                    stream.write(dump_workflow(validated))
+                try:
+                    os.link(temporary, path)
+                except FileExistsError:
+                    raise ValueError("同名工作流已存在") from None
+            finally:
+                temporary.unlink(missing_ok=True)
         return validated

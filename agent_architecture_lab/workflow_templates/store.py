@@ -13,7 +13,7 @@ from agent_architecture_lab.workflow_canvas.store import CanvasWorkflowStore
 class WorkflowTemplateStore:
     """Store reusable workflow definitions beneath a project directory."""
 
-    def __init__(self, project_root):
+    def __init__(self, project_root, canvas_workflows=None):
         self.project = Path(project_root).resolve(strict=True)
         self.directory = self.project / ".workflow-studio" / "workflow-templates"
         current = self.project
@@ -27,6 +27,7 @@ class WorkflowTemplateStore:
             except ValueError:
                 raise ValueError("工作流模板必须保存在项目目录内") from None
         self._lock = threading.RLock()
+        self.canvas_workflows = canvas_workflows or CanvasWorkflowStore(self.project)
 
     @staticmethod
     def _validate_name(name):
@@ -110,9 +111,6 @@ class WorkflowTemplateStore:
         """Create an editable canvas workflow as an independent template copy."""
         template = self.load(template_name)
         workflow_name = CanvasWorkflowStore._validate_name(workflow_name)
-        workflows = CanvasWorkflowStore(self.project)
-        if workflow_name in workflows.list():
-            raise ValueError("同名工作流已存在")
         workflow = deepcopy(template)
         workflow["name"] = workflow_name
-        return workflows.save(workflow_name, workflow)
+        return self.canvas_workflows.create(workflow_name, workflow)

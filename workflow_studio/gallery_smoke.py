@@ -111,6 +111,17 @@ def _run_saved_template_workflow(url):
     if len(expected_nodes) < 2 or not template.get("edges"):
         raise RuntimeError("冒烟工作流没有足够的节点和连接关系")
 
+    source_name = "冒烟源工作流"
+    source_workflow = deepcopy(template)
+    source_workflow["name"] = source_name
+    status, body = _request(url, "POST", "/api/canvas/workflows",
+                            {"name": source_name, "workflow": source_workflow})
+    if status != 200:
+        raise RuntimeError(f"无法保存原始画布工作流：HTTP {status}")
+    status, body = _request(url, path=f"/api/canvas/workflows/{quote(source_name, safe='')}")
+    if status != 200 or json.loads(body) != source_workflow:
+        raise RuntimeError("保存的原始画布工作流与示例配置不一致")
+
     status, body = _request(url, "POST", "/api/canvas/templates",
                             {"name": template_name, "workflow": template})
     if status != 200:
@@ -182,6 +193,13 @@ def _run_saved_template_workflow(url):
         raise RuntimeError("画布执行器没有生成预期的技术工单分类")
     if "模板副本编辑：冒烟验证" not in str(run["outputs"].get("triage_result")):
         raise RuntimeError("实际节点输出没有反映模板副本中的编辑")
+
+    status, body = _request(url, path=f"/api/canvas/workflows/{quote(source_name, safe='')}")
+    if status != 200 or json.loads(body) != source_workflow:
+        raise RuntimeError("编辑并运行模板副本后，原始画布工作流发生了变化")
+    status, body = _request(url, path=f"/api/canvas/templates/{quote(renamed_template, safe='')}")
+    if status != 200 or json.loads(body).get("workflow") != template:
+        raise RuntimeError("编辑并运行模板副本后，已重命名的原模板发生了变化")
 
     status, body = _request(url, "POST", f"/api/canvas/templates/{quote(renamed_template, safe='')}/delete", {})
     if status != 200:

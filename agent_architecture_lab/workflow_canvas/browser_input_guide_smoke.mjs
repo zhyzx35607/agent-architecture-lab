@@ -170,8 +170,14 @@ try {
     input.dispatchEvent(new Event("input", {bubbles:true}));
     document.querySelector("#run-form button[type='submit']").click();
   })()`);
-  const result = await waitFor(() => evaluate(`location.pathname.startsWith("/runs/") && document.body.innerText.includes("已完成")
-    ? document.body.innerText : null`), "按提示填写并成功运行名单工作流", 30000);
+  const result = await waitFor(() => evaluate(`(() => {
+    if (!location.pathname.startsWith("/runs/") || !document.body.innerText.includes("已完成")) return null;
+    const steps = [...document.querySelectorAll("#content details.timeline-node")];
+    if (!steps.length) return null;
+    steps.forEach(step => { step.open = true; });
+    const text = document.body.innerText;
+    return text.includes("林晓") && text.includes("周宁") && text.includes("已收到") ? text : null;
+  })()`), "按提示填写并成功运行名单工作流", 30000);
   if (!result.includes("林晓") || !result.includes("周宁") || !result.includes("已收到")) {
     throw new Error(`工作流结果没有包含预期回执：${result}`);
   }

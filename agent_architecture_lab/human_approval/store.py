@@ -2,6 +2,7 @@
 
 import json
 import re
+import uuid
 from copy import deepcopy
 from pathlib import Path
 
@@ -41,11 +42,15 @@ class HumanApprovalRunStore:
         if not isinstance(run_id, str) or not _RUN_ID.fullmatch(run_id):
             raise ValueError("Invalid canvas run id")
         path = self.directory / f"{run_id}.json"
-        temporary = self.directory / f"{run_id}.tmp"
-        if path.is_symlink() or temporary.is_symlink():
+        temporary = self.directory / f"{run_id}.{uuid.uuid4().hex}.tmp"
+        if path.is_symlink():
             raise ValueError("Canvas run files cannot be symbolic links")
-        temporary.write_text(json.dumps(record, ensure_ascii=False), encoding="utf-8")
-        temporary.replace(path)
+        try:
+            with temporary.open("x", encoding="utf-8") as stream:
+                json.dump(record, stream, ensure_ascii=False)
+            temporary.replace(path)
+        finally:
+            temporary.unlink(missing_ok=True)
         self.runs[run_id] = deepcopy(record)
 
     def get(self, run_id):

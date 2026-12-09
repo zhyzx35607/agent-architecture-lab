@@ -3,17 +3,41 @@ import json
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from http.client import HTTPConnection
 from pathlib import Path
-from threading import Thread
+from threading import Barrier, Thread
 from time import monotonic, sleep
 from unittest import TestCase
 
 import yaml
 
+from agent_architecture_lab.human_approval import HumanApprovalRunStore
 from workflow_studio import dump_workflow, load_workflow, make_server, workflow_inputs
 
 ASYNC_TIMEOUT = 10
+
+
+class HumanApprovalRunStoreTests(TestCase):
+    def test_concurrent_saves_keep_atomic_run_files(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            stores = [HumanApprovalRunStore(temporary) for _ in range(8)]
+            start = Barrier(len(stores))
+
+            def save(index):
+                start.wait()
+                stores[index].save({"id": "a" * 32, "writer": index,
+                                    "payload": str(index) + "x" * 65_536})
+
+            with ThreadPoolExecutor(max_workers=len(stores)) as executor:
+                futures = [executor.submit(save, index) for index in range(len(stores))]
+                for future in futures:
+                    future.result()
+
+            saved = json.loads((stores[0].directory / ("a" * 32 + ".json")).read_text(encoding="utf-8"))
+            self.assertIn(saved["writer"], range(len(stores)))
+            self.assertEqual(len(saved["payload"]), 65_537)
+            self.assertFalse(list(stores[0].directory.glob("*.tmp")))
 
 
 class WorkflowFormatTests(TestCase):

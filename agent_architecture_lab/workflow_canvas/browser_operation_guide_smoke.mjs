@@ -121,7 +121,11 @@ try {
     expected_result: "烟测预期结果：每位成员都收到一条按原顺序编号的回执。",
   };
   await evaluate(`document.querySelector("#loadListIterationSample").click()`);
-  const stepId = await waitFor(() => evaluate(`document.querySelector("#canvas .node")?.dataset.id || ""`), "加载免密钥名单示例");
+  const stepId = await waitFor(() => evaluate(`(() => {
+    const summary = document.querySelector("#runSummary")?.innerText || "";
+    const node = document.querySelector("#canvas .node.kind-list_iteration");
+    return summary.includes("已加载名单循环示例") && node ? node.dataset.id : "";
+  })()`), "加载免密钥名单示例");
   await evaluate(`(() => {
     const node = [...document.querySelectorAll("#canvas .node")].find(item => item.dataset.id === ${JSON.stringify(stepId)});
     if (!node) throw new Error("找不到要编辑的工作流步骤");
@@ -134,18 +138,53 @@ try {
   await setValue("#field-expected_result", guidance.expected_result);
   await evaluate(`document.querySelector("#saveCanvasWorkflow").click()`);
   await waitFor(() => evaluate(`document.querySelector("#notice")?.textContent.includes("已保存工作流")`), "保存步骤说明");
+  const savedWorkflow = await waitFor(() => evaluate(`(async () => {
+    const response = await fetch("/api/canvas/workflows/" + encodeURIComponent(${JSON.stringify(workflowName)}));
+    return response.ok ? await response.json() : null;
+  })()`), "读取刚保存的工作流");
+  const savedStep = savedWorkflow.nodes?.find(node => node.id === stepId);
+  if (savedWorkflow.name !== workflowName || !savedStep || savedStep.type !== "list_iteration") {
+    throw new Error(`刚保存的工作流中找不到名单循环步骤 ${stepId}`);
+  }
+  const savedGuidance = {
+    operation_note: savedStep.operation_note || "",
+    preparation: savedStep.preparation || "",
+    expected_result: savedStep.expected_result || "",
+  };
+  if (JSON.stringify(savedGuidance) !== JSON.stringify(guidance)) {
+    throw new Error(`保存后的步骤说明不一致：${JSON.stringify(savedGuidance)}`);
+  }
+  const savedNodeIdentity = savedWorkflow.nodes.map(({id, type}) => ({id, type}));
 
   await command("Page.navigate", { url: pageUrl });
   await waitFor(() => evaluate(`document.readyState === "complete" && Boolean(document.querySelector("#savedCanvasWorkflows"))`), "重开工作流画布", 30000);
   await waitFor(() => evaluate(`[...document.querySelectorAll("#savedCanvasWorkflows option")].some(option => option.value === ${JSON.stringify(workflowName)})`), "恢复已保存工作流");
   await evaluate(`(() => {
     const select = document.querySelector("#savedCanvasWorkflows");
+    const option = [...select.options].find(item => item.value === ${JSON.stringify(workflowName)});
+    if (!option) throw new Error("已保存工作流不在选择列表中");
     select.value = ${JSON.stringify(workflowName)};
+    select.dispatchEvent(new Event("change", {bubbles:true}));
+    if (select.value !== ${JSON.stringify(workflowName)}) throw new Error("没有选中刚保存的工作流");
     document.querySelector("#openSavedCanvasWorkflow").click();
   })()`);
-  await waitFor(() => evaluate(`document.querySelector("#workflowName")?.value === ${JSON.stringify(workflowName)} && document.querySelectorAll("#canvas .node").length > 0`), "打开已保存示例");
-  const reopenedNodeIds = await evaluate(`[...document.querySelectorAll("#canvas .node")].map(item => item.dataset.id)`);
-  if (!reopenedNodeIds.includes(stepId)) throw new Error(`重开工作流后找不到原步骤 ${stepId}：${JSON.stringify(reopenedNodeIds)}`);
+  const reopenedNodeIdentity = await waitFor(() => evaluate(`(() => {
+    const expectedName = ${JSON.stringify(workflowName)};
+    const summary = document.querySelector("#runSummary")?.innerText || "";
+    const notice = document.querySelector("#notice")?.textContent || "";
+    if (document.querySelector("#workflowName")?.value !== expectedName
+      || !summary.includes("已打开工作流") || !notice.includes("已打开工作流")) return null;
+    return [...document.querySelectorAll("#canvas .node")].map(item => ({
+      id: item.dataset.id,
+      type: [...item.classList].find(name => name.startsWith("kind-"))?.slice(5) || "",
+    }));
+  })()`), "打开刚保存的工作流");
+  if (JSON.stringify(reopenedNodeIdentity) !== JSON.stringify(savedNodeIdentity)) {
+    throw new Error(`重开工作流与刚保存的配置不一致：${JSON.stringify(reopenedNodeIdentity)}`);
+  }
+  if (!reopenedNodeIdentity.some(node => node.id === stepId && node.type === "list_iteration")) {
+    throw new Error(`重开工作流后找不到原名单循环步骤 ${stepId}`);
+  }
   await evaluate(`(() => {
     const node = [...document.querySelectorAll("#canvas .node")].find(item => item.dataset.id === ${JSON.stringify(stepId)});
     if (!node) throw new Error("找不到要检查的工作流步骤");
@@ -161,14 +200,28 @@ try {
   })()`), "确认重开后说明仍已保存");
   if (JSON.stringify(restored) !== JSON.stringify(guidance)) throw new Error(`重开工作流后的说明不一致：${JSON.stringify(restored)}`);
 
+  await setValue("#rootInputs", JSON.stringify({names:"林澄\n周可\n陈晓"}, null, 2));
   await evaluate(`document.querySelector("#runWorkflow").click()`);
-  const canvasRun = await waitFor(() => evaluate(`(() => {
-    const summary = document.querySelector("#runSummary")?.innerText || "";
-    const card = [...document.querySelectorAll("#runList .timeline-step")].find(item => item.innerText.includes(${JSON.stringify(guidance.operation_note)}));
-    if (!summary.includes("已完成") || !card) return null;
-    card.open = true;
-    return {summary, step:card.innerText};
-  })()`), "运行示例并在画布详情查看步骤说明", 30000);
+  let canvasRun;
+  try {
+    canvasRun = await waitFor(() => evaluate(`(() => {
+      const summary = document.querySelector("#runSummary")?.innerText || "";
+      const card = [...document.querySelectorAll("#runList .timeline-step")]
+        .find(item => item.querySelector("summary")?.innerText.includes(${JSON.stringify(stepId)}));
+      if (!summary.includes("已完成") || !card) return null;
+      card.open = true;
+      const step = card.innerText;
+      return step.includes(${JSON.stringify(guidance.operation_note)}) ? {summary, step} : null;
+    })()`), "运行示例并在画布详情查看步骤说明", 30000);
+  } catch (error) {
+    const runState = await evaluate(`JSON.stringify({
+      summary:document.querySelector("#runSummary")?.innerText || "",
+      notice:document.querySelector("#notice")?.innerText || "",
+      history:[...document.querySelectorAll("#runHistory .history-item")].map(item => item.innerText),
+      steps:[...document.querySelectorAll("#runList .timeline-step")].map(item => item.innerText),
+    })`);
+    throw new Error(`${error.message}；运行状态：${runState}`);
+  }
   if (!Object.values(guidance).every(value => canvasRun.step.includes(value))) throw new Error(`画布运行步骤缺少说明：${canvasRun.step}`);
 
   await waitFor(() => evaluate(`document.querySelectorAll("#runHistory .history-item").length > 0`), "等待运行历史记录");
@@ -181,6 +234,7 @@ try {
   const detail = await waitFor(() => evaluate(`(() => {
     const nodes = [...document.querySelectorAll("#content .timeline-node")];
     const step = nodes.find(item => item.querySelector("summary")?.innerText.includes(${JSON.stringify(stepId)}));
+    if (step) step.open = true;
     const guidanceText = step?.querySelector(".step-guidance")?.innerText || "";
     return nodes.length && step && Object.values(${JSON.stringify(guidance)}).every(value => guidanceText.includes(value))
       ? {title:document.querySelector("#title")?.innerText || "", step:step.innerText, nodeCount:nodes.length} : null;

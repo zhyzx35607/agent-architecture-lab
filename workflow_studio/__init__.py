@@ -391,21 +391,33 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
             return
         form_name = _CANVAS_FORM_PREFIX + name
         previous = {field.get("input"): field for field in forms.get(form_name)["fields"]}
+        parameters = workflow.get("parameters", {})
+        if not isinstance(parameters, dict):
+            parameters = {}
         fields = []
         for input_name in input_names:
             saved = previous.get(input_name, {})
+            parameter = parameters.get(input_name, {})
+            if not isinstance(parameter, dict):
+                parameter = {}
+            if "description" in parameter:
+                description = parameter["description"]
+                if not isinstance(description, str):
+                    description = ""
+            else:
+                description = saved.get("description") or "每行填写一项，工作流会按顺序逐项处理。"
             field = {
                 "input": input_name,
                 "type": "textarea",
                 "label": saved.get("label") or ("名单" if len(input_names) == 1 else input_name),
-                "description": saved.get("description") or "每行填写一项，工作流会按顺序逐项处理。",
+                "description": description,
             }
             if "default" in saved:
                 field["default"] = saved["default"]
             fields.append(field)
-        parameters = {input_name: {"type": "string", "required": False}
-                      for input_name in input_names}
-        forms.save(form_name, {"parameters": parameters}, input_names, fields)
+        form_parameters = {input_name: {"type": "string", "required": False}
+                           for input_name in input_names}
+        forms.save(form_name, {"parameters": form_parameters}, input_names, fields)
 
     def create_canvas_run(workflow, inputs):
         now = datetime.now(timezone.utc).isoformat()
@@ -959,12 +971,38 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                     return
                 input_names = _canvas_form_inputs(workflow)
                 config = forms.get(name)
-                inputs = [{"name": input_name, "type": "string", "required": False,
-                           "description": "每行填写一项，工作流会按顺序逐项处理。"}
-                          for input_name in input_names]
+                parameters = workflow.get("parameters", {})
+                if not isinstance(parameters, dict):
+                    parameters = {}
+                saved_fields = {field.get("input"): field for field in config["fields"]}
+                fields = []
+                inputs = []
+                for input_name in input_names:
+                    parameter = parameters.get(input_name, {})
+                    if not isinstance(parameter, dict):
+                        parameter = {}
+                    saved_field = saved_fields.get(input_name, {})
+                    field = dict(saved_field)
+                    description = parameter.get("description", field.get("description", ""))
+                    field["description"] = description if isinstance(description, str) else ""
+                    example = parameter.get("example")
+                    if isinstance(example, str) and example:
+                        field["example"] = example
+                    else:
+                        field.pop("example", None)
+                    item = {
+                        "name": input_name,
+                        "type": "string",
+                        "required": False,
+                        "description": field["description"],
+                    }
+                    if "example" in field:
+                        item["example"] = field["example"]
+                    inputs.append(item)
+                    fields.append(field)
                 run_url = f"/api/canvas/workflows/{quote(canvas_name, safe='')}/runs"
                 self._json(200, {"name": name, "workflow": workflow, "inputs": inputs,
-                                 "fields": config["fields"], "run_url": run_url})
+                                 "fields": fields, "run_url": run_url})
                 return
             if not self._saved_workflow_or_missing(name):
                 self._json(404, {"error": "未找到已保存的工作流"})

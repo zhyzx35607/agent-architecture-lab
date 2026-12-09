@@ -55,5 +55,9 @@ jobs:
         run: python scripts/smoke_workflow_starters.py
         env:
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/playwright-browsers
+      - name: 运行工作流输入提示浏览器冒烟检查
+        run: python scripts/smoke_workflow_input_guide_browser.py
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/playwright-browsers
       - name: Smoke test workflow favorites
         run: python scripts/smoke_workflow_favorites.py

@@ -62,6 +62,7 @@
       <div id="workflowInspector">
         <div class="form-row"><label for="rootInputs">根输入值（JSON）</label><textarea class="field code" id="rootInputs" spellcheck="false">{"ticket":"我的账户被重复扣费，且无法查看收据。"}</textarea></div>
         <p class="small">可在提示模板中使用这些值，例如 <code>{{ticket}}</code>。连接节点时，可将输出映射到下游节点的命名输入。</p>
+        <div id="workflowParameterFields"></div>
       </div>
       <div id="nodeInspector" hidden></div>
     </section>
@@ -239,6 +240,58 @@
       return [path, ...pathsIn(child, path)];
     });
   }
+  function canvasFormInputNames() {
+    const nodeIds = new Set(workflow.nodes.map(node => node.id));
+    return [...new Set(workflow.nodes.flatMap(node => {
+      if (node.type !== "list_iteration" || typeof node.items !== "string") return [];
+      const source = node.items.startsWith("input.") ? node.items.slice(6) : node.items;
+      return !source.includes(".") && !nodeIds.has(source) ? [source] : [];
+    }))].sort();
+  }
+  function updateWorkflowParameter(name, property, value) {
+    workflow.parameters = workflow.parameters && typeof workflow.parameters === "object" && !Array.isArray(workflow.parameters)
+      ? workflow.parameters : {};
+    const parameter = {...(workflow.parameters[name] || {})};
+    parameter[property] = value;
+    if (Object.keys(parameter).length) workflow.parameters[name] = parameter;
+    else delete workflow.parameters[name];
+  }
+  function renderWorkflowParameterFields() {
+    const container = document.getElementById("workflowParameterFields");
+    if (!container) return;
+    container.replaceChildren();
+    const inputNames = canvasFormInputNames();
+    if (!inputNames.length) return;
+    const heading = document.createElement("h3");
+    heading.textContent = "运行表单提示";
+    container.appendChild(heading);
+    const hint = document.createElement("p");
+    hint.className = "small";
+    hint.textContent = "运行者填写时会看到这些说明和示例。";
+    container.appendChild(hint);
+    for (const name of inputNames) {
+      const parameter = workflow.parameters && workflow.parameters[name] || {};
+      const title = document.createElement("p");
+      title.className = "small";
+      title.style.fontWeight = "650";
+      title.textContent = name;
+      container.appendChild(title);
+      for (const [property, label, rows] of [["description", "用途说明", 2], ["example", "填写示例", 2]]) {
+        const row = document.createElement("div");
+        row.className = "form-row";
+        const control = document.createElement("textarea");
+        control.className = "field";
+        control.rows = rows;
+        control.value = typeof parameter[property] === "string" ? parameter[property] : "";
+        const fieldLabel = document.createElement("label");
+        fieldLabel.textContent = `${name} · ${label}`;
+        fieldLabel.appendChild(control);
+        control.addEventListener("input", () => updateWorkflowParameter(name, property, control.value));
+        row.appendChild(fieldLabel);
+        container.appendChild(row);
+      }
+    }
+  }
   function conditionFieldOptions(node) {
     const fields = new Set();
     try { pathsIn(JSON.parse(document.getElementById("rootInputs").value || "{}")).forEach(field => fields.add(field)); } catch {}
@@ -374,7 +427,11 @@
   function renderInspector() {
     const node = nodeById(selectedId);
     workflowInspector.hidden = !!node; nodeInspector.hidden = !node;
-    if (!node) { document.getElementById("inspectorTitle").textContent = "工作流输入"; return; }
+    if (!node) {
+      document.getElementById("inspectorTitle").textContent = "工作流输入";
+      renderWorkflowParameterFields();
+      return;
+    }
     const typeLabels = {prompt:"提示节点",tool:"工具节点",router:"路由节点",condition:"条件节点",reviewer:"自动审核节点",approval:"人工确认节点",human_edit:"人工编辑节点",file_write:"写入文件节点",list_iteration:"列表循环节点",output:"输出节点"};
     document.getElementById("inspectorTitle").textContent = typeLabels[node.type] || `${node.type} 节点`;
     nodeInspector.replaceChildren();
@@ -841,7 +898,7 @@
     } catch (error) { if (version === runViewVersion) message(`无法加载名单循环示例：${error.message}`, "error"); }
   }
   function setWorkflow(data, sourceName="") {
-    workflow={name:data.name||"untitled-workflow",nodes:Array.isArray(data.nodes)?data.nodes:[],edges:Array.isArray(data.edges)?data.edges:[]};
+    workflow={...data,name:data.name||"untitled-workflow",nodes:Array.isArray(data.nodes)?data.nodes:[],edges:Array.isArray(data.edges)?data.edges:[],parameters:data.parameters&&typeof data.parameters==="object"&&!Array.isArray(data.parameters)?data.parameters:{}};
     sourceCanvasWorkflow=sourceName;workflowName.value=workflow.name;selectedId=null;connectFrom=null;document.getElementById("openCanvasForm").hidden=true;render();syncCanvasFavoriteControls();
   }
   function setWorkflowImportStatus(text, kind="") {

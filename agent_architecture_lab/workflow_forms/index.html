@@ -16,13 +16,20 @@ const workflowRunForm = document.getElementById("run-form");
 const workflowFormStatus = document.getElementById("status");
 let workflowFormDefinition;
 
-function workflowFormLabel(field, input) {
+function workflowFormLabel(field, input, inputInfo) {
   const label = document.createElement("label");
   label.append(document.createTextNode(field.label || "请填写"), input);
   if (field.description) {
     const help = document.createElement("small");
     help.textContent = field.description;
     label.append(help);
+  }
+  const exampleText = typeof field.example === "string" ? field.example : inputInfo.example;
+  if (typeof exampleText === "string" && exampleText) {
+    const example = document.createElement("small");
+    example.style.whiteSpace = "pre-wrap";
+    example.textContent = `填写示例：${exampleText}`;
+    label.append(example);
   }
   return label;
 }
@@ -64,7 +71,7 @@ async function loadWorkflowForm() {
     };
     control.oninput = () => control.setCustomValidity("");
     control.onchange = () => control.setCustomValidity("");
-    workflowRunForm.append(workflowFormLabel(field, control));
+    workflowRunForm.append(workflowFormLabel(field, control, inputInfo));
   }
   const message = document.createElement("p");
   message.setAttribute("role", "alert");

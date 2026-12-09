@@ -47,7 +47,7 @@ jobs:
         run: npx --yes playwright install chromium
         env:
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/playwright-browsers
-      - name: Smoke test workflow starter creation and execution
+      - name: 运行画布模板与首页收藏浏览器冒烟检查
         run: python scripts/smoke_workflow_starters.py
         env:
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/playwright-browsers

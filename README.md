@@ -74,7 +74,7 @@ python -m workflow_studio serve
 
 回到工作台首页的“首页收藏”区域，每个收藏项都提供“打开配置”和“直接运行”入口。打开配置后可继续编辑；直接运行会使用已保存的定义，并沿用现有执行、运行详情和结果查看流程。普通工作流与画布工作流都可以从首页启动。
 
-收藏保存在启动 Workflow Studio 时所选项目目录的 `.workflow-studio/workflow-favorites.json`，仅记录工作流类型和名称，并关联该项目中已有的定义；普通工作流文件仍位于 `workflows/`，画布工作流文件位于 `.workflow-studio/canvas-workflows/`。默认项目目录是启动命令时的当前目录，也可用 `--directory` 选择其他项目目录。可用真实服务端冒烟检查验证收藏、首页打开与运行：
+收藏保存在启动 Workflow Studio 时所选项目目录的 `.workflow-studio/workflow-favorites.json`，仅记录工作流类型和名称，并关联该项目中已有的定义；普通工作流文件仍位于 `workflows/`，画布工作流文件位于 `.workflow-studio/canvas-workflows/`。默认项目目录是启动命令时的当前目录，也可用 `--directory` 选择其他项目目录。以下服务端/API 冒烟检查会通过真实服务验证收藏与取消收藏、读取配置、执行工作流、检查结果及重启后的收藏持久化；它不操作浏览器首页 UI：
 
 ```console
 python scripts/smoke_workflow_favorites.py
@@ -86,7 +86,7 @@ python scripts/smoke_workflow_favorites.py
 
 这些模板均使用本地节点，无需模型密钥。点击“运行工作流”后，现有画布执行器会运行当前流程。运行详情展示节点状态、路线和输出。
 
-运行真实服务端冒烟验证，检查模板浏览、预览、编辑副本保存、示例输入执行和结果查看：
+模板脚本除验证模板浏览、预览、编辑副本保存、示例输入执行和结果查看外，也会启动真实 Chromium 浏览器检查首页收藏 UI：打开收藏工作流配置并从首页直接运行。运行此检查前需安装 Chromium：
 
 ```console
 python scripts/smoke_workflow_starters.py

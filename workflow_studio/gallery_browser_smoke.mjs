@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
+const workspace = fileURLToPath(new URL("..", import.meta.url));
 const baseUrl = process.argv[2];
 if (!baseUrl) throw new Error("用法：node gallery_browser_smoke.mjs http://127.0.0.1:端口 工作流名称");
 const canvasUrl = new URL("/canvas", baseUrl).href;
@@ -12,7 +13,7 @@ const favoriteWorkflowName = process.argv[3];
 if (!favoriteWorkflowName) throw new Error("用法：node gallery_browser_smoke.mjs http://127.0.0.1:端口 工作流名称");
 
 async function findBrowser() {
-  const browserCache = process.env.PLAYWRIGHT_BROWSERS_PATH || join(process.cwd(), ".tmp", "ms-playwright");
+  const browserCache = process.env.PLAYWRIGHT_BROWSERS_PATH || join(workspace, ".tmp", "ms-playwright");
   const installDirectories = await readdir(browserCache, { withFileTypes: true }).catch(() => []);
   const chromiumInstalls = installDirectories
     .filter(entry => entry.isDirectory() && entry.name.startsWith("chromium-"))
@@ -52,7 +53,7 @@ async function waitFor(read, description, timeout = 15000) {
   throw new Error(`等待超时：${description}${last ? `（${last}）` : ""}`);
 }
 
-const profileRoot = process.env.TMPDIR || join(process.cwd(), ".tmp");
+const profileRoot = join(workspace, ".tmp");
 await mkdir(profileRoot, { recursive: true });
 const profile = await mkdtemp(join(profileRoot, "workflow-gallery-chrome-"));
 let browser;
@@ -65,7 +66,7 @@ try {
   ], {
     cwd: workspace,
     stdio: "ignore",
-    env: {...process.env, TMPDIR: profileRoot},
+    env: {...process.env, TMPDIR: ".tmp", TEMP: ".tmp", TMP: ".tmp"},
   });
   const activePortFile = join(profile, "DevToolsActivePort");
   const activePort = await waitFor(async () => {
@@ -167,6 +168,8 @@ try {
     && document.querySelector('#workflow-name')?.value === 'Offline support ticket triage'`), "载入工作流并同步当前收藏状态");
   await toggleWorkflowFavorite("#favorite-current", false, "收藏当前工作流", "从当前工作流配置取消收藏");
   await toggleWorkflowFavorite("#favorite-current", true, "取消当前收藏", "从当前工作流配置重新收藏");
+  await waitFor(() => evaluate(`(() => [...document.querySelectorAll('#workflow-favorites article')]
+    .some(card => card.querySelector('h3')?.innerText === ${favoriteName}))()`), "首页显示已收藏工作流");
   await evaluate(`(() => {
     const card = [...document.querySelectorAll('#workflow-favorites article')]
       .find(item => item.querySelector('h3')?.innerText === ${favoriteName});

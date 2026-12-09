@@ -183,7 +183,7 @@ def _run_saved_template_workflow(url):
     if "模板副本编辑：冒烟验证" not in str(run["outputs"].get("triage_result")):
         raise RuntimeError("实际节点输出没有反映模板副本中的编辑")
 
-    status, body = _request(url, "POST", f"/api/canvas/templates/{quote(renamed_template, safe='')}/delete")
+    status, body = _request(url, "POST", f"/api/canvas/templates/{quote(renamed_template, safe='')}/delete", {})
     if status != 200:
         raise RuntimeError("无法删除已重命名的工作流模板")
     status, body = _request(url, path="/api/canvas/templates")
@@ -197,7 +197,7 @@ def _run_browser_workflow(url, favorite_workflow_name):
     temporary_root = ROOT / ".tmp"
     environment = os.environ.copy()
     environment["TMPDIR"] = str(temporary_root)
-    environment["PLAYWRIGHT_BROWSERS_PATH"] = str(temporary_root / "ms-playwright")
+    environment.setdefault("PLAYWRIGHT_BROWSERS_PATH", str(temporary_root / "ms-playwright"))
     try:
         completed = subprocess.run(
             ["node", str(script), url, favorite_workflow_name], cwd=ROOT, check=True, capture_output=True,

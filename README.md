@@ -147,6 +147,12 @@ python -m workflow_studio.step_playground_smoke
 python -m workflow_studio serve --directory /path/to/another-project
 ```
 
+可运行真实 Chromium 浏览器冒烟检查，验证从一个隔离项目导出配置、在另一个项目预览并修正节点参数、恢复连接后交给现有执行器完成运行。命令会输出节点数、连接数和执行结果，无需模型密钥；运行环境需提供 Chromium 和 Node.js 22 或更新版本：
+
+```console
+python3 scripts/smoke_canvas_export_import_browser.py
+```
+
 选择保存后的画布工作流位于所选项目目录的 `.workflow-studio/canvas-workflows/`。YAML 文件可以作为项目文件提交、审阅或在多个 Workflow Studio 项目间传递；需要运行提示节点的模型调用时，目标项目仍需配置对应的模型服务密钥。
 
 “人工编辑”节点适合先让工作流生成草稿，再由使用者修改后交给下游节点。可以设置提示说明和可编辑字段；运行到节点时，Studio 保存原始字段并暂停。使用者在运行详情中对照原文修改内容，点击“继续”后，下游收到提交的新值；此前完成的步骤从检查点恢复，不会重跑。与人工确认不同，人工编辑不包含批准或拒绝流程。

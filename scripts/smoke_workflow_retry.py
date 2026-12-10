@@ -115,6 +115,11 @@ def main():
             if not any(event.get("step") == FAILED_STEP and event.get("status") == "error"
                        for event in failed.get("events", [])):
                 raise RuntimeError("原运行没有记录目标节点的真实失败事件")
+            detail_status, detail_page = _request(url, "GET", f"/runs/{original_id}")
+            if detail_status != 200 or any(label.encode("utf-8") not in detail_page for label in (
+                "从失败步骤重新运行", "步骤输入（JSON）", "retryInputs",
+            )):
+                raise RuntimeError("失败运行详情页没有显示输入可编辑的步骤重跑入口")
             if failed.get("outputs", {}).get("prepare_result") != "已复用的上游结果：retry smoke":
                 raise RuntimeError("失败记录没有保存上游节点输出")
 

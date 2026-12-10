@@ -34,7 +34,11 @@ from agent_architecture_lab.workflow_canvas import (
 from agent_architecture_lab.workflow_canvas import (
     validate_workflow as validate_canvas_workflow,
 )
-from agent_architecture_lab.workflow_canvas.engine import ApprovalRequired, HumanEditRequired
+from agent_architecture_lab.workflow_canvas.engine import (
+    ApprovalRequired,
+    HumanEditRequired,
+)
+from agent_architecture_lab.workflow_retry import prepare_step_retry_checkpoint
 from agent_architecture_lab.workflow_canvas.store import CanvasWorkflowStore
 from agent_architecture_lab.workflow_portability import (
     copy_for_import as copy_canvas_for_import,
@@ -866,6 +870,9 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                     self._run_canvas(payload)
                 elif route.path == "/api/canvas/runs":
                     self._create_canvas_run(payload)
+                elif route.path.startswith("/api/canvas/runs/") and route.path.endswith("/retry"):
+                    run_id = route.path.removeprefix("/api/canvas/runs/").removesuffix("/retry").rstrip("/")
+                    self._retry_canvas_run(run_id, payload)
                 elif route.path.startswith("/api/canvas/runs/") and route.path.endswith("/decision"):
                     run_id = route.path.removeprefix("/api/canvas/runs/").removesuffix("/decision").rstrip("/")
                     self._decide_canvas_run(run_id, payload)
@@ -1310,6 +1317,68 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                 start_canvas_job(run_id, checkpoint)
             self._json(202 if action in {"approve", "continue"} else 200, response)
 
+        def _retry_canvas_run(self, run_id, payload):
+            if not _RUN_ID.fullmatch(run_id):
+                self._json(400, {"error": "无效的运行编号"})
+                return
+            if not isinstance(payload, dict):
+                raise TypeError("请提供失败步骤及其输入")
+            step = payload.get("step")
+            input_overrides = payload.get("inputs", {})
+            if not isinstance(step, str) or not _STEP_ID.fullmatch(step):
+                raise ValueError("请选择有效的失败步骤")
+            if not isinstance(input_overrides, dict):
+                raise TypeError("失败步骤输入必须是 JSON 对象")
+            json.dumps(input_overrides, ensure_ascii=False)
+
+            with state_lock:
+                source = canvas_runs.get(run_id)
+                if source is None:
+                    self._json(404, {"error": "未找到运行记录"})
+                    return
+                if source.get("status") != "error":
+                    self._json(409, {"error": "只能从失败的运行步骤重新执行"})
+                    return
+                failure = next((event for event in reversed(source.get("events", []))
+                                if event.get("step") == step and event.get("status") == "error"), None)
+                if failure is None:
+                    self._json(409, {"error": "此运行中没有该步骤的失败记录"})
+                    return
+
+                workflow = validate_canvas_workflow(source.get("workflowDefinition"))
+                checkpoint = prepare_step_retry_checkpoint(
+                    workflow, source.get("outputs", {}), step, input_overrides
+                )
+                now = datetime.now(timezone.utc).isoformat()
+                new_id = uuid.uuid4().hex
+                reused_events = []
+                completed_steps = set(checkpoint.get("outputs", {}))
+                for event in source.get("events", []):
+                    if event.get("status") == "complete" and event.get("step") in completed_steps:
+                        reused = deepcopy(event)
+                        reused["reused"] = True
+                        reused_events.append(reused)
+                record = {
+                    "id": new_id,
+                    "workflow": workflow["name"],
+                    "workflowDefinition": workflow,
+                    "inputs": deepcopy(source.get("inputs", {})),
+                    "outputs": deepcopy(checkpoint.get("outputs", {})),
+                    "status": "queued",
+                    "createdAt": now,
+                    "updatedAt": now,
+                    "events": reused_events,
+                    "error": "",
+                    "pending_approval": None,
+                    "checkpoint": deepcopy(checkpoint),
+                    "retryOf": run_id,
+                    "retryStep": step,
+                    "retryInputs": deepcopy(input_overrides),
+                }
+                canvas_runs.save(record)
+            start_canvas_job(new_id, checkpoint)
+            self._json(202, canvas_run_view(record))
+
         def _saved_workflow(self, name):
             if not isinstance(name, str) or not _WORKFLOW_NAME.fullmatch(name):
                 raise ValueError("请选择已保存的工作流")
@@ -1570,12 +1639,31 @@ async function reload(){{
    const edit=node("button","修改后批准","primary");edit.addEventListener("click",()=>decide("approve",true));
    const reject=node("button","拒绝执行","reject");reject.addEventListener("click",()=>decide("reject"));review.append(message,approve,edit,reject);}}content.appendChild(review);
  }}
+ const failedEvent=[...(data.events||[])].reverse().find(event=>event.step&&event.status==="error");
+ if(data.status==="error"&&failedEvent){{
+  const retry=node("section",undefined,"review"),retryTitle=node("h2",`从失败步骤重新运行：${{failedEvent.step}}`);
+  retry.appendChild(retryTitle);retry.appendChild(node("p","检查并修改本步骤的完整输入。提交后会创建一条独立运行记录，并沿用此前已完成步骤的结果。"));
+  const label=node("label","步骤输入（JSON）");label.htmlFor="retryInputs";retry.appendChild(label);
+  const input=node("textarea");input.id="retryInputs";input.value=JSON.stringify(failedEvent.inputs||{{}},null,2);input.setAttribute("aria-label","失败步骤输入（JSON）");retry.appendChild(input);
+  const retryMessage=node("p","");retryMessage.className="error";
+  const retryButton=node("button","从此步骤重新运行","primary");
+  retryButton.addEventListener("click",async()=>{{
+   retryButton.disabled=true;retryMessage.textContent="正在创建新运行…";
+   try{{const inputs=JSON.parse(input.value);if(!inputs||typeof inputs!=="object"||Array.isArray(inputs))throw new Error("步骤输入必须是 JSON 对象。");
+    const response=await fetch(`/api/canvas/runs/${{runId}}/retry`,{{method:"POST",headers:{{"Content-Type":"application/json"}},body:JSON.stringify({{step:failedEvent.step,inputs}})}});
+    const result=await response.json();if(!response.ok)throw new Error(result.error||"无法重新运行失败步骤。");
+    const retryId=result.run_id||result.id;if(!retryId)throw new Error("服务未返回新运行编号。");
+    window.location.href=`/runs/${{encodeURIComponent(retryId)}}`;
+   }}catch(error){{retryMessage.textContent=error.message;retryButton.disabled=false;}}
+  }});
+  retry.append(retryMessage,retryButton);content.appendChild(retry);
+ }}
  const download=node("a","下载完整运行记录");download.className="download";download.href=`/api/canvas/runs/${{runId}}/download`;download.download=`run-${{runId}}.json`;content.appendChild(download);
  const grouped=new Map();for(const event of data.events||[]){{if(!event.step||event.type==="list_iteration_item")continue;const existing=grouped.get(event.step);if(existing)existing.latest=event;else grouped.set(event.step,{{first:event,latest:event}});}}
  for(const entry of grouped.values()){{const first=entry.first,event=entry.latest,inputs=event.inputs!==undefined?event.inputs:(first.inputs||{{}});
   const output=event.output!==undefined?event.output:(event.iterations!==undefined?event.iterations:(event.error||event.message||"无输出"));
   const details=node("details",undefined,"timeline-node"),summary=node("summary");
-  summary.appendChild(node("strong",event.step));summary.appendChild(node("span",`· ${{statusLabel(event.status)}} · ${{durationLabel(event.duration_ms)}} · ${{timeLabel(event.started_at||first.started_at)}}`));
+  summary.appendChild(node("strong",event.step));summary.appendChild(node("span",`· ${{event.reused?"沿用上次结果":statusLabel(event.status)}} · ${{durationLabel(event.duration_ms)}} · ${{timeLabel(event.started_at||first.started_at)}}`));
   summary.appendChild(node("p",`输入摘要：${{inputSummary(inputs)}}`,"muted"));details.appendChild(summary);
   details.appendChild(node("p",`开始：${{timeLabel(event.started_at||first.started_at)}} · 结束：${{timeLabel(event.ended_at)}} · 耗时：${{durationLabel(event.duration_ms)}}`,"muted"));
   const workflowNode=workflowNodeById.get(event.step);

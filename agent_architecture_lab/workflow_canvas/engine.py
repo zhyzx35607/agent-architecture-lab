@@ -440,14 +440,23 @@ def run_workflow(workflow, inputs=None, on_event=lambda event: None, *, workspac
     for edge in workflow.get("edges", []):
         outgoing_edges[edge["from"]].append(edge)
         incoming_edges[edge["to"]].append(edge)
-    outputs = {} if checkpoint is None else dict(checkpoint.get("outputs", {}))
-    resume_step = None if checkpoint is None else checkpoint.get("step")
+    outputs = {} if checkpoint is None else deepcopy(checkpoint.get("outputs", {}))
+    is_retry = bool(checkpoint and checkpoint.get("retry"))
+    resume_step = None if checkpoint is None or is_retry else checkpoint.get("step")
+    restart_step = None if checkpoint is None or not is_retry else checkpoint.get("step")
+    step_inputs = {} if checkpoint is None else checkpoint.get("step_inputs", {})
     resumed_fields = None if checkpoint is None else checkpoint.get(
         "submitted_fields", checkpoint.get("approved_fields")
     )
     original_fields = None if checkpoint is None else checkpoint.get("original_fields")
     order = topological_order(workflow)
-    if resume_step is not None:
+    if restart_step is not None:
+        if restart_step not in nodes:
+            raise ValueError("Retry checkpoint references a missing node")
+        if not isinstance(step_inputs, dict):
+            raise ValueError("Retry checkpoint step inputs must be a mapping")
+        order = order[order.index(restart_step):]
+    elif resume_step is not None:
         if resume_step not in nodes:
             raise ValueError("Approval checkpoint references a missing node")
         if nodes[resume_step]["type"] not in {"approval", "human_edit"} or not isinstance(resumed_fields, dict):
@@ -467,6 +476,8 @@ def run_workflow(workflow, inputs=None, on_event=lambda event: None, *, workspac
             for edge in active_edges
         }
         values = {**inputs, **outputs, **node_inputs}
+        if identifier == restart_step:
+            values = deepcopy(step_inputs)
         event_inputs = deepcopy(values)
         on_event({
             "step": identifier, "type": kind, "status": "running",

@@ -10,6 +10,7 @@ from agent_architecture_lab.workflow_canvas import (
     validate_workflow,
 )
 from agent_architecture_lab.workflow_canvas.engine import ApprovalRequired, HumanEditRequired
+from agent_architecture_lab.workflow_retry import prepare_step_retry_checkpoint
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -64,6 +65,52 @@ class WorkflowCanvasTests(unittest.TestCase):
         self.assertIn("Support triage", outputs["triage_result"])
         self.assertIn('"route": "urgent"', outputs["triage_result"])
         self.assertTrue(outputs["review_triage"]["approved"])
+
+    def test_retry_reuses_completed_predecessors_and_replaces_failed_step_inputs(self):
+        workflow = {
+            "name": "失败步骤重跑",
+            "nodes": [
+                {"id": "prepare", "type": "output", "template": "原始：{{ticket}}"},
+                {"id": "failed", "type": "output", "template": "{{revision}}"},
+                {"id": "finish", "type": "output", "template": "{{prepare}} / {{failed}}"},
+            ],
+            "edges": [
+                {"from": "prepare", "to": "failed", "input": "source"},
+                {"from": "failed", "to": "finish", "input": "result"},
+            ],
+        }
+        first_run_events = []
+        with self.assertRaisesRegex(ValueError, "references unavailable value"):
+            run_workflow(workflow, {"ticket": "账单故障"}, first_run_events.append)
+        completed = {
+            event["step"]: event["output"]
+            for event in first_run_events
+            if event["status"] == "complete"
+        }
+        checkpoint = prepare_step_retry_checkpoint(
+            workflow,
+            completed,
+            "failed",
+            {"revision": "已修正"},
+        )
+
+        retry_events = []
+        outputs = run_workflow(
+            workflow,
+            {"ticket": "账单故障"},
+            retry_events.append,
+            checkpoint=checkpoint,
+        )
+
+        self.assertEqual(checkpoint["outputs"], {"prepare": "原始：账单故障"})
+        self.assertEqual([event["step"] for event in retry_events if event["status"] == "complete"],
+                         ["failed", "finish"])
+        failed_inputs = next(event["inputs"] for event in retry_events
+                             if event["step"] == "failed" and event["status"] == "running")
+        self.assertEqual(failed_inputs, {"revision": "已修正"})
+        self.assertEqual(outputs["prepare"], "原始：账单故障")
+        self.assertEqual(outputs["failed"], "已修正")
+        self.assertEqual(outputs["finish"], "原始：账单故障 / 已修正")
 
     def test_file_write_stays_inside_the_workspace(self):
         workflow = {

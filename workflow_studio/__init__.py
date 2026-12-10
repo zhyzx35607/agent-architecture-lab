@@ -36,6 +36,10 @@ from agent_architecture_lab.workflow_canvas import (
 )
 from agent_architecture_lab.workflow_canvas.engine import ApprovalRequired, HumanEditRequired
 from agent_architecture_lab.workflow_canvas.store import CanvasWorkflowStore
+from agent_architecture_lab.workflow_portability import (
+    copy_for_import as copy_canvas_for_import,
+    inspect as inspect_canvas_import,
+)
 from agent_architecture_lab.workflow_compare import ComparisonStore
 from agent_architecture_lab.workflow_gallery import (
     list_workflows as list_gallery_workflows,
@@ -691,6 +695,25 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                 } for starter in starters])
             elif route.path == "/api/canvas/workflows":
                 self._json(200, canvas_workflows.list())
+            elif route.path.startswith("/api/canvas/workflows/") and route.path.endswith("/export"):
+                name = unquote(route.path.removeprefix("/api/canvas/workflows/").removesuffix("/export").rstrip("/"))
+                try:
+                    workflow = canvas_workflows.load(name)
+                except (FileNotFoundError, ValueError):
+                    self._json(404, {"error": "未找到已保存的画布工作流"})
+                else:
+                    filename = quote(f"{name}.yaml", safe="")
+                    self._send(
+                        200,
+                        "application/yaml; charset=utf-8",
+                        dump_canvas_workflow(workflow).encode("utf-8"),
+                        extra={
+                            "Content-Disposition": (
+                                'attachment; filename="workflow.yaml"; '
+                                f"filename*=UTF-8''{filename}"
+                            )
+                        },
+                    )
             elif route.path == "/api/canvas/templates":
                 self._json(200, workflow_templates.list())
             elif route.path.startswith("/api/canvas/templates/"):
@@ -810,6 +833,8 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                 elif route.path.startswith("/api/workflow-starters/") and route.path.endswith("/workflows"):
                     starter_id = unquote(route.path.removeprefix("/api/workflow-starters/").removesuffix("/workflows").rstrip("/"))
                     self._create_workflow_from_starter(starter_id, payload)
+                elif route.path == "/api/canvas/workflows/import":
+                    self._create_imported_canvas_workflow(payload)
                 elif route.path == "/api/canvas/workflows":
                     self._save_canvas_workflow(payload)
                 elif route.path == "/api/canvas/templates":
@@ -1573,9 +1598,34 @@ reload().catch(showError);
             self._send(200, "text/html; charset=utf-8", body.encode("utf-8"))
 
         def _import_canvas(self, payload):
-            if not isinstance(payload, dict) or not isinstance(payload.get("yaml"), str):
-                raise TypeError("请以文本形式提供工作流 YAML")
-            self._json(200, load_canvas_workflow(payload["yaml"]))
+            if not isinstance(payload, dict):
+                raise TypeError("请提供工作流 YAML 或配置")
+            if isinstance(payload.get("yaml"), str):
+                source = payload["yaml"]
+            elif isinstance(payload.get("workflow"), dict):
+                source = payload["workflow"]
+            else:
+                raise TypeError("请提供工作流 YAML 或配置")
+            preview = inspect_canvas_import(source)
+            if preview["errors"]:
+                self._json(400, {"error": preview["errors"][0], "errors": preview["errors"]})
+                return
+            self._json(200, preview)
+
+        def _create_imported_canvas_workflow(self, payload):
+            if not isinstance(payload, dict):
+                raise TypeError("请提供新工作流名称和配置")
+            name = payload.get("name")
+            workflow = copy_canvas_for_import(payload.get("workflow"), name)
+            try:
+                saved = canvas_workflows.create(name, workflow)
+            except ValueError as error:
+                if str(error) == "同名工作流已存在":
+                    self._json(409, {"error": str(error)})
+                    return
+                raise
+            ensure_canvas_form(name, saved)
+            self._json(201, {"name": name, "workflow": saved})
 
         def _export_canvas(self, payload):
             if not isinstance(payload, dict):

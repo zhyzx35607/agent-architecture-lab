@@ -157,7 +157,7 @@ class WorkflowStudioHttpTests(TestCase):
         yaml_text = json.loads(body)["yaml"]
         status, _, body = self.request("POST", "/api/canvas/import", {"yaml": yaml_text})
         self.assertEqual(status, 200)
-        imported = json.loads(body)
+        imported = json.loads(body)["workflow"]
         self.assertEqual(imported, workflow)
         workflow = imported
 

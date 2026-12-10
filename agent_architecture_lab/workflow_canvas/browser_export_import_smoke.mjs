@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { access, mkdir, mkdtemp, readFile, readdir, rm, stat } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
@@ -60,7 +60,9 @@ async function waitFor(read, description, timeout = 15000) {
 
 // Chromium creates Unix-domain sockets under TMPDIR; keep the path short so
 // launching from a deeply nested checkout cannot exceed the socket limit.
-const profile = await mkdtemp("/tmp/cxi-");
+const temporaryDirectory = join(workspace, ".tmp");
+await mkdir(temporaryDirectory, { recursive: true });
+const profile = await mkdtemp(join(temporaryDirectory, "cxi-"));
 const downloadDirectory = join(profile, "downloads");
 await mkdir(downloadDirectory);
 
@@ -133,6 +135,13 @@ try {
     field.dispatchEvent(new Event('input', {bubbles:true}));
     field.dispatchEvent(new Event('change', {bubbles:true}));
   })()`);
+  const sourceName = "导出导入浏览器冒烟源工作流";
+  await source.evaluate(`document.querySelector('#saveCanvasWorkflow').click()`);
+  await waitFor(() => source.evaluate(`(() => {
+    const list = document.querySelector('#savedCanvasWorkflows');
+    return list?.value === ${JSON.stringify(sourceName)}
+      && [...list.options].some(option => option.value === ${JSON.stringify(sourceName)});
+  })()`), "保存示例工作流到源项目", 20000);
   await source.evaluate(`document.querySelector('#exportCanvasWorkflow').click()`);
   const downloadedPath = await waitFor(async () => {
     const files = await readdir(downloadDirectory).catch(() => []);
@@ -149,6 +158,17 @@ try {
   for (const fragment of ["prepare_ticket", "classify_ticket", "triage_result", "from: prepare_ticket", "to: triage_result", "field: priority", "criteria:"]) {
     if (!yaml.includes(fragment)) throw new Error(`下载的 YAML 缺少工作流节点、连接或参数：${fragment}`);
   }
+  const incompleteYaml = yaml.replace(
+    /(\n  - id: triage_result\n)([\s\S]*?)(?=\n  - id:|\nedges:)/,
+    (_, header, node) => {
+      const updated = node.replace(/^    template: \|-\n(?:      .*\n)*/m, "");
+      if (updated === node) throw new Error("无法从导出文件构造缺少输出模板的预览案例");
+      return header + updated;
+    },
+  );
+  if (incompleteYaml === yaml) throw new Error("导出文件中没有找到 triage_result 节点");
+  const incompletePath = join(downloadDirectory, "workflow-missing-required.yaml");
+  await writeFile(incompletePath, incompleteYaml, "utf8");
 
   const target = await connect(targetUrl);
   await target.command("Page.enable");
@@ -162,17 +182,26 @@ try {
     selector: "#workflowImportFile",
   });
   if (!fileInput.nodeId) throw new Error("目标项目没有工作流文件输入框");
-  await target.command("DOM.setFileInputFiles", { files: [downloadedPath], nodeId: fileInput.nodeId });
+  await target.command("DOM.setFileInputFiles", { files: [incompletePath], nodeId: fileInput.nodeId });
 
   const preview = await waitFor(() => target.evaluate(`(() => {
     const dialog = document.querySelector('#workflowImportDialog');
     const summary = document.querySelector('#workflowImportSummary')?.textContent || '';
     const nodes = document.querySelectorAll('#workflowImportPreview .workflow-import-node').length;
     const edges = document.querySelectorAll('#workflowImportPreview svg.edges path.edge').length;
-    return dialog?.open && summary.includes('5 个节点') && summary.includes('4 条连接') && nodes === 5 && edges === 4
-      ? { summary, nodes, edges } : null;
+    const missing = document.querySelector('#workflowImportMissing')?.textContent || '';
+    return dialog?.open && summary.includes('5 个步骤') && summary.includes('4 条连接') && nodes === 5 && edges === 4
+      && missing.includes('缺少 1 项必填配置') && missing.includes('triage_result') && missing.includes('输出模板')
+      ? { summary, missing, nodes, edges } : null;
   })()`), "目标项目显示完整导入预览", 20000);
 
+  const copyName = "跨项目导入副本-浏览器冒烟";
+  await target.evaluate(`(() => {
+    const field = document.querySelector('#workflowImportName');
+    field.value = ${JSON.stringify(copyName)};
+    field.dispatchEvent(new Event('input', {bubbles:true}));
+    field.dispatchEvent(new Event('change', {bubbles:true}));
+  })()`);
   const nodeSelector = `(() => [...document.querySelectorAll('#workflowImportPreview .workflow-import-node')]
     .find(node => node.querySelector('.node-id')?.textContent === 'triage_result'))()`;
   await target.evaluate(`${nodeSelector}?.click()`);
@@ -184,7 +213,7 @@ try {
   await target.evaluate(`(() => {
     const editor = document.querySelector('#workflowImportNodeConfig');
     const node = JSON.parse(editor.value);
-    node.template = node.template + '\\n${editMarker}';
+    node.template = 'Support triage\\n==============\\n{{review_triage}}\\n${editMarker}';
     editor.value = JSON.stringify(node, null, 2);
     editor.dispatchEvent(new Event('input', {bubbles:true}));
     document.querySelector('#applyWorkflowImportNode').click();
@@ -198,13 +227,33 @@ try {
   if (applied?.id !== "triage_result" || !applied.template?.includes(editMarker)) {
     throw new Error(`导入预览中的节点参数编辑未能保存：${JSON.stringify(applied)}`);
   }
+  const requirements = await waitFor(() => target.evaluate(`(() => {
+    const missing = document.querySelector('#workflowImportMissing')?.textContent || '';
+    return missing.includes('必填配置检查通过') ? missing : null;
+  })()`), "补齐输出模板后更新必填配置检查");
   await target.evaluate(`document.querySelector('#confirmWorkflowImport').click()`);
   const importedGraph = await waitFor(() => target.evaluate(`(() => {
     const dialog = document.querySelector('#workflowImportDialog');
     const nodes = document.querySelectorAll('.canvas .node').length;
     const edges = document.querySelectorAll('.canvas svg.edges path.edge').length;
-    return !dialog?.open && nodes === 5 && edges === 4 ? { nodes, edges } : null;
+    const name = document.querySelector('#workflowName')?.value || '';
+    return !dialog?.open && name === ${JSON.stringify(copyName)} && nodes === 5 && edges === 4 ? { name, nodes, edges } : null;
   })()`), "确认导入并还原画布节点与连线", 20000);
+
+  const sourceWorkflow = await source.evaluate(`fetch('/api/canvas/workflows/' + encodeURIComponent(${JSON.stringify(sourceName)}))
+    .then(response => response.ok ? response.json() : Promise.reject(new Error('无法读取源工作流')))`);
+  const savedCopy = await target.evaluate(`fetch('/api/canvas/workflows/' + encodeURIComponent(${JSON.stringify(copyName)}))
+    .then(response => response.ok ? response.json() : Promise.reject(new Error('无法读取导入副本')))`);
+  if (sourceWorkflow.name !== sourceName || savedCopy.name !== copyName
+      || sourceWorkflow.nodes.length !== 5 || savedCopy.nodes.length !== 5
+      || sourceWorkflow.edges.length !== 4 || savedCopy.edges.length !== 4
+      || !savedCopy.nodes.find(node => node.id === "triage_result")?.template?.includes(editMarker)
+      || sourceWorkflow.nodes.find(node => node.id === "triage_result")?.template?.includes(editMarker)) {
+    throw new Error("源项目与目标副本的保存内容未保持独立：" + JSON.stringify({
+      source: sourceWorkflow,
+      copy: savedCopy,
+    }));
+  }
 
   await target.evaluate(`(() => {
     const field = document.querySelector('#rootInputs');
@@ -229,8 +278,11 @@ try {
     targetUrl,
     downloadedFilename: downloadedPath.split(/[\\/]/).at(-1),
     downloadedBytes: Buffer.byteLength(yaml),
+    missingRequiredPreview: preview.missing,
+    requirementsAfterEdit: requirements,
     previewNodeCount: preview.nodes,
     previewConnectionCount: preview.edges,
+    copiedName: importedGraph.name,
     importedNodeCount: importedGraph.nodes,
     importedConnectionCount: importedGraph.edges,
     editedField: "triage_result.template",

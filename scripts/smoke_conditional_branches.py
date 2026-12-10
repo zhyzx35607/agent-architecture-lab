@@ -131,9 +131,10 @@ def main():
 
         process, url = _start_server(directory)
         try:
-            reopened = _json_request(url, "POST", "/api/canvas/import", {
+            preview = _json_request(url, "POST", "/api/canvas/import", {
                 "yaml": saved_path.read_text(encoding="utf-8"),
             })
+            reopened = preview["workflow"]
             if reopened != original:
                 raise RuntimeError("保存后重开的条件配置或连线发生变化")
             high = _run_case(

@@ -338,7 +338,7 @@ def _run_step_views(run):
             steps[identifier] = {"step": identifier, "status": "complete", "output": output}
     return {
         identifier: {
-            "input": deepcopy(event.get("input")),
+            "input": deepcopy(event.get("input", event.get("inputs"))),
             "output": deepcopy(event.get("output")) if event.get("status") == "complete" else None,
             "status": event.get("status"),
             "duration_ms": event.get("duration_ms"),
@@ -469,6 +469,9 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
         result = deepcopy(record)
         result.pop("checkpoint", None)
         result.pop("workflowDefinition", None)
+        result["favorite"] = bool(record.get("starred", False))
+        result["note"] = record.get("note", "")
+        result.pop("starred", None)
         result["result_url"] = f"/runs/{record['id']}"
         result["detail_url"] = f"/runs/{record['id']}"
         result["api_url"] = f"/api/canvas/runs/{record['id']}"
@@ -963,6 +966,9 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                     self._run_canvas(payload)
                 elif route.path == "/api/canvas/runs":
                     self._create_canvas_run(payload)
+                elif route.path.startswith("/api/canvas/runs/") and route.path.endswith("/notes"):
+                    run_id = route.path.removeprefix("/api/canvas/runs/").removesuffix("/notes").rstrip("/")
+                    self._update_canvas_run_notes(run_id, payload)
                 elif route.path.startswith("/api/canvas/runs/") and route.path.endswith("/retry"):
                     run_id = route.path.removeprefix("/api/canvas/runs/").removesuffix("/retry").rstrip("/")
                     self._retry_canvas_run(run_id, payload)
@@ -1320,6 +1326,10 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
             with state_lock:
                 first = deepcopy(full_runs.get(first_id))
                 second = deepcopy(full_runs.get(second_id))
+                if first is None:
+                    first = canvas_runs.get(first_id)
+                if second is None:
+                    second = canvas_runs.get(second_id)
             if first is None or second is None:
                 self._json(404, {"error": "未找到所选运行记录"})
                 return
@@ -1337,6 +1347,27 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                 raise TypeError("工作流输入必须是 JSON 对象")
             record = create_canvas_run(workflow, inputs)
             self._json(202, canvas_run_view(record))
+
+        def _update_canvas_run_notes(self, run_id, payload):
+            if not _RUN_ID.fullmatch(run_id):
+                self._json(400, {"error": "无效的运行编号"})
+                return
+            if not isinstance(payload, dict):
+                raise TypeError("请提供运行星标和备注")
+            favorite = payload.get("favorite")
+            note = payload.get("note")
+            if type(favorite) is not bool:
+                raise ValueError("favorite 必须是布尔值")
+            if not isinstance(note, str):
+                raise ValueError("note 必须是字符串")
+            if len(note) > 2000:
+                raise ValueError("备注最多 2000 个字符")
+            with state_lock:
+                record = canvas_runs.update_notes(run_id, starred=favorite, note=note)
+            if record is None:
+                self._json(404, {"error": "未找到运行记录"})
+            else:
+                self._json(200, canvas_run_view(record, detail=True))
 
         def _save_canvas_workflow(self, payload):
             if not isinstance(payload, dict):
@@ -1720,11 +1751,15 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                 )
             body = f"""<!doctype html><html lang="zh-CN"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>工作流运行详情</title>
-<style>body{{font:15px/1.55 system-ui,sans-serif;max-width:900px;margin:32px auto;padding:0 18px;color:#172033}}a{{color:#2458b5}}section,.review{{border:1px solid #d7dfeb;border-radius:9px;padding:14px;margin:14px 0}}pre,textarea{{white-space:pre-wrap;overflow-wrap:anywhere;background:#f5f7fb;padding:12px;border-radius:6px;width:100%;box-sizing:border-box}}textarea{{min-height:150px;font:inherit}}button{{padding:9px 13px;border:1px solid #bcc8d9;border-radius:7px;background:white;cursor:pointer;margin:8px 8px 0 0}}button.primary{{background:#2458b5;color:white;border-color:#2458b5}}button.reject{{color:#a12f36}}.muted{{color:#65728a}}.error{{color:#a12f36}}.comparison{{border:1px solid #dce5f0;border-radius:8px;background:#f7f9fc;padding:10px;margin:8px 0;color:#34435e}}.comparison p{{margin:3px 0}}.comparison strong{{color:#192a45}}.iterations{{width:100%;border-collapse:collapse;margin-top:10px}}.iterations th,.iterations td{{border:1px solid #d7dfeb;padding:8px;text-align:left;vertical-align:top;white-space:pre-wrap;overflow-wrap:anywhere}}.iterations th{{background:#f5f7fb}}.iterations td:last-child{{min-width:220px}}.timeline-node{{border:1px solid #d7dfeb;border-radius:9px;padding:12px 14px;margin:12px 0}}.timeline-node summary{{cursor:pointer;list-style-position:inside}}.timeline-node summary strong{{margin-right:5px}}.timeline-node pre{{margin-bottom:8px}}.step-guidance{{background:#f7f9fc}}.step-guidance h3{{margin:4px 0}}.step-guidance p{{white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 10px}}.download{{display:inline-block;padding:9px 13px;border:1px solid #bcc8d9;border-radius:7px;text-decoration:none;background:white;margin:8px 0}}</style>
-<p><a href="/canvas">返回工作流画布</a></p><h1 id="title">工作流运行</h1><p id="status" class="muted">{html.escape(initial_status)}</p><main id="content">{initial_content}</main>
+<style>body{{font:15px/1.55 system-ui,sans-serif;max-width:900px;margin:32px auto;padding:0 18px;color:#172033}}a{{color:#2458b5}}section,.review{{border:1px solid #d7dfeb;border-radius:9px;padding:14px;margin:14px 0}}pre,textarea{{white-space:pre-wrap;overflow-wrap:anywhere;background:#f5f7fb;padding:12px;border-radius:6px;width:100%;box-sizing:border-box}}textarea{{min-height:150px;font:inherit}}#runNote{{min-height:90px}}#runNotes label{{display:block;margin-top:10px}}button{{padding:9px 13px;border:1px solid #bcc8d9;border-radius:7px;background:white;cursor:pointer;margin:8px 8px 0 0}}button.primary{{background:#2458b5;color:white;border-color:#2458b5}}button.reject{{color:#a12f36}}.muted{{color:#65728a}}.error{{color:#a12f36}}.comparison{{border:1px solid #dce5f0;border-radius:8px;background:#f7f9fc;padding:10px;margin:8px 0;color:#34435e}}.comparison p{{margin:3px 0}}.comparison strong{{color:#192a45}}.iterations{{width:100%;border-collapse:collapse;margin-top:10px}}.iterations th,.iterations td{{border:1px solid #d7dfeb;padding:8px;text-align:left;vertical-align:top;white-space:pre-wrap;overflow-wrap:anywhere}}.iterations th{{background:#f5f7fb}}.iterations td:last-child{{min-width:220px}}.timeline-node{{border:1px solid #d7dfeb;border-radius:9px;padding:12px 14px;margin:12px 0}}.timeline-node summary{{cursor:pointer;list-style-position:inside}}.timeline-node summary strong{{margin-right:5px}}.timeline-node pre{{margin-bottom:8px}}.step-guidance{{background:#f7f9fc}}.step-guidance h3{{margin:4px 0}}.step-guidance p{{white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 10px}}.download{{display:inline-block;padding:9px 13px;border:1px solid #bcc8d9;border-radius:7px;text-decoration:none;background:white;margin:8px 0}}</style>
+<p><a href="/canvas">返回工作流画布</a></p><h1 id="title">工作流运行</h1><p id="status" class="muted">{html.escape(initial_status)}</p>
+<section id="runNotes" aria-label="运行星标和备注"><h2>星标与备注</h2><button id="favoriteToggle" type="button" aria-pressed="false">☆ 标记为星标</button><label for="runNote">运行备注</label><textarea id="runNote" maxlength="2000" placeholder="记录这个运行的效果、偏差或其他观察。"></textarea><button id="saveRunNotes" class="primary" type="button">保存备注</button><span id="notesStatus" class="muted" aria-live="polite"></span></section>
+<main id="content">{initial_content}</main>
 <script>
 const runId={run_id};
 const statusEl=document.getElementById("status"), content=document.getElementById("content");
+const favoriteButton=document.getElementById("favoriteToggle"), noteInput=document.getElementById("runNote"), notesStatus=document.getElementById("notesStatus");
+let currentFavorite=false, noteDirty=false;
 function node(tag,text,cls){{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(cls)el.className=cls;return el;}}
 function display(value){{return typeof value==="string"?value:JSON.stringify(value,null,2)??"无输出";}}
 function timeLabel(value){{if(!value)return "—";const date=new Date(value);return Number.isNaN(date.getTime())?value:date.toLocaleString("zh-CN");}}
@@ -1735,6 +1770,8 @@ function operatorLabel(operator){{return ({{equals:"等于",contains:"包含",gr
 async function reload(){{
  const response=await fetch(`/api/canvas/runs/${{runId}}`);const data=await response.json();
  if(!response.ok)throw new Error(data.error||"无法读取运行详情");
+ currentFavorite=data.favorite===true;favoriteButton.setAttribute("aria-pressed",String(currentFavorite));favoriteButton.textContent=currentFavorite?"★ 取消星标":"☆ 标记为星标";
+ if(!noteDirty)noteInput.value=typeof data.note==="string"?data.note:"";
  document.getElementById("title").textContent=`${{data.workflow_name||data.workflow&&data.workflow.name||"工作流"}} · 运行详情`;
  statusEl.textContent=`状态：${{statusLabel(data.status)}}${{data.error?" · "+data.error:""}}`;
  content.replaceChildren();
@@ -1796,6 +1833,18 @@ async function reload(){{
  }}
  if(data.status==="running"||data.status==="queued")setTimeout(()=>reload().catch(showError),1200);
 }}
+noteInput.addEventListener("input",()=>{{noteDirty=true;notesStatus.textContent="备注尚未保存。";notesStatus.className="muted";}});
+async function saveRunNotes(favorite=currentFavorite){{
+ favoriteButton.disabled=true;noteInput.disabled=true;document.getElementById("saveRunNotes").disabled=true;notesStatus.textContent="正在保存…";
+ try{{const response=await fetch(`/api/canvas/runs/${{runId}}/notes`,{{method:"POST",headers:{{"Content-Type":"application/json"}},body:JSON.stringify({{favorite,note:noteInput.value}})}});
+  const result=await response.json();if(!response.ok)throw new Error(result.error||"无法保存星标和备注。");
+  currentFavorite=result.favorite===true;favoriteButton.setAttribute("aria-pressed",String(currentFavorite));favoriteButton.textContent=currentFavorite?"★ 取消星标":"☆ 标记为星标";
+  if(typeof result.note==="string")noteInput.value=result.note;noteDirty=false;notesStatus.textContent="已保存。";notesStatus.className="muted";
+ }}catch(error){{notesStatus.textContent=error.message;notesStatus.className="error";}}
+ finally{{favoriteButton.disabled=false;noteInput.disabled=false;document.getElementById("saveRunNotes").disabled=false;}}
+}}
+favoriteButton.addEventListener("click",()=>saveRunNotes(!currentFavorite));
+document.getElementById("saveRunNotes").addEventListener("click",()=>saveRunNotes());
 function showError(error){{statusEl.textContent=error.message;statusEl.className="error";}}
 reload().catch(showError);
 </script></html>"""

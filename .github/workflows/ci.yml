@@ -37,6 +37,8 @@ jobs:
         run: python scripts/smoke_execution_timeline.py
       - name: 运行失败步骤重跑冒烟检查
         run: python scripts/smoke_workflow_retry.py
+      - name: 验证运行记录星标、备注与重启持久化
+        run: python scripts/smoke_run_notes.py
       - name: Smoke test ordered list iteration
         run: python examples/list_iteration/smoke.py
       - name: Install Chromium for workflow browser smoke on Ubuntu
@@ -47,6 +49,10 @@ jobs:
       - name: Install Chromium for workflow browser smoke on Windows
         if: runner.os == 'Windows'
         run: npx --yes playwright install chromium
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/playwright-browsers
+      - name: 验证运行记录星标和备注浏览器流程
+        run: python scripts/smoke_run_notes_browser.py
         env:
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/playwright-browsers
       - name: 验证跨项目画布配置导入、修正与运行

@@ -65,9 +65,9 @@ try {
       ...process.env,
       HOME: profile,
       USERPROFILE: profile,
-      TMPDIR: profile,
-      TEMP: profile,
-      TMP: profile,
+      TMPDIR: ".",
+      TEMP: ".",
+      TMP: ".",
     },
   });
   browser.stderr.setEncoding("utf8");
@@ -238,7 +238,7 @@ try {
   await waitFor(() => evaluate(`document.querySelectorAll("#runHistory .history-item").length > 0`), "等待运行历史记录");
   await evaluate(`document.querySelector("#runHistory .history-item").click()`);
   const detailUrl = await waitFor(() => evaluate(`document.querySelector("#runSummary a")?.href || ""`), "从运行历史打开运行记录");
-  const historyOpened = await evaluate(`Boolean(document.querySelector("#runHistory .history-item.active"))`);
+  const historyOpened = await evaluate(`Boolean(document.querySelector("#runHistory .history-entry.active"))`);
   if (!historyOpened) throw new Error("运行历史没有选中本次运行记录");
   await evaluate(`(() => { const link = document.querySelector("#runSummary a"); link.target = "_self"; link.click(); })()`);
   await waitFor(() => evaluate(`location.pathname.startsWith("/runs/") && Boolean(document.querySelector("#title"))`), "打开运行详情页", 20000);

@@ -10,6 +10,7 @@
 .kind-condition .kind-icon{background:#fff1dd;color:#a66608}
 .kind-list_iteration .kind-icon{background:#e8efff;color:#3559a7}
 .kind-human_edit .kind-icon{background:#e9f4ff;color:#2458b5}
+.history-controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 8px}.history-controls label,.history-choice{display:inline-flex;gap:5px;align-items:center;font-size:11px;color:#53617a}.history-controls input,.history-choice input{margin:0}.history-controls button{font-size:11px;padding:5px 8px}.history-list{display:grid;gap:6px;margin:0 0 8px}.history-entry{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;border:1px solid #dfe5ee;border-radius:7px;padding:6px 8px}.history-entry.active{border-color:#3873d4;background:#edf4ff}.history-main{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 9px;align-items:center;min-width:0}.history-item{font-size:11px;padding:2px 0;border:0;background:transparent;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.history-item:hover{background:transparent;color:#2458b5}.history-note{grid-column:1/-1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;color:#64718a}.history-link{font-size:11px;white-space:nowrap;color:#2458b5}.history-empty{padding:8px;color:#64718a;font-size:11px}
 .human-edit-original{white-space:pre-wrap;overflow-wrap:anywhere;background:#fff;padding:8px;border:1px solid #eadfce;border-radius:6px;color:#47556d;font:12px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;margin:4px 0 8px}
 .iteration-table-wrap{overflow:auto;margin-top:8px}.iteration-table{width:100%;border-collapse:collapse;font-size:12px}.iteration-table th,.iteration-table td{border:1px solid #e1e6ef;padding:7px;text-align:left;vertical-align:top}.iteration-table th{background:#f5f7fb;color:#4b5870}.iteration-table td{white-space:pre-wrap;overflow-wrap:anywhere}.iteration-table .iteration-index{white-space:nowrap}
 .timeline-guidance{display:grid;gap:8px;margin:0 0 10px;padding:10px 12px;border:1px solid #dbe5f5;border-radius:7px;background:#f6f9ff}.timeline-guidance-item h3{margin:0 0 3px;font-size:11px;color:#405a85}.timeline-guidance-item p{margin:0;color:#31415d;font-size:12px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
@@ -46,6 +47,11 @@
       </div>
       <section class="runs" aria-live="polite">
         <div class="runs-head"><h2>运行详情</h2><div class="runs-actions"><span class="small" id="runSummary">加载或创建工作流后即可运行。</span><button id="downloadRunRecord" type="button" disabled>下载运行记录</button></div></div>
+        <div class="history-controls">
+          <label><input id="starredRunsOnly" type="checkbox"> 仅看星标</label>
+          <span class="small" id="historySummary">最近运行记录</span>
+          <button id="compareSelectedRuns" type="button" disabled>对比所选运行（0/2）</button>
+        </div>
         <div class="history-list" id="runHistory" aria-label="最近运行记录"></div>
         <section class="approval-panel" id="approvalPanel" hidden aria-live="polite"></section>
         <div class="run-list" id="runList"><div class="empty">运行后可在此查看各步骤的输出和耗时。</div></div>
@@ -134,6 +140,9 @@
   const workflowInspector = document.getElementById("workflowInspector");
   const runList = document.getElementById("runList");
   const runHistory = document.getElementById("runHistory");
+  const starredRunsOnly = document.getElementById("starredRunsOnly");
+  const historySummary = document.getElementById("historySummary");
+  const compareSelectedRuns = document.getElementById("compareSelectedRuns");
   const approvalPanel = document.getElementById("approvalPanel");
   const runSummary = document.getElementById("runSummary");
   const starterDialog = document.getElementById("starterDialog");
@@ -152,6 +161,8 @@
   let statuses = {};
   let drag = null;
   let currentRun = null;
+  let historyRuns = [];
+  const selectedCompareRuns = new Set();
   let pollTimer = null;
   let runViewVersion = 0;
   let workflowStarters = [];
@@ -1248,8 +1259,33 @@
     catch(error){message(error.message,"error");return false;}
   }
   function renderHistory(runs=[]) {
+    historyRuns=Array.isArray(runs)?runs:[];
+    const runIds=new Set(historyRuns.map(runKey).filter(Boolean));
+    for(const id of selectedCompareRuns)if(!runIds.has(id))selectedCompareRuns.delete(id);
     runHistory.replaceChildren();
-    for(const run of runs){const id=runKey(run);if(!id)continue;const button=document.createElement("button");button.className="history-item"+(currentRun&&runKey(currentRun)===id?" active":"");button.textContent=`${run.workflow||"工作流"} · ${statusLabel(runStatus(run))} · ${id.slice(0,8)}`;button.title=`${run.workflow||"工作流"} · ${id}`;button.addEventListener("click",()=>openRun(id).catch(error=>message(`无法打开运行详情：${error.message}`,"error")));runHistory.appendChild(button);}
+    const visibleRuns=historyRuns.filter(run=>!starredRunsOnly.checked||run.favorite);
+    historySummary.textContent=`显示 ${visibleRuns.length} / ${historyRuns.length} 条记录`;
+    compareSelectedRuns.textContent=`对比所选运行（${selectedCompareRuns.size}/2）`;
+    compareSelectedRuns.disabled=selectedCompareRuns.size!==2;
+    if(!visibleRuns.length){const empty=document.createElement("div");empty.className="history-empty";empty.textContent=historyRuns.length?"没有符合筛选条件的运行记录。":"暂无运行记录。";runHistory.appendChild(empty);return;}
+    for(const run of visibleRuns){
+      const id=runKey(run);if(!id)continue;
+      const entry=document.createElement("article");entry.className="history-entry"+(currentRun&&runKey(currentRun)===id?" active":"");
+      const main=document.createElement("div");main.className="history-main";
+      const button=document.createElement("button");button.type="button";button.className="history-item";button.textContent=`${run.favorite?"★":"☆"} ${run.workflow||"工作流"} · ${statusLabel(runStatus(run))} · ${id.slice(0,8)}`;button.title=`${run.workflow||"工作流"} · ${id}`;button.addEventListener("click",()=>openRun(id).catch(error=>message(`无法打开运行详情：${error.message}`,"error")));
+      const note=document.createElement("span");note.className="history-note";note.textContent=`备注：${String(run.note||"").replace(/\s+/g," ").trim()||"暂无备注"}`;note.title=String(run.note||"");
+      const failed=["error","failed"].includes(runStatus(run));
+      const detail=document.createElement("a");detail.className="history-link";detail.href=run.detail_url||`/runs/${encodeURIComponent(id)}`;detail.textContent=failed?"失败重跑":"详情页";detail.setAttribute("aria-label",failed?`查看运行详情并从失败步骤重跑 ${id}`:`查看运行详情 ${id}`);
+      main.append(button,detail,note);
+      const choiceLabel=document.createElement("label");choiceLabel.className="history-choice";choiceLabel.title="选择两条运行记录进行对比";
+      const choice=document.createElement("input");choice.type="checkbox";choice.checked=selectedCompareRuns.has(id);choice.setAttribute("aria-label",`选择运行 ${id} 进行对比`);
+      choice.addEventListener("change",()=>{
+        if(choice.checked&&selectedCompareRuns.size>=2){choice.checked=false;message("一次只能选择两条运行记录进行对比。","error");return;}
+        if(choice.checked)selectedCompareRuns.add(id);else selectedCompareRuns.delete(id);
+        compareSelectedRuns.textContent=`对比所选运行（${selectedCompareRuns.size}/2）`;compareSelectedRuns.disabled=selectedCompareRuns.size!==2;
+      });
+      choiceLabel.append(choice,document.createTextNode("对比"));entry.append(main,choiceLabel);runHistory.appendChild(entry);
+    }
   }
   function renderApproval() {
     const editing=pendingHumanEdit(currentRun);
@@ -1653,6 +1689,11 @@
   document.getElementById("validateWorkflow").addEventListener("click",validateServer);
   document.getElementById("runWorkflow").addEventListener("click",run);
   document.getElementById("downloadRunRecord").addEventListener("click",downloadRunRecord);
+  starredRunsOnly.addEventListener("change",()=>renderHistory(historyRuns));
+  compareSelectedRuns.addEventListener("click",()=>{
+    const ids=[...selectedCompareRuns];if(ids.length!==2)return;
+    const query=new URLSearchParams({first:ids[0],second:ids[1]});window.location.href=`/run-compare?${query.toString()}`;
+  });
   document.getElementById("rootInputs").addEventListener("input",()=>{if(nodeById(selectedId)&&nodeById(selectedId).type==="condition")renderInspector();});
   workflowName.addEventListener("input",()=>{workflow.name=workflowName.value;});
   document.getElementById("exportYaml").addEventListener("click",async()=>{

@@ -59,8 +59,8 @@ async function waitFor(read, description, timeout = 15000) {
   throw new Error(`等待超时：${description}`);
 }
 
-// Chromium creates Unix-domain sockets inside its profile. Use POSIX /tmp even
-// when TMPDIR points into a deeply nested checkout; Windows has no such limit.
+// Keep Chromium's temporary files inside the short-lived profile directory so
+// the smoke cleanup removes them with the browser data.
 const profileRoot = process.platform === "win32" ? tmpdir() : "/tmp";
 const profile = await mkdtemp(join(profileRoot, "cxi-"));
 const downloadDirectory = join(profile, "downloads");
@@ -158,40 +158,20 @@ try {
   for (const fragment of ["prepare_ticket", "classify_ticket", "triage_result", "from: prepare_ticket", "to: triage_result", "field: priority", "criteria:"]) {
     if (!yaml.includes(fragment)) throw new Error(`下载的 YAML 缺少工作流节点、连接或参数：${fragment}`);
   }
-  // yaml.safe_dump may emit a multiline quoted string instead of a block
-  // scalar. Preserve line endings and remove the value through the next node
-  // field, independent of the YAML scalar style.
-  const yamlLines = yaml.split(/(?<=\n)/);
-  const lineText = line => line.replace(/\r?\n$/, "");
-  const nodeStart = yamlLines.findIndex(line =>
-    /^([ \t]*)-[ \t]+id:[ \t]*triage_result[ \t]*$/.test(lineText(line)));
-  if (nodeStart < 0) throw new Error("导出文件中没有找到 triage_result 节点");
-  const nodeHeader = /^([ \t]*)-[ \t]+id:/.exec(lineText(yamlLines[nodeStart]));
-  const listIndent = nodeHeader[1];
-  let nodeEnd = yamlLines.length;
-  for (let index = nodeStart + 1; index < yamlLines.length; index += 1) {
-    const content = lineText(yamlLines[index]);
-    const nextSequenceItem = content.startsWith(listIndent)
-      && /^-[ \t]+/.test(content.slice(listIndent.length));
-    if (nextSequenceItem || /^[A-Za-z_][\w-]*:[ \t]*/.test(content)) {
-      nodeEnd = index;
-      break;
-    }
-  }
-  const templateIndex = yamlLines.findIndex((line, index) => {
-    if (index <= nodeStart || index >= nodeEnd) return false;
-    return /^[ \t]+template:/.test(lineText(line));
-  });
-  if (templateIndex < 0) throw new Error("无法从导出文件构造缺少输出模板的预览案例");
-  const templateIndent = /^([ \t]+)template:/.exec(lineText(yamlLines[templateIndex]))[1].length;
-  let templateEnd = templateIndex + 1;
-  while (templateEnd < nodeEnd) {
-    const content = lineText(yamlLines[templateEnd]);
-    const indentation = /^[ \t]*/.exec(content)[0].length;
-    if (content.trim() && indentation <= templateIndent) break;
-    templateEnd += 1;
-  }
-  const incompleteYaml = yamlLines.slice(0, templateIndex).concat(yamlLines.slice(templateEnd)).join("");
+  // PyYAML may serialize a multiline template as an indented quoted
+  // scalar, so remove the whole property up to the next node field.
+  const incompleteYaml = yaml.replace(
+    /^([ \t]*- id: triage_result\r?\n)([\s\S]*?)(?=^[ \t]*- id:|^edges:|$(?![\s\S]))/m,
+    (_, header, node) => {
+      const updated = node.replace(
+        /^[ \t]+template:[\s\S]*?(?=^[ \t]+[A-Za-z_][\w-]*:|$(?![\s\S]))/m,
+        "",
+      );
+      if (updated === node) throw new Error("无法从导出文件构造缺少输出模板的预览案例");
+      return header + updated;
+    },
+  );
+  if (incompleteYaml === yaml) throw new Error("导出文件中没有找到 triage_result 节点");
   const incompletePath = join(downloadDirectory, "workflow-missing-required.yaml");
   await writeFile(incompletePath, incompleteYaml, "utf8");
 

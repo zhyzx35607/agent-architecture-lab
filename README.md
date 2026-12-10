@@ -18,7 +18,7 @@
 | [06 MCTS 搜索](06-mcts-tree-search-agent/) | UCB1 选择、批量预留与奖励验证 | 搜索预算与无效分支剪枝 |
 | [07 分层记忆](07-hierarchical-memory-agent/) | 工作、情景、语义与程序记忆 | 租户隔离检索与事实校验 |
 | [08 事件驱动协作总线](08-event-driven-swarm-bus/) | 异步订阅、租约与因果追踪 | 背压、租约过期与循环限制 |
-| [Workflow Studio](workflow_studio/) | 本地可视化编辑与运行 | 项目文件工作流、连线画布、人工编辑与人工确认 |
+| [Workflow Studio](workflow_studio/) | 本地可视化编辑与运行 | 项目文件工作流、连线画布、运行记录星标与备注、人工编辑与人工确认 |
 
 每个实验都可以单独运行。在实验目录执行 `python demo.py` 可运行离线示例；添加 `--trace path.json` 可保存事件轨迹。
 
@@ -76,6 +76,25 @@ python -m workflow_studio serve
 
 ```console
 python3 scripts/smoke_workflow_retry.py
+```
+
+#### 为重要运行添加星标和备注
+
+在画布工作流的运行详情页，点击“☆ 标记为星标”将运行加入重点记录；在备注框中写下中文说明，再点击“保存备注”。星标和备注会保存到运行记录中，Workflow Studio 重启后仍可查看和筛选。可以用备注记录效果较好的版本、工具调用偏差等调试发现。
+
+回到画布的运行历史，开启“仅显示星标”即可聚焦重要样本；列表会显示备注摘要。每条记录仍可打开详情，也可直接用于现有运行对比；失败记录保留“从失败步骤重跑”入口，便于继续检查或复现问题。
+
+可以运行精简的真实服务端冒烟检查，验证运行记录重启后的保存、历史筛选、对比入口和失败重跑：
+
+```console
+python scripts/smoke_run_notes.py
+```
+
+安装 Chromium 后，还可以运行真实浏览器烟测，检查详情页编辑、刷新后的备注恢复、历史星标筛选与摘要、运行对比和失败步骤重跑：
+
+```console
+npx --yes playwright install chromium
+python scripts/smoke_run_notes_browser.py
 ```
 
 #### 收藏常用工作流

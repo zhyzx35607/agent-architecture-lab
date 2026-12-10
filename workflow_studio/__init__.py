@@ -55,6 +55,7 @@ from shared_sdk.openai_stdlib import OpenAIClient
 _HTML = Path(__file__).with_name("index.html")
 _CANVAS_HTML = Path(__file__).parents[1] / "agent_architecture_lab" / "workflow_canvas" / "index.html"
 _COMPARE_HTML = Path(__file__).parents[1] / "agent_architecture_lab" / "workflow_compare" / "index.html"
+_RUN_COMPARE_HTML = Path(__file__).parents[1] / "agent_architecture_lab" / "run_compare" / "index.html"
 _FORM_HTML = Path(__file__).parents[1] / "agent_architecture_lab" / "workflow_forms" / "index.html"
 _FORM_EDITOR_JS = Path(__file__).parents[1] / "agent_architecture_lab" / "workflow_forms" / "editor.js"
 _WORKFLOW_DIR = "workflows"
@@ -239,6 +240,20 @@ def _execute_step(step, workflow, root, outputs, input_values=None, client=None)
     return output, event, client
 
 
+def _resolved_step_input(step, outputs, input_values):
+    """Return the values a step receives after resolving workflow references."""
+    fields = {
+        "read_file": ("path",),
+        "prompt_model": ("prompt",),
+        "offline_triage": ("ticket",),
+        "write_markdown": ("path", "content"),
+    }[step["type"]]
+    resolved = {field: _render(step[field], outputs, input_values) for field in fields}
+    if step["type"] == "offline_triage":
+        resolved["ticket"] = resolved["ticket"].strip()
+    return resolved
+
+
 def execute_step(workflow, step_id, directory, input_values=None, outputs=None):
     """Execute exactly one selected step through Workflow Studio's real executor."""
     if not isinstance(workflow, dict) or not isinstance(workflow.get("steps"), list):
@@ -281,11 +296,85 @@ def execute_workflow(workflow, directory, on_event=lambda event: None, input_val
     client = None
     for step in workflow["steps"]:
         identifier = step["id"]
-        on_event({"step": identifier, "type": step["type"], "status": "running"})
-        output, event, client = _execute_step(step, workflow, root, outputs, input_values, client)
+        started = perf_counter()
+        try:
+            resolved_input = _resolved_step_input(step, outputs, input_values)
+        except Exception as exc:
+            on_event({"step": identifier, "type": step["type"], "status": "error",
+                      "input": None,
+                      "duration_ms": round((perf_counter() - started) * 1000, 2),
+                      "error": str(exc).strip() or type(exc).__name__})
+            raise
+        on_event({"step": identifier, "type": step["type"], "status": "running",
+                  "input": deepcopy(resolved_input)})
+        try:
+            output, event, client = _execute_step(step, workflow, root, outputs, input_values, client)
+        except Exception as exc:
+            on_event({"step": identifier, "type": step["type"], "status": "error",
+                      "input": deepcopy(resolved_input),
+                      "duration_ms": round((perf_counter() - started) * 1000, 2),
+                      "error": str(exc).strip() or type(exc).__name__})
+            raise
         outputs[identifier] = output
+        event["input"] = deepcopy(resolved_input)
+        event["duration_ms"] = round((perf_counter() - started) * 1000, 2)
         on_event(event)
     return outputs
+
+
+def _run_step_views(run):
+    """Build ordered step details from current events or legacy output records."""
+    steps = {}
+    for event in run.get("events", []):
+        if not isinstance(event, dict) or not isinstance(event.get("step"), str):
+            continue
+        steps[event["step"]] = event
+    for identifier, output in run.get("outputs", {}).items():
+        if identifier not in steps:
+            steps[identifier] = {"step": identifier, "status": "complete", "output": output}
+    return {
+        identifier: {
+            "input": deepcopy(event.get("input")),
+            "output": deepcopy(event.get("output")) if event.get("status") == "complete" else None,
+            "status": event.get("status"),
+            "duration_ms": event.get("duration_ms"),
+            "error": event.get("error"),
+        }
+        for identifier, event in steps.items()
+    }
+
+
+def _run_comparison(first, second):
+    first_steps = _run_step_views(first)
+    second_steps = _run_step_views(second)
+    step_ids = list(first_steps)
+    step_ids.extend(identifier for identifier in second_steps if identifier not in first_steps)
+    rows = []
+    for identifier in step_ids:
+        first_step = first_steps.get(identifier)
+        second_step = second_steps.get(identifier)
+        if first_step is None:
+            change = "added"
+        elif second_step is None:
+            change = "removed"
+        elif any(first_step[field] != second_step[field] for field in ("input", "output", "status", "error")):
+            change = "changed"
+        else:
+            change = "same"
+        duration_delta = None
+        if (first_step is not None and second_step is not None
+                and isinstance(first_step["duration_ms"], (int, float))
+                and isinstance(second_step["duration_ms"], (int, float))):
+            duration_delta = round(second_step["duration_ms"] - first_step["duration_ms"], 2)
+        rows.append({"id": identifier, "change": change, "first": first_step,
+                     "second": second_step, "duration_delta_ms": duration_delta})
+
+    def run_summary(run):
+        return {key: deepcopy(run.get(key)) for key in (
+            "id", "workflow", "status", "createdAt", "inputs", "outputs"
+        )}
+
+    return {"first": run_summary(first), "second": run_summary(second), "steps": rows}
 
 
 def _row_inputs(workflow, original, mapping):
@@ -627,6 +716,8 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
             route = urlsplit(self.path)
             if route.path == "/":
                 self._send(200, "text/html; charset=utf-8", _HTML.read_bytes())
+            elif route.path == "/run-compare":
+                self._send(200, "text/html; charset=utf-8", _RUN_COMPARE_HTML.read_bytes())
             elif route.path == "/compare":
                 self._send(200, "text/html; charset=utf-8", _COMPARE_HTML.read_bytes())
             elif route.path == "/canvas":
@@ -774,6 +865,8 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                 self._json(200, workflow_favorites.list())
             elif route.path == "/api/full-runs":
                 self._json(200, full_run_history())
+            elif route.path == "/api/run-comparison":
+                self._get_run_comparison(route.query)
             elif route.path.startswith("/api/workflows/"):
                 self._get_workflow(unquote(route.path.removeprefix("/api/workflows/")))
             elif route.path == "/api/workflow-comparisons":
@@ -1207,6 +1300,27 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
             else:
                 self._json(200, record)
 
+        def _get_run_comparison(self, query):
+            parameters = parse_qs(query)
+            first_id = parameters.get("first", [""])[0]
+            second_id = parameters.get("second", [""])[0]
+            if not _RUN_ID.fullmatch(first_id) or not _RUN_ID.fullmatch(second_id):
+                self._json(400, {"error": "请选择两次有效的工作流运行"})
+                return
+            if first_id == second_id:
+                self._json(400, {"error": "请选择两次不同的运行"})
+                return
+            with state_lock:
+                first = deepcopy(full_runs.get(first_id))
+                second = deepcopy(full_runs.get(second_id))
+            if first is None or second is None:
+                self._json(404, {"error": "未找到所选运行记录"})
+                return
+            if first.get("workflow") != second.get("workflow"):
+                self._json(409, {"error": "只能比较同一工作流的运行"})
+                return
+            self._json(200, _run_comparison(first, second))
+
         def _create_canvas_run(self, payload):
             if not isinstance(payload, dict):
                 raise TypeError("请提供工作流映射")
@@ -1388,7 +1502,7 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
             run_id = uuid.uuid4().hex
             record = {"id": run_id, "workflow": workflow["name"], "status": "running",
                       "createdAt": datetime.now(timezone.utc).isoformat(), "inputs": deepcopy(inputs),
-                      "outputs": {}, "error": ""}
+                      "outputs": {}, "events": [], "error": ""}
             with state_lock:
                 full_runs[run_id] = record
                 while len(full_runs) > 25:
@@ -1402,9 +1516,11 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
             self.end_headers()
 
             def send(event):
-                if event.get("status") == "complete" and event.get("step"):
+                if event.get("step"):
                     with state_lock:
-                        record["outputs"][event["step"]] = event.get("output", "")
+                        record["events"].append(deepcopy(event))
+                        if event.get("status") == "complete":
+                            record["outputs"][event["step"]] = event.get("output", "")
                 self.wfile.write((json.dumps(event, ensure_ascii=False) + "\n").encode("utf-8"))
                 self.wfile.flush()
 

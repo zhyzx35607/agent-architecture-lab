@@ -35,6 +35,8 @@ jobs:
         run: python scripts/smoke_conditional_branches.py
       - name: Smoke test execution timeline and run download
         run: python scripts/smoke_execution_timeline.py
+      - name: 验证历史运行对比
+        run: python scripts/smoke_run_compare.py
       - name: Smoke test ordered list iteration
         run: python examples/list_iteration/smoke.py
       - name: Install Chromium for workflow browser smoke on Ubuntu

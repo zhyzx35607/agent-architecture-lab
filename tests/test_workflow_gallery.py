@@ -6,6 +6,7 @@ from http.client import HTTPConnection
 from pathlib import Path
 from threading import Thread
 from unittest import TestCase
+from urllib.parse import quote
 
 from agent_architecture_lab.workflow_canvas import run_workflow as run_canvas_workflow
 from workflow_studio import (
@@ -18,6 +19,67 @@ from agent_architecture_lab.workflow_canvas.store import CanvasWorkflowStore
 
 
 class WorkflowGalleryTests(TestCase):
+    def test_starter_copy_is_saved_editable_and_does_not_change_the_starter(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            server = make_server(Path(temporary), port=0)
+            thread = Thread(target=server.serve_forever, kwargs={"poll_interval": .01}, daemon=True)
+            thread.start()
+            self.addCleanup(server.server_close)
+            self.addCleanup(thread.join)
+            self.addCleanup(server.shutdown)
+            connection = HTTPConnection(*server.server_address, timeout=5)
+            self.addCleanup(connection.close)
+
+            def request(method, path, payload=None):
+                body = json.dumps(payload, ensure_ascii=False).encode("utf-8") if payload is not None else None
+                headers = {"Content-Type": "application/json"} if body is not None else {}
+                connection.request(method, path, body=body, headers=headers)
+                response = connection.getresponse()
+                raw = response.read()
+                return response.status, json.loads(raw) if raw else None
+
+            status, starters = request("GET", "/api/workflow-starters")
+            self.assertEqual(status, 200)
+            starter = next(item for item in starters if item["id"] == "support-ticket-triage")
+            name = "支持工单分类（副本）"
+            path = "/api/workflow-starters/support-ticket-triage/workflows"
+
+            status, created = request("POST", path, {"name": name})
+            self.assertEqual(status, 201)
+            self.assertEqual(created["name"], name)
+            self.assertEqual(created["workflow"]["name"], name)
+            self.assertNotEqual(created["workflow"], starter["workflow"])
+
+            status, saved = request("GET", f"/api/canvas/workflows/{quote(name, safe='')}")
+            self.assertEqual(status, 200)
+            self.assertEqual(saved, created["workflow"])
+
+            edited = dict(saved)
+            edited["nodes"] = [dict(node) for node in saved["nodes"]]
+            edited["nodes"][0]["label"] = "我的工单分类步骤"
+            status, result = request("POST", "/api/canvas/workflows", {
+                "name": name,
+                "workflow": edited,
+            })
+            self.assertEqual(status, 200)
+            self.assertEqual(result["name"], name)
+            status, saved = request("GET", f"/api/canvas/workflows/{quote(name, safe='')}")
+            self.assertEqual(status, 200)
+            self.assertEqual(saved["nodes"][0]["label"], "我的工单分类步骤")
+
+            status, starters_after_edit = request("GET", "/api/workflow-starters")
+            self.assertEqual(status, 200)
+            original_after_edit = next(item for item in starters_after_edit
+                                       if item["id"] == starter["id"])
+            self.assertEqual(original_after_edit["workflow"], starter["workflow"])
+
+            duplicate_status, _ = request("POST", path, {"name": name})
+            self.assertEqual(duplicate_status, 400)
+            unknown_status, _ = request("POST", "/api/workflow-starters/unknown/workflows", {
+                "name": "未知示例副本",
+            })
+            self.assertEqual(unknown_status, 404)
+
     def test_gallery_previews_launchable_workflows_in_the_editor(self):
         with tempfile.TemporaryDirectory() as temporary:
             server = make_server(Path(temporary), port=0)

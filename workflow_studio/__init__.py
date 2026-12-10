@@ -807,6 +807,9 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                 elif route.path.startswith("/api/canvas/workflows/") and route.path.endswith("/runs"):
                     name = unquote(route.path.removeprefix("/api/canvas/workflows/").removesuffix("/runs").rstrip("/"))
                     self._run_canvas_workflow_form(name, payload)
+                elif route.path.startswith("/api/workflow-starters/") and route.path.endswith("/workflows"):
+                    starter_id = unquote(route.path.removeprefix("/api/workflow-starters/").removesuffix("/workflows").rstrip("/"))
+                    self._create_workflow_from_starter(starter_id, payload)
                 elif route.path == "/api/canvas/workflows":
                     self._save_canvas_workflow(payload)
                 elif route.path == "/api/canvas/templates":
@@ -1196,6 +1199,21 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
             saved = canvas_workflows.save(payload.get("name"), workflow)
             ensure_canvas_form(payload["name"], saved)
             self._json(200, {"name": payload["name"]})
+
+        def _create_workflow_from_starter(self, starter_id, payload):
+            if not isinstance(payload, dict) or not isinstance(payload.get("name"), str):
+                raise TypeError("请提供新工作流名称")
+            starter = next((entry for entry in list_workflow_starters()
+                            if entry["id"] == starter_id), None)
+            if starter is None:
+                self._json(404, {"error": "未找到工作流示例"})
+                return
+            name = payload["name"]
+            workflow = deepcopy(starter["workflow"])
+            workflow["name"] = name
+            saved = canvas_workflows.create(name, workflow)
+            ensure_canvas_form(name, saved)
+            self._json(201, {"name": name, "workflow": saved})
 
         def _decide_canvas_run(self, run_id, payload):
             if not _RUN_ID.fullmatch(run_id):

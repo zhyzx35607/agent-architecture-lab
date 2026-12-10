@@ -8,23 +8,23 @@ _WORKFLOWS = Path(__file__).with_name("workflows")
 _GALLERY = (
     {
         "id": "offline-ticket-triage",
-        "title": "Triage a support ticket",
-        "purpose": "Classify a support ticket locally and save a Markdown handoff.",
-        "preview": "A short ticket summary with its category and priority.",
+        "title": "支持工单分类与交接",
+        "purpose": "在本地判断工单类别与优先级，并生成 Markdown 交接记录。",
+        "preview": "工单文本 → 本地分类与优先级判断 → Markdown 交接摘要。",
         "file": "offline-ticket-triage.yaml",
     },
     {
         "id": "project-file-briefing",
-        "title": "Brief a project file",
-        "purpose": "Read a project file, ask a model for a concise briefing, and save it.",
-        "preview": "A summary of key changes, risks, and open questions from your file.",
+        "title": "项目文件简报",
+        "purpose": "读取项目文件，调用模型整理关键变更、风险与待确认问题，并保存简报。",
+        "preview": "项目文件 → 读取内容 → 模型提炼要点 → Markdown 简报。",
         "file": "project-file-briefing.yaml",
     },
     {
         "id": "customer-reply-draft",
-        "title": "Draft a customer reply",
-        "purpose": "Turn a customer message into a clear, empathetic reply draft.",
-        "preview": "A ready-to-review response that acknowledges the issue and gives a next step.",
+        "title": "客户回复草稿",
+        "purpose": "根据客户消息生成语气清楚、体贴的回复草稿，说明问题与下一步安排。",
+        "preview": "客户消息 → 模型起草回复 → 保存待审阅的 Markdown 草稿。",
         "file": "customer-reply-draft.yaml",
     },
 )

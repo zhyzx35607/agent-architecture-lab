@@ -31,9 +31,10 @@ async function findBrowser() {
 let browser;
 let browserStderr = "";
 let socket;
+// Keep Chromium's profile path below Linux's Unix-socket path limit.
 const verifyRoot = join(workspace, ".verify-temp");
 await mkdir(verifyRoot, { recursive: true });
-const profile = await mkdtemp(join(verifyRoot, "operation-guide-"));
+const profile = await mkdtemp(join(verifyRoot, "op-"));
 
 async function waitFor(read, description, timeout = 15000) {
   const deadline = Date.now() + timeout;
@@ -56,9 +57,19 @@ try {
   browser = spawn(await findBrowser(), [
     "--headless=new", "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage",
     "--no-first-run", "--no-default-browser-check", "--remote-debugging-port=0",
-    // Keep Chromium's singleton socket path short even when the workspace path is long.
-    "--user-data-dir=.", "about:blank",
-  ], { cwd: profile, stdio: ["ignore", "ignore", "pipe"], env: { ...process.env, HOME: profile, USERPROFILE: profile, TMPDIR: profile, TEMP: profile, TMP: profile } });
+    `--user-data-dir=${profile}`, "about:blank",
+  ], {
+    cwd: profile,
+    stdio: ["ignore", "ignore", "pipe"],
+    env: {
+      ...process.env,
+      HOME: profile,
+      USERPROFILE: profile,
+      TMPDIR: profile,
+      TEMP: profile,
+      TMP: profile,
+    },
+  });
   browser.stderr.setEncoding("utf8");
   browser.stderr.on("data", chunk => { browserStderr += chunk; });
 
@@ -250,6 +261,6 @@ try {
       await Promise.race([once(browser, "exit"), delay(1000)]);
     }
   }
-  await rm(profile, { recursive: true, force: true });
+  await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   await rmdir(verifyRoot).catch(() => {});
 }

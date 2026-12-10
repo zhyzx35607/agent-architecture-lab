@@ -1,7 +1,20 @@
-# Workflow gallery
+# 工作流示例库
 
-The Workflow Studio gallery provides editable starters for support triage,
-project-file briefings, and customer replies. `list_workflows()` returns each
-entry’s preview metadata and a fresh workflow mapping suitable for the existing
-editor and runner. The ticket triage example runs locally without model access;
-the other examples use the configured OpenAI-compatible model.
+本目录提供 Workflow Studio 首页“常用工作流示例”中的步骤式示例。每个示例都有用途说明与步骤预览，点击“在工作台中打开副本”后，可在现有工作台修改步骤、保存工作流并运行。
+
+| 示例 | 用途 | 运行条件 |
+| --- | --- | --- |
+| 支持工单分类与交接 | 判断工单类别和优先级，保存 Markdown 交接摘要 | 本地运行，无需模型密钥 |
+| 项目文件简报 | 读取项目文件并整理变更、风险和待确认问题 | 需要配置 OpenAI 兼容模型 |
+| 客户回复草稿 | 根据客户消息生成可审阅、可修改的回复 | 需要配置 OpenAI 兼容模型 |
+
+从仓库根目录安装依赖并启动应用：
+
+```console
+python -m pip install -r workflow_studio/requirements.txt
+python -m workflow_studio serve
+```
+
+打开终端输出的地址，默认是 `http://127.0.0.1:8766/`。需要使用节点连线画布时，点击首页“浏览画布模板”，或直接打开 `/canvas#starters`。画布模板库可预览用途、步骤和输入示例；填写名称并点击“创建可编辑副本”后，会在当前项目中保存独立副本并载入画布。可继续修改、保存，再通过“运行工作流”使用现有执行器运行。
+
+`list_workflows()` 返回本目录示例的预览信息与独立的工作流定义，供现有工作台和执行器使用。示例 ID 与 YAML 文件名保持稳定。

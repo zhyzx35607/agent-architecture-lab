@@ -57,6 +57,10 @@ jobs:
         run: python scripts/smoke_run_notes_browser.py
         env:
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/playwright-browsers
+      - name: 验证工作流运行步骤用量与费用详情
+        run: python scripts/smoke_run_cost_view.py
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/playwright-browsers
       - name: 验证跨项目画布配置导入、修正与运行
         run: python scripts/smoke_canvas_export_import_browser.py
         env:

@@ -12,7 +12,7 @@ from time import perf_counter
 
 import yaml
 
-from shared_sdk.openai_stdlib import OpenAIClient
+from shared_sdk.openai_stdlib import OpenAIClient, estimate_tokens
 from agent_architecture_lab.human_edit_step import validate_editable_fields
 
 _ID = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*$")
@@ -23,6 +23,25 @@ _TOOLS = {"classify_ticket", "prepare_application"}
 _FIELD = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*(?:\.[A-Za-z][A-Za-z0-9_-]*)*$")
 _CONDITION_OPERATORS = {"equals", "greater_than", "contains"}
 _MISSING = object()
+
+# USD per million tokens. These are the public standard input/output rates for
+# the listed OpenAI model families; estimates do not include cached tokens,
+# discounts, provider-specific pricing, or non-OpenAI compatible endpoints.
+_MODEL_PRICES = {
+    "gpt-4.1-nano": (0.10, 0.40),
+    "gpt-4.1-mini": (0.40, 1.60),
+    "gpt-4.1": (2.00, 8.00),
+    "gpt-4o-mini": (0.15, 0.60),
+    "gpt-4o": (2.50, 10.00),
+    "o4-mini": (1.10, 4.40),
+    "o3-mini": (1.10, 4.40),
+    "o3": (2.00, 8.00),
+    "o1-mini": (1.10, 4.40),
+    "o1": (15.00, 60.00),
+    "gpt-4-turbo": (10.00, 30.00),
+    "gpt-3.5-turbo": (0.50, 1.50),
+}
+_PRICING_SOURCE = "内置 OpenAI 公开标准价目；未计缓存、折扣或渠道差异"
 
 
 def _utc_timestamp():
@@ -259,6 +278,49 @@ def _number(value, node_id, label):
     return number
 
 
+def _model_usage(model, prompt, output, reported_usage):
+    """Return token counts and a transparent cost estimate for one model call."""
+    if reported_usage is None:
+        input_tokens = estimate_tokens(prompt)
+        output_tokens = estimate_tokens(output)
+        total_tokens = input_tokens + output_tokens
+        source = "estimate"
+    else:
+        input_tokens = reported_usage.input_tokens
+        output_tokens = reported_usage.output_tokens
+        total_tokens = reported_usage.total_tokens
+        source = "api"
+
+    prices = next(
+        (rates for family, rates in _MODEL_PRICES.items()
+         if model == family or re.fullmatch(re.escape(family) + r"-\d{4}-\d{2}-\d{2}", model)),
+        None,
+    )
+    usage = {
+        "model": model,
+        "input_tokens": input_tokens,
+        "output_tokens": output_tokens,
+        "total_tokens": total_tokens,
+        "source": source,
+        "currency": "USD",
+        "input_usd_per_million_tokens": None,
+        "output_usd_per_million_tokens": None,
+        "estimated_cost_usd": None,
+        "pricing_source": None,
+    }
+    if prices is not None:
+        input_rate, output_rate = prices
+        cost = (Decimal(input_tokens) * Decimal(str(input_rate))
+                + Decimal(output_tokens) * Decimal(str(output_rate))) / Decimal(1_000_000)
+        usage.update({
+            "input_usd_per_million_tokens": input_rate,
+            "output_usd_per_million_tokens": output_rate,
+            "estimated_cost_usd": round(float(cost), 10),
+            "pricing_source": _PRICING_SOURCE,
+        })
+    return usage
+
+
 def _field_value(field, values):
     value = values
     for key in field.split("."):
@@ -470,6 +532,7 @@ def run_workflow(workflow, inputs=None, on_event=lambda event: None, *, workspac
         started = perf_counter()
         started_at = _utc_timestamp()
         artifact_path = None
+        model_usage = None
         active_edges = [edge for edge in incoming_edges[identifier] if _edge_matches(edge, outputs)]
         node_inputs = {
             edge.get("input", "input"): outputs[edge["from"]]
@@ -490,12 +553,22 @@ def run_workflow(workflow, inputs=None, on_event=lambda event: None, *, workspac
         else:
             if kind == "prompt":
                 prompt = _render(node["template"], values, identifier)
-                if node.get("model") and os.environ.get("OPENAI_API_KEY"):
-                    if model_client is None:
-                        model_client = OpenAIClient()
-                    output = model_client.chat_completions(
-                        node["model"], [{"role": "user", "content": prompt}]
-                    ).text
+                if node.get("model"):
+                    if os.environ.get("OPENAI_API_KEY"):
+                        if model_client is None:
+                            model_client = OpenAIClient()
+                        result = model_client.chat_completions(
+                            node["model"], [{"role": "user", "content": prompt}]
+                        )
+                        output = result.text
+                        model_usage = _model_usage(node["model"], prompt, output, result.usage)
+                        model_usage["execution"] = "api"
+                    else:
+                        # Offline runs echo the rendered prompt. Keep this estimate
+                        # visibly distinct from a request that reached a model API.
+                        output = prompt
+                        model_usage = _model_usage(node["model"], prompt, output, None)
+                        model_usage["execution"] = "offline_preview"
                 else:
                     output = prompt
             elif kind == "tool":
@@ -604,10 +677,19 @@ def run_workflow(workflow, inputs=None, on_event=lambda event: None, *, workspac
                         node["item_variable"]: item,
                         "iteration_index": iteration_index,
                     }
+
+                    def emit_iteration_event(event):
+                        nested_event = deepcopy(event)
+                        nested_event["step"] = f"{identifier}[{iteration_index}].{event['step']}"
+                        nested_event["parent_step"] = identifier
+                        nested_event["iteration"] = iteration_index
+                        on_event(nested_event)
+
                     try:
                         iteration_outputs = run_workflow(
                             subflow,
                             iteration_inputs,
+                            on_event=emit_iteration_event,
                             workspace_root=workspace_root,
                         )
                     except Exception as exc:
@@ -713,6 +795,8 @@ def run_workflow(workflow, inputs=None, on_event=lambda event: None, *, workspac
         if kind == "condition" and status == "complete":
             event["comparison"] = output
             event["selected_route"] = output["route"]
+        if kind == "prompt" and status == "complete" and model_usage is not None:
+            event["model_usage"] = model_usage
         if artifact_path is not None:
             event["path"] = artifact_path
         if kind == "list_iteration" and status == "complete" and not output:

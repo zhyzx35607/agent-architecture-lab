@@ -20,6 +20,7 @@ async function findBrowser() {
       candidates.push(join(root, install.name, "chrome-linux64", "chrome"));
       candidates.push(join(root, install.name, "chrome-linux", "chrome"));
       candidates.push(join(root, install.name, "chrome-win", "chrome.exe"));
+      candidates.push(join(root, install.name, "chrome-win64", "chrome.exe"));
     }
   }
   for (const candidate of candidates.filter(Boolean)) {

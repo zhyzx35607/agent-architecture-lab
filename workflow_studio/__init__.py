@@ -18,6 +18,7 @@ from urllib.parse import parse_qs, quote, unquote, urlsplit
 import yaml
 
 from agent_architecture_lab.human_approval import HumanApprovalRunStore
+from agent_architecture_lab.run_cost_view import summarize_run_cost
 from agent_architecture_lab.run_export import export_csv, export_markdown
 from agent_architecture_lab.run_cost_view import summarize_run_cost
 from agent_architecture_lab.published_workflows.store import (
@@ -1787,7 +1788,7 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                 )
             body = f"""<!doctype html><html lang="zh-CN"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>工作流运行详情</title>
-<style>body{{font:15px/1.55 system-ui,sans-serif;max-width:900px;margin:32px auto;padding:0 18px;color:#172033}}a{{color:#2458b5}}section,.review{{border:1px solid #d7dfeb;border-radius:9px;padding:14px;margin:14px 0}}pre,textarea{{white-space:pre-wrap;overflow-wrap:anywhere;background:#f5f7fb;padding:12px;border-radius:6px;width:100%;box-sizing:border-box}}textarea{{min-height:150px;font:inherit}}#runNote{{min-height:90px}}#runNotes label{{display:block;margin-top:10px}}button{{padding:9px 13px;border:1px solid #bcc8d9;border-radius:7px;background:white;cursor:pointer;margin:8px 8px 0 0}}button.primary{{background:#2458b5;color:white;border-color:#2458b5}}button.reject{{color:#a12f36}}.muted{{color:#65728a}}.error{{color:#a12f36}}.comparison{{border:1px solid #dce5f0;border-radius:8px;background:#f7f9fc;padding:10px;margin:8px 0;color:#34435e}}.comparison p{{margin:3px 0}}.comparison strong{{color:#192a45}}.iterations{{width:100%;border-collapse:collapse;margin-top:10px}}.iterations th,.iterations td{{border:1px solid #d7dfeb;padding:8px;text-align:left;vertical-align:top;white-space:pre-wrap;overflow-wrap:anywhere}}.iterations th{{background:#f5f7fb}}.iterations td:last-child{{min-width:220px}}.timeline-node{{border:1px solid #d7dfeb;border-radius:9px;padding:12px 14px;margin:12px 0}}.timeline-node summary{{cursor:pointer;list-style-position:inside}}.timeline-node summary strong{{margin-right:5px}}.timeline-node pre{{margin-bottom:8px}}.step-guidance{{background:#f7f9fc}}.step-guidance h3{{margin:4px 0}}.step-guidance p{{white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 10px}}.download{{display:inline-block;padding:9px 13px;border:1px solid #bcc8d9;border-radius:7px;text-decoration:none;background:white;margin:8px 0}}</style>
+<style>body{{font:15px/1.55 system-ui,sans-serif;max-width:900px;margin:32px auto;padding:0 18px;color:#172033}}a{{color:#2458b5}}section,.review{{border:1px solid #d7dfeb;border-radius:9px;padding:14px;margin:14px 0}}pre,textarea{{white-space:pre-wrap;overflow-wrap:anywhere;background:#f5f7fb;padding:12px;border-radius:6px;width:100%;box-sizing:border-box}}textarea{{min-height:150px;font:inherit}}#runNote{{min-height:90px}}#runNotes label{{display:block;margin-top:10px}}button{{padding:9px 13px;border:1px solid #bcc8d9;border-radius:7px;background:white;cursor:pointer;margin:8px 8px 0 0}}button.primary{{background:#2458b5;color:white;border-color:#2458b5}}button.reject{{color:#a12f36}}.muted{{color:#65728a}}.error{{color:#a12f36}}.comparison{{border:1px solid #dce5f0;border-radius:8px;background:#f7f9fc;padding:10px;margin:8px 0;color:#34435e}}.comparison p{{margin:3px 0}}.comparison strong{{color:#192a45}}.iterations{{width:100%;border-collapse:collapse;margin-top:10px}}.iterations th,.iterations td{{border:1px solid #d7dfeb;padding:8px;text-align:left;vertical-align:top;white-space:pre-wrap;overflow-wrap:anywhere}}.iterations th{{background:#f5f7fb}}.iterations td:last-child{{min-width:220px}}.timeline-node{{border:1px solid #d7dfeb;border-radius:9px;padding:12px 14px;margin:12px 0}}.timeline-node summary{{cursor:pointer;list-style-position:inside}}.timeline-node summary strong{{margin-right:5px}}.timeline-node pre{{margin-bottom:8px}}.step-guidance{{background:#f7f9fc}}.step-guidance h3{{margin:4px 0}}.step-guidance p{{white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 10px}}.usage-summary{{background:#f7f9fc}}.usage-controls{{display:flex;align-items:center;gap:10px;flex-wrap:wrap}}.usage-controls select{{font:inherit;padding:7px;border:1px solid #bcc8d9;border-radius:6px}}.usage-total{{font-size:1.15rem;font-weight:650}}.usage-table{{width:100%;border-collapse:collapse;margin-top:12px}}.usage-table th,.usage-table td{{border:1px solid #d7dfeb;padding:9px;text-align:left;vertical-align:top;overflow-wrap:anywhere}}.usage-table th{{background:#eef2f8}}.usage-table td:nth-child(2){{max-width:220px}}.usage-source{{color:#53627a;font-size:.92rem}}.download{{display:inline-block;padding:9px 13px;border:1px solid #bcc8d9;border-radius:7px;text-decoration:none;background:white;margin:8px 0}}</style>
 <p><a href="/canvas">返回工作流画布</a></p><h1 id="title">工作流运行</h1><p id="status" class="muted">{html.escape(initial_status)}</p>
 <section id="runNotes" aria-label="运行星标和备注"><h2>星标与备注</h2><button id="favoriteToggle" type="button" aria-pressed="false">☆ 标记为星标</button><label for="runNote">运行备注</label><textarea id="runNote" maxlength="2000" placeholder="记录这个运行的效果、偏差或其他观察。"></textarea><button id="saveRunNotes" class="primary" type="button">保存备注</button><span id="notesStatus" class="muted" aria-live="polite"></span></section>
 <section id="runCostSummary" hidden aria-live="polite"></section>
@@ -1797,7 +1798,7 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
 const runId={run_id};
 const statusEl=document.getElementById("status"), content=document.getElementById("content");
 const favoriteButton=document.getElementById("favoriteToggle"), noteInput=document.getElementById("runNote"), notesStatus=document.getElementById("notesStatus");
-let currentFavorite=false, noteDirty=false;
+let currentFavorite=false, noteDirty=false, stepUsageSort="cost";
 function node(tag,text,cls){{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(cls)el.className=cls;return el;}}
 function display(value){{return typeof value==="string"?value:JSON.stringify(value,null,2)??"无输出";}}
 function timeLabel(value){{if(!value)return "—";const date=new Date(value);return Number.isNaN(date.getTime())?value:date.toLocaleString("zh-CN");}}
@@ -1805,6 +1806,50 @@ function durationLabel(value){{return typeof value==="number"?`${{Math.round(val
 function inputSummary(value){{const text=typeof value==="string"?value:JSON.stringify(value);return text.length>100?text.slice(0,97)+"…":text;}}
 function statusLabel(status){{return ({{queued:"排队中",running:"运行中",pending_approval:"待人工确认",pending_human_edit:"待人工编辑",complete:"已完成",rejected:"已拒绝",error:"失败",skipped:"未执行（未选中分支）"}})[status]||status||"未知";}}
 function operatorLabel(operator){{return ({{equals:"等于",contains:"包含",greater_than:"大于"}})[operator]||operator;}}
+function usageSummaryFromEvents(events){{
+ const steps=(events||[]).filter(event=>event&&event.status==="complete"&&event.model_usage&&event.step).map(event=>({{step:event.step,...event.model_usage}}));
+ const totals={{input_tokens:0,output_tokens:0,total_tokens:0}};let cost=0,unpriced=[];
+ for(const row of steps){{for(const field of Object.keys(totals))if(Number.isInteger(row[field])&&row[field]>=0)totals[field]+=row[field];
+  if(Number.isFinite(row.estimated_cost_usd)&&row.estimated_cost_usd>=0)cost+=row.estimated_cost_usd;else unpriced.push(row.step);}}
+ totals.currency="USD";totals.estimated_cost_usd=unpriced.length?null:cost;
+ return {{steps,totals,unpriced_steps:unpriced}};
+}}
+function tokenLabel(value){{return Number.isInteger(value)?value.toLocaleString("zh-CN"):"—";}}
+function costLabel(value,currency="USD"){{return Number.isFinite(value)?new Intl.NumberFormat("en-US",{{style:"currency",currency,maximumFractionDigits:10}}).format(value):"无法估价";}}
+function usageSourceLabel(source){{return source==="api"?"接口返回用量":source==="estimate"?"按内容估算用量":source||"未提供用量来源";}}
+function renderUsageSummary(data){{
+ const summary=data.cost_summary||usageSummaryFromEvents(data.events||[]),steps=Array.isArray(summary.steps)?summary.steps:[],totals=summary.totals||{{}};
+ const section=node("section",undefined,"usage-summary");section.id="stepUsageSummary";section.appendChild(node("h2","步骤用量与费用"));
+ const cost=totals.estimated_cost_usd,currency=totals.currency||"USD";
+ section.appendChild(node("p",`预计总费用：${{costLabel(cost,currency)}}${{cost===null?"（部分步骤缺少价格，无法完整汇总）":""}}` ,"usage-total"));
+ section.appendChild(node("p",`总用量：输入 ${{tokenLabel(totals.input_tokens)}} · 输出 ${{tokenLabel(totals.output_tokens)}} · 合计 ${{tokenLabel(totals.total_tokens)}} tokens`));
+ if(Array.isArray(summary.unpriced_steps)&&summary.unpriced_steps.length)section.appendChild(node("p",`无法估价的步骤：${{summary.unpriced_steps.join("、")}}`,"usage-source"));
+ section.appendChild(node("p","费用按各步骤输入与输出 token 数乘以对应的每百万 token 单价估算。用量来源和价目来源列出在下表；供应商实际账单可能因缓存、折扣或价格变动而不同。","usage-source"));
+ const controls=node("div",undefined,"usage-controls"),label=node("label","按步骤排序：");label.htmlFor="usageSort";const select=node("select");select.id="usageSort";
+ for(const [value,title] of [["cost","预计费用（从高到低）"],["tokens","总 token（从高到低）"],["step","步骤名称"]]){{const option=node("option",title);option.value=value;select.appendChild(option);}}
+ select.value=stepUsageSort;controls.append(label,select);section.appendChild(controls);
+ const table=node("table",undefined,"usage-table");table.id="usageRows";const head=node("thead"),header=node("tr");
+ for(const title of ["步骤","模型","输入 / 输出 token","总 token","预计费用","用量来源","单价与价格来源"])header.appendChild(node("th",title));head.appendChild(header);table.appendChild(head);
+ const body=node("tbody");table.appendChild(body);
+ function renderRows(){{
+  body.replaceChildren();const sorted=steps.slice().sort((a,b)=>{{
+   if(stepUsageSort==="tokens")return (Number(b.total_tokens)||0)-(Number(a.total_tokens)||0)||String(a.step).localeCompare(String(b.step),"zh-CN");
+   if(stepUsageSort==="step")return String(a.step).localeCompare(String(b.step),"zh-CN");
+   const left=Number.isFinite(a.estimated_cost_usd)?a.estimated_cost_usd:-1,right=Number.isFinite(b.estimated_cost_usd)?b.estimated_cost_usd:-1;
+   return right-left||String(a.step).localeCompare(String(b.step),"zh-CN");
+  }});
+  if(!sorted.length){{const row=node("tr");const cell=node("td","本次运行没有可汇总的模型用量");cell.colSpan=7;row.appendChild(cell);body.appendChild(row);return;}}
+  for(const item of sorted){{const row=node("tr");row.appendChild(node("td",item.step||"—"));row.appendChild(node("td",item.model||"—"));
+   row.appendChild(node("td",`${{tokenLabel(item.input_tokens)}} / ${{tokenLabel(item.output_tokens)}}`));row.appendChild(node("td",tokenLabel(item.total_tokens)));
+   row.appendChild(node("td",costLabel(item.estimated_cost_usd,item.currency||currency)));
+   const usage=node("td",undefined,"usage-source");usage.appendChild(node("span",usageSourceLabel(item.source)));if(item.execution)usage.appendChild(node("div",item.execution==="api"?"真实 API 调用":"离线预览"));row.appendChild(usage);
+   const rate=node("td",undefined,"usage-source");
+   if(Number.isFinite(item.input_usd_per_million_tokens)&&Number.isFinite(item.output_usd_per_million_tokens))rate.appendChild(node("span",`输入 ${{item.input_usd_per_million_tokens}} / 输出 ${{item.output_usd_per_million_tokens}} USD / 百万 token`));else rate.appendChild(node("span","未找到该模型的价格"));
+   rate.appendChild(node("div",item.pricing_source||"价格来源：未提供"));row.appendChild(rate);body.appendChild(row);
+  }}
+ }}
+ select.addEventListener("change",()=>{{stepUsageSort=select.value;renderRows();}});renderRows();section.appendChild(table);content.appendChild(section);
+}}
 async function reload(){{
  const response=await fetch(`/api/canvas/runs/${{runId}}`);const data=await response.json();
  if(!response.ok)throw new Error(data.error||"无法读取运行详情");
@@ -1860,6 +1905,7 @@ async function reload(){{
  }}
  const download=node("a","下载完整运行记录");download.className="download";download.href=`/api/canvas/runs/${{runId}}/download`;download.download=`run-${{runId}}.json`;content.appendChild(download);
  for(const [label,format,extension] of [["导出 Markdown","markdown","md"],["导出 CSV","csv","csv"]]){{const link=node("a",label);link.className="download";link.href=`/api/canvas/runs/${{runId}}/export?format=${{format}}`;link.download=`run-${{runId}}.${{extension}}`;content.appendChild(link);}}
+ renderUsageSummary(data);
  const grouped=new Map();for(const event of data.events||[]){{if(!event.step||event.type==="list_iteration_item")continue;const existing=grouped.get(event.step);if(existing)existing.latest=event;else grouped.set(event.step,{{first:event,latest:event}});}}
  for(const entry of grouped.values()){{const first=entry.first,event=entry.latest,inputs=event.inputs!==undefined?event.inputs:(first.inputs||{{}});
   const output=event.output!==undefined?event.output:(event.iterations!==undefined?event.iterations:(event.error||event.message||"无输出"));

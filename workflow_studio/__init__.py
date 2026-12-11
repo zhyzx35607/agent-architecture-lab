@@ -1804,6 +1804,14 @@ async function reload(){{
  document.getElementById("title").textContent=`${{data.workflow_name||data.workflow&&data.workflow.name||"工作流"}} · 运行详情`;
  statusEl.textContent=`状态：${{statusLabel(data.status)}}${{data.error?" · "+data.error:""}}`;
  content.replaceChildren();
+ if(data.retryOf){{
+  const lineage=node("section",undefined,"review");
+  lineage.appendChild(node("h2",`重试步骤：${{data.retryStep||"未知步骤"}}`));
+  lineage.appendChild(node("p","本次运行沿用了原运行参数，从所选失败步骤重新执行；该步骤成功后会继续执行后续步骤。"));
+  const source=node("a",`查看原失败运行 ${{data.retryOf}}`);
+  source.href=`/runs/${{encodeURIComponent(data.retryOf)}}`;
+  lineage.appendChild(source);content.appendChild(lineage);
+ }}
  const workflowNodeById=new Map((data.workflow?.nodes||[]).map(item=>[item.id,item]));
  const editing=!!data.pending_human_edit,pending=data.pending_human_edit||data.pending_approval;
  if(pending){{
@@ -1824,7 +1832,7 @@ async function reload(){{
  const failedEvent=[...(data.events||[])].reverse().find(event=>event.step&&event.status==="error");
  if(data.status==="error"&&failedEvent){{
   const retry=node("section",undefined,"review"),retryTitle=node("h2",`从失败步骤重新运行：${{failedEvent.step}}`);
-  retry.appendChild(retryTitle);retry.appendChild(node("p","检查并修改本步骤的完整输入。提交后会创建一条独立运行记录，并沿用此前已完成步骤的结果。"));
+  retry.appendChild(retryTitle);retry.appendChild(node("p","工作流输入参数会沿用原运行参数。检查并修改本步骤的完整输入后启动；该步骤成功后会继续执行后续步骤。此前已完成的上游步骤会沿用原结果，本次重试会创建一条独立运行记录。"));
   const label=node("label","步骤输入（JSON）");label.htmlFor="retryInputs";retry.appendChild(label);
   const input=node("textarea");input.id="retryInputs";input.value=JSON.stringify(failedEvent.inputs||{{}},null,2);input.setAttribute("aria-label","失败步骤输入（JSON）");retry.appendChild(input);
   const retryMessage=node("p","");retryMessage.className="error";

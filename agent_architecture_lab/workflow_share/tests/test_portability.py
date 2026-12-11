@@ -1,6 +1,6 @@
 import unittest
 
-from agent_architecture_lab.workflow_portability import copy_for_import, export_yaml, inspect, portable
+from agent_architecture_lab.workflow_share import copy_for_import, export_yaml, inspect, portable
 from agent_architecture_lab.workflow_canvas.engine import load_workflow
 
 

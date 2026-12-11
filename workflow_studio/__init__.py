@@ -40,7 +40,7 @@ from agent_architecture_lab.workflow_canvas.engine import (
 )
 from agent_architecture_lab.workflow_retry import prepare_step_retry_checkpoint
 from agent_architecture_lab.workflow_canvas.store import CanvasWorkflowStore
-from agent_architecture_lab.workflow_portability import (
+from agent_architecture_lab.workflow_share import (
     copy_for_import as copy_canvas_for_import,
     inspect as inspect_canvas_import,
 )

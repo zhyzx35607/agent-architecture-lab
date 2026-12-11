@@ -131,6 +131,7 @@ try {
     button.click();
   })()`);
   await waitFor(() => evaluate(`location.pathname === "/run-compare" && document.body.innerText.includes("两次运行对比")`), "打开运行对比页", 20000);
+  await waitFor(() => evaluate(`document.querySelector("#page-status")?.textContent === "共比较 2 个步骤。"`), "加载两次运行结果");
   const comparison = await evaluate(`document.body.innerText`);
   if (!comparison.includes("第一条成功结果") || !comparison.includes("第二条成功结果")) {
     throw new Error("对比页面没有显示两条成功运行的结果");
@@ -155,6 +156,7 @@ try {
   await waitFor(() => evaluate(`document.querySelector("#notesStatus")?.textContent === "已保存。" && document.querySelector("#favoriteToggle")?.getAttribute("aria-pressed") === "true"`), "保存星标和中文备注");
 
   await navigate(command, evaluate, `/runs/${firstId}`);
+  await waitFor(() => evaluate(`document.querySelector("#favoriteToggle")?.getAttribute("aria-pressed") === "true" && document.querySelector("#runNote")?.value === ${JSON.stringify(note)}`), "恢复星标和中文备注");
   const persisted = await evaluate(`({favorite:document.querySelector("#favoriteToggle")?.getAttribute("aria-pressed"),note:document.querySelector("#runNote")?.value})`);
   if (persisted.favorite !== "true" || persisted.note !== note) throw new Error("刷新详情页后星标或中文备注没有恢复");
 

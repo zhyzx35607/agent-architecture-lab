@@ -13,7 +13,7 @@ from unittest import TestCase
 import yaml
 
 from agent_architecture_lab.human_approval import HumanApprovalRunStore
-from workflow_studio import dump_workflow, load_workflow, make_server, workflow_inputs
+from workflow_studio import _run_comparison, dump_workflow, load_workflow, make_server, workflow_inputs
 
 ASYNC_TIMEOUT = 10
 
@@ -57,6 +57,57 @@ class WorkflowFormatTests(TestCase):
             "steps": [{"id": "triage", "type": "offline_triage", "ticket": "{{input.ticket}}"}],
         }
         self.assertEqual(workflow_inputs(workflow), ["ticket"])
+
+
+class WorkflowRunComparisonTests(TestCase):
+    def test_comparison_marks_changed_added_removed_and_unchanged_steps(self):
+        first = {
+            "id": "first", "workflow": "Ticket flow", "status": "complete",
+            "createdAt": "2026-12-11T10:00:00+00:00", "inputs": {"ticket": "old"},
+            "outputs": {"keep": "same", "change": "before", "removed": "gone"},
+            "duration_ms": 31,
+            "events": [
+                {"step": "keep", "status": "complete", "input": {"constant": "same"},
+                 "output": "same", "duration_ms": 10},
+                {"step": "change", "status": "complete", "input": {"ticket": "old"},
+                 "output": "before", "duration_ms": 11},
+                {"step": "removed", "status": "complete", "input": {},
+                 "output": "gone", "duration_ms": 10},
+            ],
+        }
+        second = {
+            "id": "second", "workflow": "Ticket flow", "status": "error",
+            "createdAt": "2026-12-11T10:01:00+00:00", "inputs": {"ticket": "new"},
+            "outputs": {"keep": "same", "change": "after", "added": "new"},
+            "duration_ms": 24,
+            "events": [
+                {"step": "keep", "status": "complete", "input": {"constant": "same"},
+                 "output": "same", "duration_ms": 12},
+                {"step": "change", "status": "error", "input": {"ticket": "new"},
+                 "error": "step failed", "duration_ms": 5},
+                {"step": "added", "status": "complete", "input": {},
+                 "output": "new", "duration_ms": 7},
+            ],
+        }
+
+        result = _run_comparison(first, second)
+
+        self.assertEqual([step["change"] for step in result["steps"]],
+                         ["same", "changed", "removed", "added"])
+        # Duration changes are reported separately from input/output/status changes.
+        self.assertEqual(result["steps"][0]["duration_delta_ms"], 2)
+        self.assertEqual(result["steps"][0]["first"]["input"], {"constant": "same"})
+        self.assertEqual(result["steps"][0]["second"]["output"], "same")
+        self.assertEqual(result["steps"][1]["first"]["output"], "before")
+        self.assertEqual(result["steps"][1]["second"]["input"], {"ticket": "new"})
+        self.assertEqual(result["steps"][1]["second"]["status"], "error")
+        self.assertEqual(result["steps"][1]["second"]["error"], "step failed")
+        self.assertIsNone(result["steps"][2]["second"])
+        self.assertEqual(result["steps"][3]["second"]["output"], "new")
+        self.assertEqual(result["first"]["inputs"], {"ticket": "old"})
+        self.assertEqual(result["second"]["inputs"], {"ticket": "new"})
+        self.assertEqual(result["first"]["duration_ms"], 31)
+        self.assertEqual(result["second"]["status"], "error")
 
 
 class WorkflowStudioHttpTests(TestCase):

@@ -12,6 +12,7 @@
 .playground-config-status{font-size:12px;font-weight:500;letter-spacing:0}.playground-config-status.dirty{color:var(--gold)}
 .gallery-panel{margin:0 0 14px}.gallery-panel .panel-head>a{color:var(--green);white-space:nowrap}.gallery-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px}.gallery-card{display:grid;align-content:start;gap:8px;border:1px solid var(--line);border-radius:9px;padding:13px;background:#fcfdfc}.gallery-card h3{margin:0;font-size:15px}.gallery-card p{margin:0}.gallery-inputs{font-size:12px;color:var(--muted)}.gallery-preview{border-left:3px solid #a8cbb9;padding:5px 9px;background:#f5f8f6;font-size:12px;color:var(--muted)}.gallery-card button{justify-self:start;margin-top:3px}
 .favorites-panel{margin:0 0 14px}.favorite-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}.favorite-card{display:grid;align-content:start;gap:8px;border:1px solid var(--line);border-radius:9px;padding:13px;background:#fcfdfc}.favorite-card h3{margin:0;font-size:15px;overflow-wrap:anywhere}.favorite-card p{margin:0}.favorite-actions{display:flex;gap:8px;flex-wrap:wrap}.favorite-actions button,.favorite-actions a{font:inherit}.favorite-actions a{display:inline-block;border:1px solid var(--line);background:var(--paper);border-radius:7px;padding:8px 12px;color:var(--ink);text-decoration:none}.favorite-actions a:hover{border-color:#9ab6a9}
+.toolbar .favorite-filter-label{display:flex;align-items:center;gap:6px;white-space:nowrap}.toolbar .favorite-filter-label input{width:auto;margin:0}
 .workflow-form-panel{margin:14px 0;display:grid;gap:12px}.workflow-form-head,.workflow-form-actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap}.workflow-form-head .muted{flex:1;min-width:220px}.workflow-form-list{display:grid;gap:9px}.workflow-form-row{display:grid;grid-template-columns:minmax(120px,1fr) minmax(115px,.7fr) minmax(160px,1.2fr) minmax(130px,.8fr) minmax(150px,1.3fr) auto;gap:8px;align-items:end;border:1px solid var(--line);border-radius:8px;padding:10px}.workflow-form-row input,.workflow-form-row select{width:100%;min-width:0}.workflow-form-row textarea{width:100%;min-height:60px}.workflow-form-preview{display:grid;gap:10px;border-top:1px solid var(--line);padding-top:14px}.workflow-form-preview form{display:grid;gap:11px;max-width:720px}.workflow-form-preview form>label{font-size:13px}.workflow-form-preview form input,.workflow-form-preview form select{width:100%}.workflow-form-preview .muted{font-weight:400;letter-spacing:0}.workflow-form-preview [role=alert]{color:var(--red)}@media(max-width:850px){.workflow-form-row{grid-template-columns:1fr 1fr}.workflow-form-row .wide{grid-column:1/-1}}@media(max-width:540px){.workflow-form-row{grid-template-columns:1fr}.workflow-form-row .wide{grid-column:auto}}
 .run-history-panel{margin:14px 0;display:grid;gap:12px}.run-comparison-controls{display:grid;grid-template-columns:minmax(220px,1fr) minmax(220px,1fr) auto;gap:10px;align-items:end}.run-comparison-controls select{width:100%}.full-run-list{display:grid;gap:7px;margin:0;padding:0;list-style:none}.full-run-list li{display:flex;align-items:center;gap:10px;flex-wrap:wrap;border:1px solid var(--line);border-radius:7px;padding:8px 10px;font-size:12px}.full-run-list li strong{font-size:13px}.full-run-list li .spacer{flex:1}.full-run-list a{color:var(--green);white-space:nowrap}.run-history-empty{border:1px dashed #bdcbc3;border-radius:8px;padding:16px;color:var(--muted);text-align:center}.run-input-summary{max-width:100%;overflow-wrap:anywhere;color:var(--muted)}@media(max-width:850px){.run-comparison-controls{grid-template-columns:1fr}}
 </style>
@@ -28,6 +29,7 @@
 <main>
   <div class="toolbar">
     <label>已保存的工作流 <select id="saved"><option value="">选择已保存的工作流</option></select></label>
+    <label class="favorite-filter-label"><input id="favorite-filter" type="checkbox"> 仅显示收藏</label>
     <button id="load">载入</button>
     <button id="favorite-selected" type="button" disabled>收藏所选工作流</button>
     <button id="example">载入示例</button>
@@ -145,6 +147,7 @@
 const byId = id => document.getElementById(id);
 let workflow = null;
 let running = false;
+let savedWorkflowNames = [];
 let activePublished = null;
 let sourceWorkflow = "";
 let playgroundStepId = "";
@@ -821,10 +824,18 @@ function outputCard(event) {
 }
 async function refreshWorkflows(selected = "") {
   const response = await fetch("/api/workflows");
-  const names = await response.json();
+  savedWorkflowNames = await response.json();
+  renderSavedWorkflows(selected);
+}
+function renderSavedWorkflows(selected = byId("saved").value) {
   const select = byId("saved");
-  select.replaceChildren(new Option("载入已保存的工作流", ""), ...names.map(name => new Option(name, name)));
-  select.value = selected;
+  const favoriteNames = window.workflowFavoriteNames || new Set();
+  const names = byId("favorite-filter").checked
+    ? savedWorkflowNames.filter(name => favoriteNames.has(name)) : savedWorkflowNames;
+  select.replaceChildren(new Option(names.length ? "载入已保存的工作流" : "没有匹配的工作流", ""),
+    ...names.map(name => new Option(name, name)));
+  select.value = names.includes(selected) ? selected : "";
+  window.syncWorkflowFavoriteControls?.();
 }
 async function refreshPublished(selected = "") {
   const response = await fetch("/api/published-workflows");
@@ -1239,6 +1250,7 @@ Promise.all([fetch("/api/files").then(response => response.json()), refreshWorkf
 <script>
 (() => {
   const favorites = new Set();
+  let favoritesLoaded = false;
   const favoritesPanel = document.getElementById("workflow-favorites");
   const selectedButton = document.getElementById("favorite-selected");
   const currentButton = document.getElementById("favorite-current");
@@ -1258,12 +1270,12 @@ Promise.all([fetch("/api/files").then(response => response.json()), refreshWorkf
   function syncControls() {
     const selectedName = byId("saved").value;
     const selectedFavorite = selectedName && favorites.has(favoriteKey("workflow", selectedName));
-    selectedButton.disabled = !selectedName;
+    selectedButton.disabled = !favoritesLoaded || !selectedName;
     selectedButton.textContent = selectedFavorite ? "取消所选收藏" : "收藏所选工作流";
     selectedButton.setAttribute("aria-pressed", String(Boolean(selectedFavorite)));
 
     const currentFavorite = sourceWorkflow && favorites.has(favoriteKey("workflow", sourceWorkflow));
-    currentButton.disabled = !sourceWorkflow;
+    currentButton.disabled = !favoritesLoaded || !sourceWorkflow;
     currentButton.textContent = currentFavorite ? "取消当前收藏" : "收藏当前工作流";
     currentButton.setAttribute("aria-pressed", String(Boolean(currentFavorite)));
   }
@@ -1307,8 +1319,13 @@ Promise.all([fetch("/api/files").then(response => response.json()), refreshWorkf
 
   async function refreshFavorites() {
     const references = await requestFavorites("/api/workflow-favorites");
+    favoritesLoaded = true;
     favorites.clear();
     for (const reference of references) favorites.add(favoriteKey(reference.kind, reference.name));
+    window.workflowFavoriteNames = new Set(references
+      .filter(reference => reference.kind === "workflow")
+      .map(reference => reference.name));
+    window.renderSavedWorkflows?.();
     renderFavorites(references);
     syncControls();
   }
@@ -1349,6 +1366,8 @@ Promise.all([fetch("/api/files").then(response => response.json()), refreshWorkf
       !favorites.has(favoriteKey("workflow", sourceWorkflow)));
   });
   byId("saved").addEventListener("change", syncControls);
+  byId("favorite-filter").addEventListener("change", () => window.renderSavedWorkflows?.());
+  window.renderSavedWorkflows = renderSavedWorkflows;
   window.syncWorkflowFavoriteControls = syncControls;
   window.workflowFavoritesReady = openFavoriteFromUrl;
 })();

@@ -18,6 +18,7 @@ from urllib.parse import parse_qs, quote, unquote, urlsplit
 import yaml
 
 from agent_architecture_lab.human_approval import HumanApprovalRunStore
+from agent_architecture_lab.run_export import export_csv, export_markdown
 from agent_architecture_lab.published_workflows.store import (
     PublishedWorkflowStore,
     openapi_document,
@@ -847,6 +848,28 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                         body = json.dumps(record, ensure_ascii=False, indent=2).encode("utf-8")
                         self._send(200, "application/json; charset=utf-8", body,
                                    extra={"Content-Disposition": f'attachment; filename="run-{run_id}.json"'})
+            elif route.path.startswith("/api/canvas/runs/") and route.path.endswith("/export"):
+                run_id = route.path.removeprefix("/api/canvas/runs/").removesuffix("/export").rstrip("/")
+                export_format = parse_qs(route.query).get("format", [""])[0]
+                if not _RUN_ID.fullmatch(run_id):
+                    self._json(400, {"error": "运行编号无效"})
+                elif export_format not in {"markdown", "csv"}:
+                    self._json(400, {"error": "导出格式必须为 markdown 或 csv"})
+                else:
+                    with state_lock:
+                        record = canvas_runs.get(run_id)
+                    if record is None:
+                        self._json(404, {"error": "未找到运行记录"})
+                    else:
+                        if export_format == "markdown":
+                            body = export_markdown(record).encode("utf-8")
+                            content_type, extension = "text/markdown; charset=utf-8", "md"
+                        else:
+                            body = ("\ufeff" + export_csv(record)).encode("utf-8")
+                            content_type, extension = "text/csv; charset=utf-8", "csv"
+                        self._send(200, content_type, body, extra={
+                            "Content-Disposition": f'attachment; filename="run-{run_id}.{extension}"'
+                        })
             elif route.path.startswith("/api/canvas/runs/"):
                 run_id = route.path.removeprefix("/api/canvas/runs/")
                 if not _RUN_ID.fullmatch(run_id):
@@ -1818,6 +1841,7 @@ async function reload(){{
   retry.append(retryMessage,retryButton);content.appendChild(retry);
  }}
  const download=node("a","下载完整运行记录");download.className="download";download.href=`/api/canvas/runs/${{runId}}/download`;download.download=`run-${{runId}}.json`;content.appendChild(download);
+ for(const [label,format,extension] of [["导出 Markdown","markdown","md"],["导出 CSV","csv","csv"]]){{const link=node("a",label);link.className="download";link.href=`/api/canvas/runs/${{runId}}/export?format=${{format}}`;link.download=`run-${{runId}}.${{extension}}`;content.appendChild(link);}}
  const grouped=new Map();for(const event of data.events||[]){{if(!event.step||event.type==="list_iteration_item")continue;const existing=grouped.get(event.step);if(existing)existing.latest=event;else grouped.set(event.step,{{first:event,latest:event}});}}
  for(const entry of grouped.values()){{const first=entry.first,event=entry.latest,inputs=event.inputs!==undefined?event.inputs:(first.inputs||{{}});
   const output=event.output!==undefined?event.output:(event.iterations!==undefined?event.iterations:(event.error||event.message||"无输出"));

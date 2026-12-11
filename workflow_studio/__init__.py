@@ -375,7 +375,7 @@ def _run_comparison(first, second):
 
     def run_summary(run):
         return {key: deepcopy(run.get(key)) for key in (
-            "id", "workflow", "status", "createdAt", "inputs", "outputs"
+            "id", "workflow", "status", "createdAt", "inputs", "outputs", "duration_ms"
         )}
 
     return {"first": run_summary(first), "second": run_summary(second), "steps": rows}
@@ -1197,6 +1197,7 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
             record = {"id": run_id, "workflow": workflow["name"], "status": "running",
                       "createdAt": datetime.now(timezone.utc).isoformat(), "inputs": deepcopy(inputs),
                       "outputs": {}, "events": [], "error": ""}
+            started = perf_counter()
             with state_lock:
                 full_runs[run_id] = record
                 while len(full_runs) > 25:
@@ -1212,11 +1213,13 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
             try:
                 outputs = execute_workflow(workflow, root, record_event, input_values=inputs)
                 with state_lock:
-                    record.update(status="complete", outputs=deepcopy(outputs))
+                    record.update(status="complete", outputs=deepcopy(outputs),
+                                  duration_ms=round((perf_counter() - started) * 1000, 2))
             except Exception as exc:
                 message = str(exc).strip() or type(exc).__name__
                 with state_lock:
-                    record.update(status="error", error=message[:500])
+                    record.update(status="error", error=message[:500],
+                                  duration_ms=round((perf_counter() - started) * 1000, 2))
             self._json(201, {"run_id": run_id, "result_url": f"/runs/{run_id}"})
 
         def _run_canvas_workflow_form(self, name, payload):
@@ -1603,6 +1606,7 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
             record = {"id": run_id, "workflow": workflow["name"], "status": "running",
                       "createdAt": datetime.now(timezone.utc).isoformat(), "inputs": deepcopy(inputs),
                       "outputs": {}, "events": [], "error": ""}
+            started = perf_counter()
             with state_lock:
                 full_runs[run_id] = record
                 while len(full_runs) > 25:
@@ -1628,12 +1632,14 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
             try:
                 outputs = execute_workflow(workflow, root, send, input_values=inputs)
                 with state_lock:
-                    record.update(status="complete", outputs=deepcopy(outputs))
+                    record.update(status="complete", outputs=deepcopy(outputs),
+                                  duration_ms=round((perf_counter() - started) * 1000, 2))
                 send({"status": "finished"})
             except Exception as exc:
                 message = str(exc).strip() or type(exc).__name__
                 with state_lock:
-                    record.update(status="error", error=message)
+                    record.update(status="error", error=message,
+                                  duration_ms=round((perf_counter() - started) * 1000, 2))
                 try:
                     send({"status": "error", "error": message})
                 except (BrokenPipeError, ConnectionResetError):

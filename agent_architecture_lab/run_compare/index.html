@@ -6,6 +6,7 @@
 <style>
 :root{color-scheme:light;--ink:#172521;--muted:#61716b;--line:#d7e1dc;--paper:#fff;--canvas:#f3f6f4;--green:#166b54;--mint:#e2f3ec;--red:#a33e43;--gold:#8a5b13;--blue:#315f8a}
 *{box-sizing:border-box}body{margin:0;background:var(--canvas);color:var(--ink);font:15px/1.5 "DM Sans",system-ui,sans-serif}header{background:#132c25;color:white;padding:18px clamp(18px,4vw,50px);display:flex;align-items:center;justify-content:space-between;gap:20px}header h1{font-size:22px;margin:0;font-weight:650;letter-spacing:-.02em}header p{color:#bdcec6;margin:3px 0 0;font-size:13px}header a{color:#d2f0e1;text-decoration:none;border-bottom:1px solid #769d8c;font-size:13px;white-space:nowrap}main{max-width:1400px;margin:auto;padding:22px clamp(14px,3vw,38px) 42px}.status{min-height:24px;margin:0 0 14px;color:var(--muted)}.status.error{color:var(--red)}.panel{background:var(--paper);border:1px solid var(--line);border-radius:11px;padding:16px;margin-bottom:14px}.panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}.panel h2{font-size:17px;margin:0}.run-grid,.step-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.run-card,.step-side{min-width:0;border:1px solid var(--line);border-radius:9px;overflow:hidden;background:#fff}.run-card-head,.step-side-head{padding:10px 12px;background:#f7faf8;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:8px}.run-card-head strong,.step-side-head strong{font-size:14px}.run-meta{font-size:12px;color:var(--muted);margin:5px 12px 10px;overflow-wrap:anywhere}.field{padding:10px 12px;border-top:1px solid #edf1ee}.field-label{font-size:12px;color:var(--muted);font-weight:650;margin-bottom:6px}.field pre{margin:0;max-height:300px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.55 "IBM Plex Mono",ui-monospace,monospace}.badge,.change{display:inline-flex;align-items:center;border-radius:99px;padding:3px 9px;font-size:11px;font-weight:700;white-space:nowrap}.badge.complete{background:var(--mint);color:var(--green)}.badge.error{background:#fbe9e9;color:var(--red)}.badge.running,.badge.queued{background:#fff3d9;color:var(--gold)}.badge.unknown{background:#edf1ee;color:var(--muted)}.steps{display:grid;gap:12px}.step-row{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff}.step-row.changed{border-color:#d2a34e}.step-row.added{border-color:#74b69b}.step-row.removed{border-color:#cf8585}.step-row-head{display:flex;align-items:center;gap:10px;padding:10px 12px;background:#f8faf9;border-bottom:1px solid var(--line)}.step-row-head strong{flex:1;overflow-wrap:anywhere}.change.same{background:#edf1ee;color:var(--muted)}.change.changed{background:#fff0cf;color:#80500b}.change.added{background:#e1f3e9;color:#176747}.change.removed{background:#fbe7e7;color:#9c373d}.step-grid{padding:10px}.step-side.absent{background:#fafafa;border-style:dashed}.step-side.absent .step-side-head{color:var(--muted);background:#f5f6f5}.duration{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}.duration-delta{font-size:12px;font-weight:700;white-space:nowrap}.duration-delta.faster{color:var(--green)}.duration-delta.slower{color:var(--red)}.duration-delta.equal{color:var(--muted)}.empty{padding:18px;text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:8px}.hidden{display:none}@media(max-width:760px){header{align-items:flex-start;flex-direction:column;gap:7px}.run-grid,.step-grid{grid-template-columns:1fr}.step-row-head{flex-wrap:wrap}.step-row-head strong{flex-basis:100%}}
+.field-label-row{display:flex;align-items:center;gap:8px;margin-bottom:6px}.field-label-row .field-label{flex:1;margin-bottom:0}.change.unchanged{background:#edf1ee;color:var(--muted)}
 </style>
 <header>
   <div><h1>两次运行对比</h1><p id="workflow-name">正在加载运行记录…</p></div>
@@ -60,19 +61,47 @@ function statusBadge(value) {
   return node("span", statusText(value), "badge " + tone);
 }
 
-function addField(parent, label, value) {
+function comparableValue(value) {
+  if (Array.isArray(value)) return value.map(comparableValue);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.keys(value).sort().map(key => [key, comparableValue(value[key])]));
+  }
+  return value;
+}
+
+function valuesEqual(first, second) {
+  return JSON.stringify(comparableValue(first)) === JSON.stringify(comparableValue(second));
+}
+
+function addField(parent, label, value, changed) {
   const field = node("div", undefined, "field");
-  field.append(node("div", label, "field-label"), node("pre", formatValue(value)));
+  const heading = node("div", undefined, "field-label-row");
+  heading.append(node("div", label, "field-label"));
+  if (changed !== undefined) {
+    heading.append(node("span", changed ? "有变化" : "一致", "change " + (changed ? "changed" : "unchanged")));
+  }
+  field.append(heading, node("pre", formatValue(value)));
   parent.append(field);
 }
 
-function renderRun(run, heading) {
+function runDuration(run, steps, side) {
+  if (typeof run.duration_ms === "number") return {label:"运行耗时", text:durationText(run.duration_ms)};
+  const durations = steps.map(step => step[side]).filter(Boolean).map(step => step.duration_ms);
+  const recorded = durations.filter(value => typeof value === "number");
+  if (!recorded.length) return {label:"运行耗时", text:"耗时未知"};
+  const partial = recorded.length < durations.length;
+  const total = Math.round(recorded.reduce((sum, value) => sum + value, 0) * 100) / 100;
+  return {label:partial ? "步骤耗时合计（部分步骤）" : "步骤耗时合计", text:durationText(total)};
+}
+
+function renderRun(run, heading, inputsChanged, outputsChanged, elapsed) {
   const card = node("article", undefined, "run-card");
   const cardHead = node("div", undefined, "run-card-head");
   cardHead.append(node("strong", heading), statusBadge(run.status));
   card.append(cardHead, node("p", `${run.id} · ${formatTime(run.createdAt)}`, "run-meta"));
-  addField(card, "运行输入", run.inputs);
-  addField(card, "最终结果", run.outputs);
+  addField(card, elapsed.label, elapsed.text);
+  addField(card, "运行输入", run.inputs, inputsChanged);
+  addField(card, "最终结果", run.outputs, outputsChanged);
   return card;
 }
 
@@ -130,8 +159,13 @@ async function loadComparison() {
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || "无法加载运行对比");
     byId("workflow-name").textContent = result.first.workflow || "工作流";
-    byId("run-grid").replaceChildren(renderRun(result.first, "第一次运行"), renderRun(result.second, "第二次运行"));
     const steps = Array.isArray(result.steps) ? result.steps : [];
+    const inputsChanged = !valuesEqual(result.first.inputs, result.second.inputs);
+    const outputsChanged = !valuesEqual(result.first.outputs, result.second.outputs);
+    byId("run-grid").replaceChildren(
+      renderRun(result.first, "第一次运行", inputsChanged, outputsChanged, runDuration(result.first, steps, "first")),
+      renderRun(result.second, "第二次运行", inputsChanged, outputsChanged, runDuration(result.second, steps, "second"))
+    );
     byId("step-list").replaceChildren(...(steps.length ? steps.map(renderStep) : [node("div", "这两次运行没有可比较的步骤记录。", "empty")]));
     byId("comparison").classList.remove("hidden");
     byId("page-status").textContent = `共比较 ${steps.length} 个步骤。`;

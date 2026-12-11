@@ -14,6 +14,7 @@ import yaml
 
 from shared_sdk.openai_stdlib import OpenAIClient
 from agent_architecture_lab.human_edit_step import validate_editable_fields
+from agent_architecture_lab.run_cost_view import usage_for_prompt
 
 _ID = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*$")
 _TEMPLATE = re.compile(r"\{\{\s*([A-Za-z][A-Za-z0-9_-]*(?:\.[A-Za-z][A-Za-z0-9_-]*)*)\s*\}\}")
@@ -479,6 +480,7 @@ def run_workflow(workflow, inputs=None, on_event=lambda event: None, *, workspac
         if identifier == restart_step:
             values = deepcopy(step_inputs)
         event_inputs = deepcopy(values)
+        usage_record = None
         on_event({
             "step": identifier, "type": kind, "status": "running",
             "started_at": started_at, "ended_at": None, "duration_ms": None,
@@ -493,11 +495,17 @@ def run_workflow(workflow, inputs=None, on_event=lambda event: None, *, workspac
                 if node.get("model") and os.environ.get("OPENAI_API_KEY"):
                     if model_client is None:
                         model_client = OpenAIClient()
-                    output = model_client.chat_completions(
+                    model_result = model_client.chat_completions(
                         node["model"], [{"role": "user", "content": prompt}]
-                    ).text
+                    )
+                    output = model_result.text
+                    usage_record = usage_for_prompt(
+                        node["model"], prompt, output, model_result.usage
+                    )
                 else:
                     output = prompt
+                    if node.get("model"):
+                        usage_record = usage_for_prompt(node["model"], prompt, output)
             elif kind == "tool":
                 if node["tool"] == "classify_ticket":
                     output = _classify_ticket(values)
@@ -608,6 +616,7 @@ def run_workflow(workflow, inputs=None, on_event=lambda event: None, *, workspac
                         iteration_outputs = run_workflow(
                             subflow,
                             iteration_inputs,
+                            on_event=on_event,
                             workspace_root=workspace_root,
                         )
                     except Exception as exc:
@@ -710,6 +719,16 @@ def run_workflow(workflow, inputs=None, on_event=lambda event: None, *, workspac
             "duration_ms": round((perf_counter() - started) * 1000, 2),
             "inputs": event_inputs,
         }
+        if usage_record is not None:
+            event["model"] = usage_record["model"]
+            event["usage"] = {
+                "input_tokens": usage_record["input_tokens"],
+                "output_tokens": usage_record["output_tokens"],
+                "total_tokens": usage_record["total_tokens"],
+                "source": usage_record["source"],
+            }
+            event["estimated_cost_usd"] = usage_record["estimated_cost_usd"]
+            event["price_source"] = usage_record["price_source"]
         if kind == "condition" and status == "complete":
             event["comparison"] = output
             event["selected_route"] = output["route"]

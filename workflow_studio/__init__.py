@@ -19,6 +19,7 @@ import yaml
 
 from agent_architecture_lab.human_approval import HumanApprovalRunStore
 from agent_architecture_lab.run_export import export_csv, export_markdown
+from agent_architecture_lab.run_cost_view import summarize_run_cost
 from agent_architecture_lab.published_workflows.store import (
     PublishedWorkflowStore,
     openapi_document,
@@ -63,6 +64,7 @@ _COMPARE_HTML = Path(__file__).parents[1] / "agent_architecture_lab" / "workflow
 _RUN_COMPARE_HTML = Path(__file__).parents[1] / "agent_architecture_lab" / "run_compare" / "index.html"
 _FORM_HTML = Path(__file__).parents[1] / "agent_architecture_lab" / "workflow_forms" / "index.html"
 _FORM_EDITOR_JS = Path(__file__).parents[1] / "agent_architecture_lab" / "workflow_forms" / "editor.js"
+_RUN_COST_VIEW_JS = Path(__file__).parents[1] / "agent_architecture_lab" / "run_cost_view" / "view.js"
 _WORKFLOW_DIR = "workflows"
 _STEP_ID = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*$")
 _TEMPLATE = re.compile(r"\{\{\s*((?:input\.)?[A-Za-z][A-Za-z0-9_-]*)\s*\}\}")
@@ -480,6 +482,7 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
         if detail:
             result["workflow_name"] = record["workflow"]
             result["workflow"] = deepcopy(record["workflowDefinition"])
+            result["cost_summary"] = summarize_run_cost(record)
         if not detail:
             for key in ("workflow", "inputs", "outputs", "events", "error"):
                 result.pop(key, None)
@@ -550,7 +553,8 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                 if current is None:
                     return
                 current.setdefault("events", []).append(deepcopy(event))
-                if event.get("status") == "complete" and "step" in event:
+                if (event.get("status") == "complete" and "step" in event
+                        and event.get("root_step", event["step"]) == event["step"]):
                     current.setdefault("outputs", {})[event["step"]] = deepcopy(event.get("output"))
                 if event.get("status") == "pending_approval":
                     current.update(
@@ -732,6 +736,8 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                 self._send(200, "text/html; charset=utf-8", _CANVAS_HTML.read_bytes())
             elif route.path == "/workflow-forms/editor.js":
                 self._send(200, "text/javascript; charset=utf-8", _FORM_EDITOR_JS.read_bytes())
+            elif route.path == "/run-cost-view/view.js":
+                self._send(200, "text/javascript; charset=utf-8", _RUN_COST_VIEW_JS.read_bytes())
             elif route.path.startswith("/forms/"):
                 name = unquote(route.path.removeprefix("/forms/"))
                 if name.startswith(_CANVAS_FORM_PREFIX):
@@ -1525,7 +1531,8 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                 reused_events = []
                 completed_steps = set(checkpoint.get("outputs", {}))
                 for event in source.get("events", []):
-                    if event.get("status") == "complete" and event.get("step") in completed_steps:
+                    if (event.get("status") == "complete"
+                            and event.get("root_step", event.get("step")) in completed_steps):
                         reused = deepcopy(event)
                         reused["reused"] = True
                         reused_events.append(reused)
@@ -1783,7 +1790,9 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
 <style>body{{font:15px/1.55 system-ui,sans-serif;max-width:900px;margin:32px auto;padding:0 18px;color:#172033}}a{{color:#2458b5}}section,.review{{border:1px solid #d7dfeb;border-radius:9px;padding:14px;margin:14px 0}}pre,textarea{{white-space:pre-wrap;overflow-wrap:anywhere;background:#f5f7fb;padding:12px;border-radius:6px;width:100%;box-sizing:border-box}}textarea{{min-height:150px;font:inherit}}#runNote{{min-height:90px}}#runNotes label{{display:block;margin-top:10px}}button{{padding:9px 13px;border:1px solid #bcc8d9;border-radius:7px;background:white;cursor:pointer;margin:8px 8px 0 0}}button.primary{{background:#2458b5;color:white;border-color:#2458b5}}button.reject{{color:#a12f36}}.muted{{color:#65728a}}.error{{color:#a12f36}}.comparison{{border:1px solid #dce5f0;border-radius:8px;background:#f7f9fc;padding:10px;margin:8px 0;color:#34435e}}.comparison p{{margin:3px 0}}.comparison strong{{color:#192a45}}.iterations{{width:100%;border-collapse:collapse;margin-top:10px}}.iterations th,.iterations td{{border:1px solid #d7dfeb;padding:8px;text-align:left;vertical-align:top;white-space:pre-wrap;overflow-wrap:anywhere}}.iterations th{{background:#f5f7fb}}.iterations td:last-child{{min-width:220px}}.timeline-node{{border:1px solid #d7dfeb;border-radius:9px;padding:12px 14px;margin:12px 0}}.timeline-node summary{{cursor:pointer;list-style-position:inside}}.timeline-node summary strong{{margin-right:5px}}.timeline-node pre{{margin-bottom:8px}}.step-guidance{{background:#f7f9fc}}.step-guidance h3{{margin:4px 0}}.step-guidance p{{white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 10px}}.download{{display:inline-block;padding:9px 13px;border:1px solid #bcc8d9;border-radius:7px;text-decoration:none;background:white;margin:8px 0}}</style>
 <p><a href="/canvas">返回工作流画布</a></p><h1 id="title">工作流运行</h1><p id="status" class="muted">{html.escape(initial_status)}</p>
 <section id="runNotes" aria-label="运行星标和备注"><h2>星标与备注</h2><button id="favoriteToggle" type="button" aria-pressed="false">☆ 标记为星标</button><label for="runNote">运行备注</label><textarea id="runNote" maxlength="2000" placeholder="记录这个运行的效果、偏差或其他观察。"></textarea><button id="saveRunNotes" class="primary" type="button">保存备注</button><span id="notesStatus" class="muted" aria-live="polite"></span></section>
+<section id="runCostSummary" hidden aria-live="polite"></section>
 <main id="content">{initial_content}</main>
+<script src="/run-cost-view/view.js"></script>
 <script>
 const runId={run_id};
 const statusEl=document.getElementById("status"), content=document.getElementById("content");
@@ -1803,6 +1812,7 @@ async function reload(){{
  if(!noteDirty)noteInput.value=typeof data.note==="string"?data.note:"";
  document.getElementById("title").textContent=`${{data.workflow_name||data.workflow&&data.workflow.name||"工作流"}} · 运行详情`;
  statusEl.textContent=`状态：${{statusLabel(data.status)}}${{data.error?" · "+data.error:""}}`;
+ RunCostView.render(document.getElementById("runCostSummary"),data.cost_summary);
  content.replaceChildren();
  if(data.retryOf){{
   const lineage=node("section",undefined,"review");

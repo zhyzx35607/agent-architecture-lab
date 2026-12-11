@@ -53,6 +53,7 @@
           <button id="compareSelectedRuns" type="button" disabled>对比所选运行（0/2）</button>
         </div>
         <div class="history-list" id="runHistory" aria-label="最近运行记录"></div>
+        <section id="runCostSummary" hidden aria-live="polite"></section>
         <section class="approval-panel" id="approvalPanel" hidden aria-live="polite"></section>
         <div class="run-list" id="runList"><div class="empty">运行后可在此查看各步骤的输出和耗时。</div></div>
       </section>
@@ -128,6 +129,7 @@
   <div class="workflow-import-actions"><button id="cancelWorkflowImport" type="button">取消</button><button class="primary" id="confirmWorkflowImport" type="button">创建副本并打开画布</button></div>
 </dialog>
 <input type="file" id="workflowImportFile" accept=".yaml,.yml,.json,text/yaml,application/json,text/plain" hidden>
+<script src="/run-cost-view/view.js"></script>
 <script>
 (() => {
   const types = ["prompt", "tool", "router", "condition", "reviewer", "approval", "human_edit", "file_write", "list_iteration", "output"];
@@ -139,6 +141,7 @@
   const nodeInspector = document.getElementById("nodeInspector");
   const workflowInspector = document.getElementById("workflowInspector");
   const runList = document.getElementById("runList");
+  const runCostSummary = document.getElementById("runCostSummary");
   const runHistory = document.getElementById("runHistory");
   const starredRunsOnly = document.getElementById("starredRunsOnly");
   const historySummary = document.getElementById("historySummary");
@@ -210,6 +213,8 @@
     if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
     currentRun = null;
     statuses = {};
+    runCostSummary.hidden = true;
+    runCostSummary.replaceChildren();
     return runViewVersion;
   }
   function defaults(type, id, x, y) {
@@ -1447,6 +1452,7 @@
     if (!copied) throw new Error("浏览器未能访问剪贴板");
   }
   function renderRuns() {
+    RunCostView.render(runCostSummary, currentRun && currentRun.cost_summary);
     runList.replaceChildren();
     renderApproval();
     const downloadButton = document.getElementById("downloadRunRecord");

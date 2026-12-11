@@ -2,12 +2,14 @@
 
 import json
 import re
+import threading
 import uuid
 from copy import deepcopy
 from pathlib import Path
 
 _RUN_ID = re.compile(r"^[a-f0-9]{32}$")
 _MAX_NOTE_LENGTH = 2000
+_SAVE_LOCK = threading.Lock()
 
 
 class HumanApprovalRunStore:
@@ -48,15 +50,16 @@ class HumanApprovalRunStore:
             raise ValueError("Invalid canvas run id")
         path = self.directory / f"{run_id}.json"
         temporary = self.directory / f"{run_id}.{uuid.uuid4().hex}.tmp"
-        if path.is_symlink():
-            raise ValueError("Canvas run files cannot be symbolic links")
-        try:
-            with temporary.open("x", encoding="utf-8") as stream:
-                json.dump(record, stream, ensure_ascii=False)
-            temporary.replace(path)
-        finally:
-            temporary.unlink(missing_ok=True)
-        self.runs[run_id] = deepcopy(record)
+        with _SAVE_LOCK:
+            if path.is_symlink():
+                raise ValueError("Canvas run files cannot be symbolic links")
+            try:
+                with temporary.open("x", encoding="utf-8") as stream:
+                    json.dump(record, stream, ensure_ascii=False)
+                temporary.replace(path)
+            finally:
+                temporary.unlink(missing_ok=True)
+            self.runs[run_id] = deepcopy(record)
 
     def get(self, run_id):
         """Return an isolated run record, if present."""

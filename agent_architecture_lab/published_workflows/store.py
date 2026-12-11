@@ -227,24 +227,26 @@ class PublishedWorkflowStore:
         if not isinstance(run_id, str) or not re.fullmatch(r"[a-f0-9]{32}", run_id):
             return None
         path = self.runs / f"{run_id}.json"
-        if not path.is_file() or path.is_symlink():
-            return None
-        try:
-            return json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return None
+        with self.lock:
+            if not path.is_file() or path.is_symlink():
+                return None
+            try:
+                return json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                return None
 
     def history(self, name, limit=20):
         records = []
-        for path in self.runs.glob("*.json"):
-            if path.is_symlink():
-                continue
-            try:
-                record = json.loads(path.read_text(encoding="utf-8"))
-            except (OSError, ValueError):
-                continue
-            if record.get("published_workflow") == name:
-                records.append(record)
+        with self.lock:
+            for path in self.runs.glob("*.json"):
+                if path.is_symlink():
+                    continue
+                try:
+                    record = json.loads(path.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    continue
+                if record.get("published_workflow") == name:
+                    records.append(record)
         records.sort(key=lambda item: item.get("created_at", ""), reverse=True)
         return records[:limit]
 

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from decimal import Decimal, ROUND_HALF_UP
+import re
 from typing import Any
 
 from shared_sdk.openai_stdlib import estimate_tokens
@@ -17,9 +18,18 @@ from shared_sdk.openai_stdlib import estimate_tokens
 # Values are intentionally kept in one small table so callers can explain the
 # estimate shown to a user and update prices without touching run records.
 MODEL_PRICING_USD_PER_MILLION: dict[str, dict[str, float]] = {
+    "gpt-4.1-nano": {"input": 0.10, "output": 0.40},
     "gpt-4o-mini": {"input": 0.15, "output": 0.60},
     "gpt-4.1-mini": {"input": 0.40, "output": 1.60},
     "gpt-4.1": {"input": 2.00, "output": 8.00},
+    "gpt-4o": {"input": 2.50, "output": 10.00},
+    "o4-mini": {"input": 1.10, "output": 4.40},
+    "o3-mini": {"input": 1.10, "output": 4.40},
+    "o3": {"input": 2.00, "output": 8.00},
+    "o1-mini": {"input": 1.10, "output": 4.40},
+    "o1": {"input": 15.00, "output": 60.00},
+    "gpt-4-turbo": {"input": 10.00, "output": 30.00},
+    "gpt-3.5-turbo": {"input": 0.50, "output": 1.50},
 }
 
 
@@ -43,7 +53,14 @@ def model_pricing(model: str | None) -> dict[str, float] | None:
     """Return catalog pricing for a model, or ``None`` when it is unpriced."""
     if not isinstance(model, str):
         return None
-    return MODEL_PRICING_USD_PER_MILLION.get(model.strip())
+    model = model.strip()
+    pricing = MODEL_PRICING_USD_PER_MILLION.get(model)
+    if pricing is not None:
+        return pricing
+    for family, rates in MODEL_PRICING_USD_PER_MILLION.items():
+        if re.fullmatch(re.escape(family) + r"-\d{4}-\d{2}-\d{2}", model):
+            return rates
+    return None
 
 
 def estimate_usage(prompt: Any, output: Any, *, source: str = "estimate") -> dict[str, Any]:
@@ -80,6 +97,8 @@ def normalize_usage(usage: Any, *, source: str = "provider") -> dict[str, Any] |
     total_tokens = _number(total_tokens, input_tokens + output_tokens)
     if total_tokens < input_tokens + output_tokens:
         total_tokens = input_tokens + output_tokens
+    if source == "api":
+        source = "provider"
     return {
         "input_tokens": input_tokens,
         "output_tokens": output_tokens,

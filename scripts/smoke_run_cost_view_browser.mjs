@@ -72,10 +72,10 @@ async function waitFor(read, description, timeout = 15000) {
 try {
   browser = spawn(await findBrowser(), ["--headless=new", "--no-sandbox", "--disable-gpu",
     "--disable-dev-shm-usage", "--no-first-run", "--no-default-browser-check",
-    "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], {
+    "--remote-debugging-port=0", "--user-data-dir=.", "about:blank"], {
     cwd: profile,
     stdio: ["ignore", "ignore", "pipe"],
-    env: { ...process.env, HOME: profile, USERPROFILE: profile, TMPDIR: profile, TMP: profile, TEMP: profile },
+    detached: process.platform !== "win32",
   });
   browser.stderr.setEncoding("utf8");
   browser.stderr.on("data", chunk => { browserError += chunk; });
@@ -170,6 +170,10 @@ try {
         browser.kill("SIGKILL");
         await forcedExit;
       }
+    }
+    if (process.platform !== "win32" && browser.pid) {
+      try { process.kill(-browser.pid, "SIGKILL"); }
+      catch (error) { if (error.code !== "ESRCH") throw error; }
     }
   }
   await rm(profile, { recursive: true, force: true });

@@ -40,15 +40,19 @@
     const amount = Number(value);
     if (!Number.isFinite(amount)) return "未估算";
     if (amount === 0) return "US$0.00";
-    return `US$${amount.toFixed(8).replace(/0+$/, "").replace(/\.$/, ".00")}`;
+    const [whole, fraction = ""] = amount.toFixed(8).split(".");
+    const decimals = fraction.replace(/0+$/, "").padEnd(2, "0");
+    return `US$${whole}.${decimals}`;
   }
 
   function usageLabel(source) {
-    return ({ provider: "服务商返回", estimate: "本地文本估算", local: "本地文本估算", local_estimate: "本地文本估算", mixed: "多种来源", none: "未采集", reused: "沿用上次结果，本次不计用量" })[source] || "未采集";
+    const labels = { provider: "服务商返回", estimate: "本地文本估算", local: "本地文本估算", local_estimate: "本地文本估算", mixed: "多种来源", none: "未采集", reused: "沿用上次结果，本次不计用量" };
+    return labels[source] || (source ? `其他来源（${source}）` : "未采集");
   }
 
   function priceLabel(source) {
-    return ({ catalog: "定价目录", partial: "部分模型未定价", unpriced: "模型未配置价格", reused: "沿用上次结果，本次不重复计费" })[source] || "模型未配置价格";
+    const labels = { catalog: "定价目录", partial: "部分模型未定价", unpriced: "模型未配置价格", reused: "沿用上次结果，本次不重复计费", none: "没有适用的模型价格" };
+    return labels[source] || (source ? `其他来源（${source}）` : "未提供价格来源");
   }
 
   function sortRows(rows, sortBy) {
@@ -110,21 +114,23 @@
     }
     const uncollected = rows.filter(row => row.type === "prompt" && row.usage_source === "none" && !row.reused).length;
     const unpriced = rows.filter(row => row.price_source === "unpriced" && row.usage_source !== "none").length;
+    const partiallyPriced = rows.filter(row => row.price_source === "partial").length;
     const priced = rows.filter(row => !["unpriced", "reused"].includes(row.price_source)
       && !["none", "reused"].includes(row.usage_source)).length;
     const reused = rows.filter(row => row.reused || row.usage_source === "reused").length;
     let totalCost = "US$0.00";
-    if (priced === 0 && uncollected > 0) totalCost = "未采集";
+    if (priced === 0 && uncollected > 0 && unpriced > 0) totalCost = "信息不完整";
+    else if (priced === 0 && uncollected > 0) totalCost = "未采集";
     else if (priced === 0 && unpriced > 0) totalCost = "未定价";
     else if (summary.total_cost_usd !== undefined) totalCost = money(summary.total_cost_usd);
     const cost = element("span");
-    cost.append(element("strong", "预计总费用："), document.createTextNode(`${totalCost} ${summary.currency || "USD"}`));
+    cost.append(element("strong", "预计总费用："), document.createTextNode(totalCost));
     total.appendChild(cost);
     container.appendChild(total);
 
-    container.appendChild(element("p", "费用按输入 Token × 输入单价加输出 Token × 输出单价，再除以一百万计算。金额使用 USD 模型价格目录估算。", "run-cost-note"));
-    if (uncollected || unpriced) {
-      container.appendChild(element("p", "合计仅包含已采集用量且有价格目录的步骤。未采集用量或未配置价格的步骤无法计入金额。", "run-cost-note"));
+    container.appendChild(element("p", "费用 =（输入 Token × 输入单价 + 输出 Token × 输出单价）÷ 1,000,000。单价按每百万 Token 计，金额使用 USD 价格目录估算。", "run-cost-note"));
+    if (uncollected || unpriced || partiallyPriced) {
+      container.appendChild(element("p", "总额只统计已采集且可按价格目录计价的用量。未采集、未定价或部分定价的步骤会使总额低于实际费用。", "run-cost-note"));
     }
     if (reused) {
       container.appendChild(element("p", "沿用上次结果的步骤不重复计入本次用量和费用。", "run-cost-note"));

@@ -524,7 +524,7 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                            for input_name in input_names}
         forms.save(form_name, {"parameters": form_parameters}, input_names, fields)
 
-    def create_canvas_run(workflow, inputs):
+    def create_canvas_run(workflow, inputs, replay_of=None):
         now = datetime.now(timezone.utc).isoformat()
         run_id = uuid.uuid4().hex
         record = {
@@ -533,6 +533,8 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
             "updatedAt": now, "events": [], "outputs": {}, "error": "",
             "pending_approval": None, "checkpoint": None,
         }
+        if replay_of is not None:
+            record["replayOf"] = replay_of
         with state_lock:
             canvas_runs.save(record)
         start_canvas_job(run_id)
@@ -1002,6 +1004,9 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                 elif route.path.startswith("/api/canvas/runs/") and route.path.endswith("/retry"):
                     run_id = route.path.removeprefix("/api/canvas/runs/").removesuffix("/retry").rstrip("/")
                     self._retry_canvas_run(run_id, payload)
+                elif route.path.startswith("/api/canvas/runs/") and route.path.endswith("/replay"):
+                    run_id = route.path.removeprefix("/api/canvas/runs/").removesuffix("/replay").rstrip("/")
+                    self._replay_canvas_run(run_id, payload)
                 elif route.path.startswith("/api/canvas/runs/") and route.path.endswith("/decision"):
                     run_id = route.path.removeprefix("/api/canvas/runs/").removesuffix("/decision").rstrip("/")
                     self._decide_canvas_run(run_id, payload)
@@ -1379,6 +1384,25 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
             if not isinstance(inputs, dict):
                 raise TypeError("工作流输入必须是 JSON 对象")
             record = create_canvas_run(workflow, inputs)
+            self._json(202, canvas_run_view(record))
+
+        def _replay_canvas_run(self, run_id, payload):
+            if not _RUN_ID.fullmatch(run_id):
+                self._json(400, {"error": "无效的运行编号"})
+                return
+            if not isinstance(payload, dict):
+                raise TypeError("请提供重新运行的输入")
+            with state_lock:
+                source = canvas_runs.get(run_id)
+            if source is None:
+                self._json(404, {"error": "未找到原运行记录"})
+                return
+            workflow = validate_canvas_workflow(source.get("workflowDefinition"))
+            inputs = payload.get("inputs", source.get("inputs", {}))
+            if not isinstance(inputs, dict):
+                raise TypeError("工作流输入必须是 JSON 对象")
+            json.dumps(inputs, ensure_ascii=False)
+            record = create_canvas_run(workflow, inputs, replay_of=run_id)
             self._json(202, canvas_run_view(record))
 
         def _update_canvas_run_notes(self, run_id, payload):
@@ -1867,6 +1891,40 @@ async function reload(){{
   source.href=`/runs/${{encodeURIComponent(data.retryOf)}}`;
   lineage.appendChild(source);content.appendChild(lineage);
  }}
+ if(data.replayOf){{
+  const lineage=node("section",undefined,"review");
+  lineage.appendChild(node("h2","由历史运行完整重跑"));
+  lineage.appendChild(node("p","本次运行使用编辑后的输入从头执行，没有复用原运行的步骤结果。"));
+  const source=node("a",`返回原运行 ${{data.replayOf}}`);
+  source.href=`/runs/${{encodeURIComponent(data.replayOf)}}`;
+  const compare=node("a","比较两次运行结果");
+  compare.href=`/run-compare?first=${{encodeURIComponent(data.replayOf)}}&second=${{encodeURIComponent(data.id)}}`;
+  lineage.append(source,node("span"," · "),compare);content.appendChild(lineage);
+ }}
+ const replay=node("section",undefined,"review");
+ replay.appendChild(node("h2","复制输入并重新运行"));
+ replay.appendChild(node("p","以下是本次运行使用的完整输入。检查或修改 JSON 后，将基于本次运行保存的工作流版本完整创建一条新运行记录。"));
+ const replayLabel=node("label","工作流输入（JSON）");replayLabel.htmlFor="replayInputs";replay.appendChild(replayLabel);
+ const replayInput=node("textarea");replayInput.id="replayInputs";
+ replayInput.setAttribute("aria-label","重新运行的工作流输入（JSON）");
+ const sourceInputs=data.inputs&&typeof data.inputs==="object"&&!Array.isArray(data.inputs)?data.inputs:{{}};
+ replayInput.value=JSON.stringify(sourceInputs,null,2);replay.appendChild(replayInput);
+ const replayMessage=node("p","");replayMessage.className="error";
+ const replayButton=node("button","检查输入并重新运行","primary");
+ replayButton.addEventListener("click",async()=>{{
+  replayButton.disabled=true;replayMessage.textContent="正在创建独立的新运行…";
+  try{{
+   const inputs=JSON.parse(replayInput.value);
+   if(!inputs||typeof inputs!=="object"||Array.isArray(inputs))throw new Error("工作流输入必须是 JSON 对象。");
+   const response=await fetch(`/api/canvas/runs/${{runId}}/replay`,{{method:"POST",headers:{{"Content-Type":"application/json"}},body:JSON.stringify({{inputs}})}});
+   const result=await response.json();if(!response.ok)throw new Error(result.error||"无法创建新运行。");
+   const replayId=result.run_id||result.id;if(!replayId)throw new Error("服务未返回新运行编号。");
+   replayMessage.className="muted";replayMessage.textContent="已创建独立的完整运行记录。";
+   const resultLink=node("a",`查看新运行 ${{replayId}}`);resultLink.href=`/runs/${{encodeURIComponent(replayId)}}`;
+   replay.appendChild(resultLink);
+  }}catch(error){{replayMessage.textContent=error.message;replayButton.disabled=false;}}
+ }});
+ replay.append(replayMessage,replayButton);content.appendChild(replay);
  const workflowNodeById=new Map((data.workflow?.nodes||[]).map(item=>[item.id,item]));
  const editing=!!data.pending_human_edit,pending=data.pending_human_edit||data.pending_approval;
  if(pending){{

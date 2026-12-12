@@ -225,6 +225,52 @@ class WorkflowStudioHttpTests(TestCase):
                             for event in completed.values()))
         self.assertEqual(events[-1]["status"], "finished")
 
+    def test_canvas_run_replay_uses_editable_inputs_and_keeps_separate_results(self):
+        workflow = {
+            "name": "历史运行重跑",
+            "nodes": [{"id": "result", "type": "output",
+                       "template": "Greeting: {{name}}; order={{order}}"}],
+            "edges": [],
+        }
+        original_inputs = {"name": "Original Customer", "order": "ORD-1001"}
+        status, _, body = self.request("POST", "/api/canvas/runs", {
+            "workflow": workflow, "inputs": original_inputs,
+        })
+        self.assertEqual(status, 202, body.decode())
+        source_id = json.loads(body)["id"]
+
+        def completed_run(run_id):
+            deadline = monotonic() + ASYNC_TIMEOUT
+            while monotonic() < deadline:
+                result, _, response = self.request("GET", f"/api/canvas/runs/{run_id}")
+                self.assertEqual(result, 200, response.decode())
+                run = json.loads(response)
+                if run["status"] == "complete":
+                    return run
+                if run["status"] == "error":
+                    self.fail(f"工作流运行失败：{run['error']}")
+                sleep(.02)
+            self.fail(f"运行 {run_id} 未完成")
+
+        source = completed_run(source_id)
+        self.assertEqual(source["inputs"], original_inputs)
+        self.assertIn("复制输入并重新运行", self.request("GET", f"/runs/{source_id}")[2].decode())
+        replay_inputs = {"name": "Updated Customer", "order": "ORD-2048"}
+        status, _, body = self.request(
+            "POST", f"/api/canvas/runs/{source_id}/replay", {"inputs": replay_inputs},
+        )
+        self.assertEqual(status, 202, body.decode())
+        replay_id = json.loads(body)["id"]
+        self.assertNotEqual(replay_id, source_id)
+
+        replay = completed_run(replay_id)
+        self.assertEqual(replay["replayOf"], source_id)
+        self.assertEqual(replay["inputs"], replay_inputs)
+        self.assertEqual(replay["outputs"]["result"], "Greeting: Updated Customer; order=ORD-2048")
+        source_after_replay = json.loads(self.request("GET", f"/api/canvas/runs/{source_id}")[2])
+        self.assertEqual(source_after_replay["inputs"], original_inputs)
+        self.assertEqual(source_after_replay["outputs"]["result"], "Greeting: Original Customer; order=ORD-1001")
+
     def test_canvas_approval_survives_restart_and_resumes_or_rejects(self):
         workflow = {
             "name": "人工确认文件",

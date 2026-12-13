@@ -78,7 +78,11 @@ class ReplayTests(TestCase):
     def test_static_page_and_security_headers(self):
         status, headers, body = self.request("/")
         self.assertEqual(status, 200)
-        self.assertIn("frame-ancestors 'none'", headers["Content-Security-Policy"])
+        self.assertEqual(
+            headers["Content-Security-Policy"],
+            "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
+            "img-src data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'",
+        )
         self.assertEqual(headers["X-Content-Type-Options"], "nosniff")
         self.assertIn(b"Agent Architecture Lab Replay", body)
 

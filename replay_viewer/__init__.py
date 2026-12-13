@@ -4,7 +4,7 @@ import ipaddress
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 from shared_sdk.trace import load_trace
 
@@ -35,10 +35,13 @@ def _trace_file(directory, filename):
     return file
 
 
-def make_server(directory, port=8765):
+def make_server(directory, port=8765, workspace=None):
     directory = Path(directory).resolve(strict=True)
     if not directory.is_dir():
         raise ValueError("Expected a trace directory")
+    workspace = Path(workspace or Path(__file__).resolve().parents[1]).resolve(strict=True)
+    if not workspace.is_dir():
+        raise ValueError("Expected a workspace directory")
     host = str(ipaddress.IPv4Address(0x7f000001))
 
     class Handler(BaseHTTPRequestHandler):
@@ -65,6 +68,32 @@ def make_server(directory, port=8765):
                     self._json(500, {"error": f"Could not load personas: {exc}"})
                 else:
                     self._json(200, personas)
+            elif route == "/api/workspace/file":
+                query = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
+                paths = query.get("path", [])
+                if len(paths) != 1 or not paths[0]:
+                    self._json(400, {"error": "Expected one module path"})
+                    return
+                try:
+                    from agent_architecture_lab.module_map import analyze_modules
+
+                    relative_path = paths[0]
+                    modules = {node["path"] for node in analyze_modules(workspace)["nodes"]}
+                    if relative_path not in modules:
+                        self._json(404, {"error": "Module not found"})
+                        return
+                    file = (workspace / relative_path).resolve(strict=True)
+                    if not file.is_relative_to(workspace) or not file.is_file():
+                        self._json(404, {"error": "Module not found"})
+                        return
+                    if file.stat().st_size > 256 * 1024:
+                        self._json(413, {"error": "Module exceeds the 256 KiB read limit"})
+                        return
+                    source = file.read_text(encoding="utf-8")
+                except (ImportError, OSError, UnicodeError, ValueError) as exc:
+                    self._json(404, {"error": str(exc) or "Module not found"})
+                else:
+                    self._json(200, {"path": relative_path, "source": source})
             elif route == "/api/traces":
                 self._json(200, list(_traces(directory)))
             elif route.startswith("/api/traces/"):
@@ -110,7 +139,7 @@ def make_server(directory, port=8765):
                         payload.get("task"), payload.get("persona_names"),
                         context=payload.get("context"), timeout=payload.get("timeout", 30),
                         max_tool_calls=payload.get("max_tool_calls", 10),
-                        workspace=Path(__file__).resolve().parents[1],
+                        workspace=workspace,
                         output_dir=directory / "comparisons",
                     )
                     write_report(report, directory / "comparisons")
@@ -143,7 +172,7 @@ def make_server(directory, port=8765):
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Content-Security-Policy",
                              "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
-                             "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")
+                             "img-src data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")
             self.end_headers()
             self.wfile.write(body)
 

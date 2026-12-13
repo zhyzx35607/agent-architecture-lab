@@ -50,10 +50,10 @@ python -m agent_architecture_lab.agent_comparison run \
 
 ```console
 mkdir -p traces
-python -m replay_viewer --traces ./traces
+python -m replay_viewer --traces ./traces --workspace ./my-local-project
 ```
 
-打开 `http://127.0.0.1:8765/` 查看比较工作区，或打开 `/replay` 查看轨迹。浏览器报告和生成文件保存在 `traces/comparisons/`。确定性适配器和仓库检查示例见 [人设比较说明](agent_architecture_lab/agent_comparison/WALKTHROUGH.md)。
+将 `./my-local-project` 替换为要分析的本地项目目录。打开 `http://127.0.0.1:8765/` 查看比较工作区，或打开 `/replay` 查看轨迹。每次比较都会扫描配置工作区中的 Python 本地模块导入关系；报告及 JSON、Markdown 导出均包含关系数据。点击关系图节点可查看对应文件源码；在同一工作区重新运行比较会刷新关系图，没有边时页面会显示明确提示。浏览器报告和生成文件保存在 `traces/comparisons/`。确定性适配器和仓库检查示例见 [人设比较说明](agent_architecture_lab/agent_comparison/WALKTHROUGH.md)。
 
 ## Workflow Studio
 

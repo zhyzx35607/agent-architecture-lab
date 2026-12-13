@@ -11,6 +11,8 @@ import sys
 import time
 import uuid
 
+from agent_architecture_lab.module_map import analyze_modules
+
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_PERSONA_DIR = Path(__file__).with_name("personas")
 _NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
@@ -285,6 +287,7 @@ def run_comparison(task, persona_names, context=None, timeout=30, max_tool_calls
         "limits": {"timeout_seconds": timeout, "max_tool_calls_per_agent": max_tool_calls},
         "winner_note": "",
         "agents": agents,
+        "module_map": analyze_modules(root),
     }
 
 
@@ -292,6 +295,27 @@ def export_markdown(report):
     """Render a comparison report as portable Markdown."""
     lines = ["# Agent comparison", "", f"Comparison ID: `{report['id']}`", "",
              "## Shared task", "", report["task"], ""]
+    module_map = report.get("module_map")
+    if isinstance(module_map, dict):
+        nodes = module_map.get("nodes", [])
+        edges = module_map.get("edges", [])
+        lines.extend(["## Python 模块关系", ""])
+        if nodes:
+            lines.extend(["### 模块", ""])
+            lines.extend(f"- `{node['id']}` — `{node['path']}`" for node in nodes)
+            lines.append("")
+        if edges:
+            lines.extend(["### 本地导入关系", ""])
+            lines.extend(
+                f"- `{edge['source']}` → `{edge['target']}`（第 {edge['line']} 行）"
+                for edge in edges
+            )
+        else:
+            lines.append("未发现项目内 Python 模块导入关系。")
+        if module_map.get("skipped"):
+            lines.extend(["", "未能解析的文件：", ""])
+            lines.extend(f"- `{path}`" for path in module_map["skipped"])
+        lines.append("")
     if report.get("context"):
         lines.extend(["## Shared context", "", report["context"], ""])
     if report.get("winner_note"):

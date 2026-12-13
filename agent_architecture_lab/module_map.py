@@ -1,0 +1,129 @@
+import ast
+import os
+import tokenize
+from pathlib import Path
+
+
+_IGNORED_DIRECTORIES = {
+    "__pycache__",
+    "build",
+    "bower_components",
+    "deps",
+    "dependencies",
+    "dist",
+    "dist-packages",
+    "env",
+    "node_modules",
+    "site-packages",
+    "third-party",
+    "third_party",
+    "vendor",
+    "vendors",
+    "venv",
+    "virtualenv",
+}
+
+
+def analyze_modules(root: Path) -> dict:
+    root = Path(root)
+    if root.is_symlink() or not root.is_dir():
+        return {"nodes": [], "edges": [], "skipped": []}
+
+    root = root.absolute()
+    records = []
+    skipped = []
+
+    for directory, directories, filenames in os.walk(root, topdown=True, followlinks=False):
+        directory_path = Path(directory)
+        directories[:] = sorted(
+            name
+            for name in directories
+            if not name.startswith(".")
+            and name.lower() not in _IGNORED_DIRECTORIES
+            and not (directory_path / name).is_symlink()
+        )
+
+        for filename in sorted(filenames):
+            if not filename.endswith(".py"):
+                continue
+
+            file_path = directory_path / filename
+            if file_path.is_symlink():
+                continue
+
+            relative_path = file_path.relative_to(root).as_posix()
+            path_parts = list(Path(relative_path).parts)
+            if path_parts and path_parts[0] == "src":
+                path_parts = path_parts[1:]
+
+            is_package = filename == "__init__.py"
+            if is_package:
+                path_parts = path_parts[:-1]
+            else:
+                path_parts[-1] = Path(path_parts[-1]).stem
+
+            is_root_package = is_package and not path_parts
+            module_id = ".".join(path_parts) or "__init__"
+
+            try:
+                with tokenize.open(file_path) as source_file:
+                    source = source_file.read()
+                tree = ast.parse(source)
+            except (OSError, SyntaxError, UnicodeError):
+                skipped.append(relative_path)
+                continue
+
+            records.append((module_id, relative_path, tree, is_package, is_root_package))
+
+    records.sort(key=lambda record: (record[0], record[1]))
+    modules = {}
+    for record in records:
+        modules.setdefault(record[0], record)
+
+    edges = {}
+
+    def add_edge(source: str, target: str, line: int) -> None:
+        if target in modules:
+            key = (source, target)
+            edges[key] = min(line, edges.get(key, line))
+
+    for source, _, tree, is_package, is_root_package in modules.values():
+        if is_root_package:
+            package_parts = []
+        elif is_package:
+            package_parts = source.split(".")
+        else:
+            package_parts = source.split(".")[:-1]
+
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    add_edge(source, alias.name, node.lineno)
+            elif isinstance(node, ast.ImportFrom):
+                if node.level:
+                    if node.level > len(package_parts) + int(is_root_package):
+                        continue
+                    prefix_length = len(package_parts) - node.level + 1
+                    base_parts = package_parts[:max(prefix_length, 0)]
+                else:
+                    base_parts = []
+
+                if node.module:
+                    base_parts.extend(node.module.split("."))
+                base = ".".join(base_parts)
+
+                for alias in node.names:
+                    child_parts = base_parts + ([alias.name] if alias.name != "*" else [])
+                    child = ".".join(child_parts)
+                    target = child if child in modules else base
+                    add_edge(source, target, node.lineno)
+
+    nodes = [
+        {"id": module_id, "path": record[1]}
+        for module_id, record in sorted(modules.items())
+    ]
+    edge_list = [
+        {"source": source, "target": target, "line": line}
+        for (source, target), line in sorted(edges.items())
+    ]
+    return {"nodes": nodes, "edges": edge_list, "skipped": sorted(skipped)}

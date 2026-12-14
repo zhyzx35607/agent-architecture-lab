@@ -96,14 +96,35 @@ python -m agent_architecture_lab.agent_comparison run \
   --mermaid-output comparisons/module-map.mmd
 ```
 
-报告保存在 `comparisons/<id>.json` 与 `comparisons/<id>.md`，人设生成文件位于 `comparisons/<id>/<persona>/`。添加 `--json` 可将完整报告输出到标准输出，`--mermaid-output` 会将 Python 模块关系图保存为 Mermaid 文件。浏览器工作区的“导出 Mermaid”按钮也可下载该图。若要打开浏览器工作区，可单独启动回放服务器：
+报告保存在 `comparisons/<id>.json` 与 `comparisons/<id>.md`，人设生成文件位于 `comparisons/<id>/<persona>/`。添加 `--json` 可将完整报告输出到标准输出。可单独启动回放服务器来打开浏览器工作区。
 
 ```console
 mkdir -p traces
-python -m replay_viewer --traces ./traces --workspace ./my-local-project
+python -m replay_viewer --traces ./traces --workspace .
 ```
 
-将 `./my-local-project` 替换为要分析的本地项目目录。打开 `http://127.0.0.1:8765/` 查看比较工作区，或打开 `/replay` 查看轨迹。每次比较都会扫描配置工作区中的 Python 本地模块导入关系；报告及 JSON、Markdown 导出均包含关系数据。点击关系图节点可查看对应文件源码；在同一工作区重新运行比较会刷新关系图，没有边时页面会显示明确提示。浏览器报告和生成文件保存在 `traces/comparisons/`。确定性适配器和仓库检查示例见 [人设比较说明](agent_architecture_lab/agent_comparison/WALKTHROUGH.md)。
+从仓库根目录运行时，`--workspace .` 指向当前仓库。分析其他目录时，将 `.` 替换为目标项目路径。打开 `http://127.0.0.1:8765/comparison`，选择 `architecture_mapper` 和 `code_scout`，沿用上面的任务和上下文，点击“运行比较”。浏览器报告和生成文件保存在 `traces/comparisons/`。每次比较都会扫描工作区内 Python 模块的本地导入关系，结果包含在报告及其 JSON 和 Markdown 导出中。点击关系图节点可查看对应文件源码。在同一工作区重新运行比较会刷新关系图。没有导入边时，页面会显示提示。打开 `/replay` 可查看轨迹。确定性适配器和仓库检查示例见 [人设比较说明](agent_architecture_lab/agent_comparison/WALKTHROUGH.md)。
+
+### 导出 Python 模块关系图为 Mermaid
+
+上面的 CLI 示例通过 `--mermaid-output` 将关系图写入 `comparisons/module-map.mmd`。在浏览器工作区运行比较后，点击“导出 Mermaid”可下载当前报告的 `agent-comparison.mmd`。两处导出都使用报告的 `module_map`，生成可直接粘贴到 Mermaid 编辑器或文档中的 `flowchart TD` 文本。
+
+节点标签包含模块名和相对文件路径。节点和本地导入边以稳定顺序输出，便于重复比较。无法读取或解析的 Python 文件记录在报告的 `module_map.skipped` 中。
+
+烟测会在临时目录创建样例项目，通过真实 CLI 和 HTTP 入口运行比较，检查节点、导入边及已保存的报告，再使用 Mermaid 12.4.1 和 Chromium 将导出文件渲染为 SVG。确保 Node.js 22.12.0 或更高版本及 npm 可用，再从仓库根目录安装 Playwright 和 Chromium。
+
+```console
+python -m pip install playwright
+python -m playwright install chromium
+```
+
+安装 Playwright 和 Chromium 需要访问 pip 软件源和 Playwright 浏览器下载源。若 Linux 缺少 Chromium 的系统依赖，安装浏览器时加上 `--with-deps`。从仓库根目录运行烟测时，脚本会从 npm 软件源下载 Mermaid 12.4.1 的浏览器模块。样例项目、Mermaid 包和 npm 缓存都存放在临时目录，Chromium 则保存在 Playwright 浏览器缓存中。
+
+```console
+python scripts/smoke_mermaid_export.py
+```
+
+成功时终端显示 `Mermaid 导出烟测通过` 开头的信息，进程退出码为 `0`。如使用自定义浏览器缓存目录，可在安装 Chromium 和运行烟测时设置相同的 `PLAYWRIGHT_BROWSERS_PATH`。也可通过 `CHROME_BIN` 指定已安装的 Chromium 可执行文件。
 
 ## 同一任务比较两种架构
 

@@ -12,27 +12,19 @@ from playwright.sync_api import expect, sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from replay_viewer import make_server
-
-
-def find_browser():
-    if os.environ.get("CHROME_BIN"):
-        return os.environ["CHROME_BIN"]
-    cache = Path(os.environ.get("PLAYWRIGHT_BROWSERS_PATH", Path.home() / ".cache" / "ms-playwright"))
-    for pattern in ("chromium-*/chrome-linux*/chrome", "chromium-*/chrome-win*/chrome.exe"):
-        for browser in sorted(cache.glob(pattern), reverse=True):
-            if browser.is_file():
-                return browser
-    raise RuntimeError("未找到 Chromium，请设置 CHROME_BIN 或 PLAYWRIGHT_BROWSERS_PATH")
+from scripts.smoke_mermaid_export import check_mermaid, collect_browser_errors
 
 
 def compare(page, button):
-    with page.expect_response("**/api/comparison/run", timeout=40000):
+    with page.expect_response("**/api/comparison/run", timeout=40000) as response:
         page.locator(button).click()
+    assert response.value.ok, response.value.text()
     expect(page.locator("#status.ok")).to_be_visible()
     expect(page.locator("#agents .agent-card")).to_have_count(2)
     expect(page.locator("#module-file-viewer")).to_be_hidden()
     expect(page.locator("#module-source")).to_be_empty()
     expect(page.locator(".module-node")).to_have_count(3)
+    return response.value.json()["module_map"]
 
 
 def check_cycle(page, dependency):
@@ -49,10 +41,7 @@ def check_cycle(page, dependency):
 
 
 def verify(page, url, package):
-    errors = []
-    page.on("console", lambda msg: errors.append(f"console.error: {msg.text}") if msg.type == "error" else None)
-    page.on("pageerror", lambda error: errors.append(f"pageerror: {error}"))
-    page.on("response", lambda res: errors.append(f"HTTP {res.status}: {res.url}") if res.status >= 500 else None)
+    errors = collect_browser_errors(page)
     page.goto(url)
     expect(page).to_have_url(url)
     expect(page.locator("#personas input:checked")).to_have_count(2)
@@ -68,7 +57,7 @@ def verify(page, url, package):
     offers = prices.rename(package / "offers.py")
     checkout.write_text("from .offers import PRICE\n", encoding="utf-8")
     offers.write_text('import shop.checkout\nPRICE = "offers"\n', encoding="utf-8")
-    compare(page, "#rerun")
+    module_map = compare(page, "#rerun")
     expect(page.locator('[data-module-id="shop.prices"]')).to_have_count(0)
     check_cycle(page, "offers")
 
@@ -80,6 +69,15 @@ def verify(page, url, package):
         if extension == "json":
             assert len(json.loads(content)["module_map"]["edges"]) == 2
         assert "shop.offers" in content and "shop.prices" not in content
+
+    with page.expect_download() as download:
+        with page.expect_response("**/api/comparison/export/mermaid") as response:
+            page.locator("#export-mermaid").click()
+        assert response.value.ok, response.value.text()
+    assert download.value.suggested_filename == "agent-comparison.mmd"
+    content = download.value.path().read_text(encoding="utf-8")
+    assert content == response.value.text()
+    check_mermaid(content, module_map)
 
     checkout.write_text("import math\n", encoding="utf-8")
     offers.write_text("PRICE = 1\n", encoding="utf-8")
@@ -105,12 +103,17 @@ def main():
             try:
                 host, port = server.server_address
                 env = dict(os.environ, HOME=str(root), USERPROFILE=str(root))
-                with playwright.chromium.launch(executable_path=find_browser(), env=env) as browser:
+                with playwright.chromium.launch(
+                    executable_path=os.environ.get("CHROME_BIN") or None,
+                    env=env,
+                ) as browser:
                     verify(browser.new_page(), f"http://{host}:{port}/comparison", package)
             finally:
                 server.shutdown()
                 thread.join(timeout=5)
-    print("模块关系图烟测通过：真实比较、双向导入、源码定位、改名重跑、空状态与报告下载。")
+                assert not thread.is_alive(), "HTTP server did not stop"
+    print("模块关系图烟测通过。已验证真实比较、双向导入、源码定位、改名重跑、空状态与 JSON、Markdown、Mermaid 下载。")
+    print("console.error、pageerror 和 HTTP 5xx 均为 0。")
 
 
 if __name__ == "__main__":

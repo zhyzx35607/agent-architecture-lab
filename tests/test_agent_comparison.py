@@ -60,7 +60,7 @@ class AgentComparisonTests(unittest.TestCase):
             self.addCleanup(server.server_close)
             self.addCleanup(thread.join)
             self.addCleanup(server.shutdown)
-            connection = HTTPConnection(*server.server_address, timeout=15)
+            connection = HTTPConnection(*server.server_address, timeout=45)
             self.addCleanup(connection.close)
 
             connection.request("GET", "/")

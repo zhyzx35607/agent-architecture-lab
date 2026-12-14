@@ -8,6 +8,8 @@
 
 八个原型的演示使用本地数据或模拟数据，只依赖 Python 标准库，可在没有模型密钥的环境中离线运行。Workflow Studio 另需安装 YAML 依赖。配置 OpenAI 兼容服务后可执行模型步骤，模型调用需要网络并可能产生服务费用。
 
+本文中的离线示例和本地冒烟检查不会连接真实的 OpenAI 兼容服务，因此不能验证外部模型服务的连通性、响应或实际费用。需要网络的模型调用和外部服务行为，应在相应服务环境中单独验证。
+
 ## 功能一览
 
 | 项目 | 架构主题 | 主要能力 |
@@ -41,10 +43,10 @@ python --version
 安装好 Python 3.12 后即可运行统一的离线冒烟检查，无需安装第三方包或配置 API 密钥。
 
 ```console
-python scripts/smoke_offline_demos_recovery.py
+python scripts/smoke_offline_demos_recovery.py --output-dir results/offline-demos
 ```
 
-命令会逐个运行八个原型，核对预期输出与轨迹内容。预期终端逐项显示 `PASS`，最后显示 `Offline demos passed: 8/8`，进程退出码为 `0`。每个原型的 `stdout.txt`、`stderr.txt` 和 `trace.json` 保存在其同名子目录，根部生成 `summary.json`。默认结果保存在系统临时目录下新建的 `offline-demos-recovery-*` 子目录中。结束时请查看终端中 `Artifacts saved to` 后显示的绝对路径。可通过 `--output-dir results/offline-demos` 指定其他保存目录。
+命令会逐个运行八个原型，核对预期输出与轨迹内容，无需安装第三方包或配置 API 密钥。预期终端逐项显示 `PASS`，最后显示 `Offline demos passed: 8/8`，进程退出码为 `0`。本例将结果保存在仓库根目录下的 `results/offline-demos/`：每个原型的 `stdout.txt`、`stderr.txt` 和 `trace.json` 位于对应架构子目录，汇总文件为 `results/offline-demos/summary.json`。终端中的 `Artifacts saved to` 行也会显示本次结果目录的绝对路径。省略 `--output-dir` 时，结果会保留在系统临时目录下新建的 `offline-demos-recovery-*` 子目录中。
 
 还可通过 `--timeout SECONDS` 设置每个演示的运行超时，默认值为 60 秒。
 

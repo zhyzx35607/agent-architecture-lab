@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>架构方案并排比较</title>
+<style>
+:root{color-scheme:light;--ink:#172521;--muted:#61716b;--line:#d7e1dc;--paper:#fff;--canvas:#f3f6f4;--green:#166b54;--mint:#e2f3ec;--red:#a33e43;--gold:#8a5b13}
+*{box-sizing:border-box}body{margin:0;background:var(--canvas);color:var(--ink);font:15px/1.5 "DM Sans",system-ui,sans-serif}button,select{font:inherit;color:inherit}button{border:1px solid var(--line);background:var(--paper);border-radius:7px;padding:8px 12px;cursor:pointer}button:hover{border-color:#9ab6a9}button:disabled{opacity:.55;cursor:wait}button:focus-visible,select:focus-visible{outline:3px solid #8dcab2;outline-offset:1px}header{background:#132c25;color:white;padding:18px clamp(18px,4vw,50px);display:flex;align-items:center;justify-content:space-between;gap:20px}header h1{font-size:22px;margin:0;font-weight:650;letter-spacing:-.02em}header p{color:#bdcec6;margin:3px 0 0;font-size:13px}header a{color:#d2f0e1;text-decoration:none;border-bottom:1px solid #769d8c;font-size:13px;white-space:nowrap}main{max-width:1440px;margin:auto;padding:22px clamp(14px,3vw,38px) 44px}.panel{background:var(--paper);border:1px solid var(--line);border-radius:11px;padding:17px;margin-bottom:15px}.panel-head{display:flex;align-items:end;justify-content:space-between;gap:15px;margin-bottom:14px}.panel h2{font-size:17px;margin:0}.muted{color:var(--muted);font-size:13px}.panel-head p{margin:4px 0 0;font-size:13px;color:var(--muted)}.toolbar{display:grid;grid-template-columns:minmax(220px,1fr) minmax(220px,1fr) auto;gap:12px;align-items:end}.toolbar label{display:grid;gap:5px;font-size:12px;color:var(--muted);font-weight:650}.toolbar select{width:100%;min-width:0;border:1px solid var(--line);background:#fff;border-radius:6px;padding:9px 10px}.primary{background:var(--green);color:white;border-color:var(--green);font-weight:650;padding:9px 18px}.status{min-height:20px;color:var(--muted);font-size:13px;margin:10px 0 0}.status.error{color:var(--red)}.architecture-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(235px,1fr));gap:10px}.architecture-card{display:flex;flex-direction:column;gap:9px;border:1px solid var(--line);border-radius:9px;padding:13px;background:#fcfdfc}.architecture-card h3{font-size:14px;margin:0}.architecture-card p{font-size:13px;color:var(--muted);margin:0;flex:1}.architecture-card code{font:11px "IBM Plex Mono",ui-monospace,monospace;color:var(--muted);overflow-wrap:anywhere}.architecture-actions{display:flex;gap:7px}.architecture-actions button{font-size:12px;padding:6px 9px}.results{display:grid;gap:13px}.pair-head{display:grid;grid-template-columns:1fr 1fr;gap:12px}.architecture-summary{background:#fff;border:1px solid var(--line);border-top:3px solid var(--green);border-radius:9px;padding:14px}.architecture-summary h2{font-size:16px;margin:0 0 5px}.architecture-summary code{font:11px "IBM Plex Mono",ui-monospace,monospace;color:var(--muted)}.architecture-summary p{margin:8px 0 0;color:#40534a;white-space:pre-wrap}.source-files{margin:10px 0 0;padding:9px 10px;background:#f5f8f6;border-radius:7px;font-size:12px}.source-files summary{cursor:pointer;font-weight:650}.source-files ul{margin:8px 0 0;padding-left:19px}.source-files li{margin:3px 0;overflow-wrap:anywhere}.group{border:1px solid var(--line);border-radius:9px;overflow:hidden}.group h3{font-size:13px;background:#f5f8f6;padding:9px 12px;margin:0;border-bottom:1px solid var(--line)}.group-values{display:grid;grid-template-columns:1fr 1fr}.group-value{min-width:0;padding:12px;white-space:pre-wrap;overflow-wrap:anywhere}.group-value+ .group-value{border-left:1px solid var(--line)}.group-value.changed{background:#fffaf0}.group-value ul{margin:0;padding-left:19px}.group-value li+li{margin-top:5px}.group-value pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.55 "IBM Plex Mono",ui-monospace,monospace}.empty{border:1px dashed #bdcbc3;border-radius:8px;padding:22px;color:var(--muted);text-align:center}.hidden{display:none!important}@media(max-width:700px){header{align-items:flex-start;flex-direction:column;gap:8px}.toolbar{grid-template-columns:1fr}.pair-head,.group-values{grid-template-columns:1fr}.group-value+.group-value{border-left:0;border-top:1px solid var(--line)}.panel-head{align-items:flex-start;flex-direction:column}}
+</style>
+<header>
+  <div><h1>架构方案并排比较</h1><p>查看仓库中的组件、控制流、记忆、工具和来源文件。</p></div>
+  <a href="/">返回工作流工作台</a>
+</header>
+<main>
+  <section class="panel" aria-labelledby="compare-heading">
+    <div class="panel-head"><div><h2 id="compare-heading">选择两个方案</h2><p>方案信息来自仓库架构资料。</p></div></div>
+    <div class="toolbar">
+      <label>方案一<select id="first" aria-label="选择第一个架构方案"><option value="">正在载入方案…</option></select></label>
+      <label>方案二<select id="second" aria-label="选择第二个架构方案"><option value="">正在载入方案…</option></select></label>
+      <button id="compare" type="button" class="primary">比较方案</button>
+    </div>
+    <p id="status" class="status" role="status" aria-live="polite"></p>
+  </section>
+  <section class="panel" aria-labelledby="catalog-heading">
+    <div class="panel-head"><div><h2 id="catalog-heading">方案目录</h2><p>可直接将任一方案放入比较栏。</p></div></div>
+    <div id="architecture-list" class="architecture-grid"><div class="empty">正在载入架构方案…</div></div>
+  </section>
+  <section id="results-section" class="results" aria-label="架构方案比较结果" hidden>
+    <div id="pair-head" class="pair-head"></div>
+    <div id="differences"></div>
+  </section>
+</main>
+<script>
+"use strict";
+const byId = id => document.getElementById(id);
+let architectures = [];
+let activeRequest = 0;
+
+function status(message, kind = "") {
+  const node = byId("status");
+  node.textContent = message;
+  node.className = "status" + (kind ? " " + kind : "");
+}
+
+async function requestJson(url) {
+  const response = await fetch(url);
+  const value = await response.json();
+  if (!response.ok) throw new Error(value.error || "请求失败");
+  return value;
+}
+
+function fillSelectors() {
+  for (const id of ["first", "second"]) {
+    const select = byId(id);
+    select.replaceChildren(new Option("选择架构方案", ""));
+    for (const architecture of architectures) {
+      select.add(new Option(architecture.name, architecture.id));
+    }
+  }
+  if (architectures.length > 0) byId("first").value = architectures[0].id;
+  if (architectures.length > 1) byId("second").value = architectures[1].id;
+}
+
+function renderArchitectureList() {
+  const list = byId("architecture-list");
+  list.replaceChildren();
+  if (!architectures.length) {
+    list.innerHTML = '<div class="empty">仓库中没有可比较的架构方案。</div>';
+    return;
+  }
+  for (const architecture of architectures) {
+    const card = document.createElement("article");
+    card.className = "architecture-card";
+    const title = document.createElement("h3");
+    title.textContent = architecture.name;
+    const identifier = document.createElement("code");
+    identifier.textContent = architecture.id;
+    const summary = document.createElement("p");
+    summary.textContent = architecture.summary || "暂无方案摘要。";
+    const actions = document.createElement("div");
+    actions.className = "architecture-actions";
+    for (const [side, label] of [["first", "设为方案一"], ["second", "设为方案二"]]) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = label;
+      button.addEventListener("click", () => {
+        byId(side).value = architecture.id;
+        if (byId("first").value && byId("second").value) compareArchitectures();
+      });
+      actions.append(button);
+    }
+    card.append(title, identifier, summary, actions);
+    list.append(card);
+  }
+}
+
+function displayValue(value) {
+  if (value === undefined || value === null || value === "") return "暂无资料。";
+  if (Array.isArray(value)) {
+    if (!value.length) return "暂无资料。";
+    const list = document.createElement("ul");
+    for (const item of value) {
+      const entry = document.createElement("li");
+      entry.textContent = typeof item === "string" ? item : JSON.stringify(item, null, 2);
+      list.append(entry);
+    }
+    return list;
+  }
+  if (typeof value === "object") {
+    const pre = document.createElement("pre");
+    pre.textContent = JSON.stringify(value, null, 2);
+    return pre;
+  }
+  return String(value);
+}
+
+function sourceList(architecture) {
+  const details = document.createElement("details");
+  details.className = "source-files";
+  const summary = document.createElement("summary");
+  const files = architecture.source_files || architecture.sources || [];
+  const entries = Array.isArray(files) ? files : [files];
+  summary.textContent = `来源文件（${entries.length}）`;
+  details.append(summary);
+  if (entries.length) {
+    const list = document.createElement("ul");
+    for (const file of entries) {
+      const item = document.createElement("li");
+      item.textContent = typeof file === "string" ? file : JSON.stringify(file, null, 2);
+      list.append(item);
+    }
+    details.append(list);
+  }
+  return details;
+}
+
+function renderComparison(comparison) {
+  const section = byId("results-section");
+  const head = byId("pair-head");
+  const differences = byId("differences");
+  head.replaceChildren();
+  differences.replaceChildren();
+  for (const architecture of [comparison.first, comparison.second]) {
+    const card = document.createElement("article");
+    card.className = "architecture-summary";
+    const title = document.createElement("h2");
+    title.textContent = architecture.name;
+    const identifier = document.createElement("code");
+    identifier.textContent = architecture.id;
+    const summary = document.createElement("p");
+    summary.textContent = architecture.summary || "暂无方案摘要。";
+    card.append(title, identifier, summary, sourceList(architecture));
+    head.append(card);
+  }
+  for (const group of comparison.differences || []) {
+    const panel = document.createElement("section");
+    panel.className = "group";
+    const title = document.createElement("h3");
+    title.textContent = group.label || group.key;
+    const values = document.createElement("div");
+    values.className = "group-values";
+    const firstText = JSON.stringify(group.first ?? null);
+    const secondText = JSON.stringify(group.second ?? null);
+    const changed = group.changed === undefined ? firstText !== secondText : Boolean(group.changed);
+    for (const value of [group.first, group.second]) {
+      const cell = document.createElement("div");
+      cell.className = "group-value" + (changed ? " changed" : "");
+      const content = displayValue(value);
+      if (content instanceof Node) cell.append(content);
+      else cell.textContent = content;
+      values.append(cell);
+    }
+    panel.append(title, values);
+    differences.append(panel);
+  }
+  section.hidden = false;
+}
+
+async function compareArchitectures() {
+  const first = byId("first").value;
+  const second = byId("second").value;
+  if (!first || !second) {
+    status("请选择两个架构方案。", "error");
+    return;
+  }
+  if (first === second) {
+    status("请选择两个不同的架构方案。", "error");
+    return;
+  }
+  const request = ++activeRequest;
+  byId("compare").disabled = true;
+  status("正在比较方案…");
+  try {
+    const params = new URLSearchParams({first, second});
+    const comparison = await requestJson("/api/architectures/compare?" + params);
+    if (request !== activeRequest) return;
+    renderComparison(comparison);
+    status(`已比较 ${comparison.first.name} 与 ${comparison.second.name}。`);
+  } catch (error) {
+    if (request === activeRequest) status(error.message, "error");
+  } finally {
+    if (request === activeRequest) byId("compare").disabled = false;
+  }
+}
+
+async function initialize() {
+  try {
+    const response = await requestJson("/api/architectures");
+    architectures = Array.isArray(response) ? response : response.architectures || [];
+    fillSelectors();
+    renderArchitectureList();
+    byId("compare").addEventListener("click", compareArchitectures);
+    byId("first").addEventListener("change", () => {
+      if (byId("first").value && byId("second").value && byId("first").value !== byId("second").value) compareArchitectures();
+    });
+    byId("second").addEventListener("change", () => {
+      if (byId("first").value && byId("second").value && byId("first").value !== byId("second").value) compareArchitectures();
+    });
+    if (architectures.length > 1) await compareArchitectures();
+    else status("至少需要两个架构方案才能进行比较。", "error");
+  } catch (error) {
+    byId("architecture-list").innerHTML = '<div class="empty">无法载入架构方案。</div>';
+    status(error.message, "error");
+  }
+}
+
+initialize();
+</script>

@@ -57,12 +57,18 @@ from agent_architecture_lab.workflow_starters import (
 from agent_architecture_lab.workflow_templates import WorkflowTemplateStore
 from agent_architecture_lab.workflow_forms import WorkflowFormStore, map_inputs as map_form_inputs
 from agent_architecture_lab.workflow_favorites import WorkflowFavoritesStore
+from architecture_backend.comparison import (
+    compare_architectures,
+    get_architecture,
+    list_architectures,
+)
 from shared_sdk.openai_stdlib import OpenAIClient
 
 _HTML = Path(__file__).with_name("index.html")
 _CANVAS_HTML = Path(__file__).parents[1] / "agent_architecture_lab" / "workflow_canvas" / "index.html"
 _COMPARE_HTML = Path(__file__).parents[1] / "agent_architecture_lab" / "workflow_compare" / "index.html"
 _RUN_COMPARE_HTML = Path(__file__).parents[1] / "agent_architecture_lab" / "run_compare" / "index.html"
+_ARCHITECTURE_COMPARE_HTML = Path(__file__).with_name("architecture_compare.html")
 _FORM_HTML = Path(__file__).parents[1] / "agent_architecture_lab" / "workflow_forms" / "index.html"
 _FORM_EDITOR_JS = Path(__file__).parents[1] / "agent_architecture_lab" / "workflow_forms" / "editor.js"
 _RUN_COST_VIEW_JS = Path(__file__).parents[1] / "agent_architecture_lab" / "run_cost_view" / "view.js"
@@ -733,6 +739,8 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                 self._send(200, "text/html; charset=utf-8", _HTML.read_bytes())
             elif route.path == "/run-compare":
                 self._send(200, "text/html; charset=utf-8", _RUN_COMPARE_HTML.read_bytes())
+            elif route.path == "/architecture-compare":
+                self._send(200, "text/html; charset=utf-8", _ARCHITECTURE_COMPARE_HTML.read_bytes())
             elif route.path == "/compare":
                 self._send(200, "text/html; charset=utf-8", _COMPARE_HTML.read_bytes())
             elif route.path == "/canvas":
@@ -906,6 +914,29 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                 self._json(200, full_run_history())
             elif route.path == "/api/run-comparison":
                 self._get_run_comparison(route.query)
+            elif route.path == "/api/architectures":
+                self._json(200, list_architectures())
+            elif route.path == "/api/architectures/compare":
+                parameters = parse_qs(route.query)
+                first = parameters.get("first", [""])[0]
+                second = parameters.get("second", [""])[0]
+                if not first or not second:
+                    self._json(400, {"error": "请提供两个架构方案编号"})
+                else:
+                    try:
+                        comparison = compare_architectures(first, second)
+                    except ValueError as exc:
+                        self._json(404, {"error": str(exc)})
+                    else:
+                        self._json(200, comparison)
+            elif route.path.startswith("/api/architectures/"):
+                identifier = unquote(route.path.removeprefix("/api/architectures/"))
+                try:
+                    architecture = get_architecture(identifier)
+                except ValueError as exc:
+                    self._json(404, {"error": str(exc)})
+                else:
+                    self._json(200, architecture)
             elif route.path.startswith("/api/workflows/"):
                 self._get_workflow(unquote(route.path.removeprefix("/api/workflows/")))
             elif route.path == "/api/workflow-comparisons":

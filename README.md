@@ -82,6 +82,7 @@ python -m workflow_studio serve
 | 示例 | 入口 | 预期结果 |
 | --- | --- | --- |
 | 八个架构原型 | [离线快速体验](#运行八个离线原型) | 各原型的输出、事件轨迹和汇总结果 |
+| 并排比较架构方案 | [浏览器比较页](#并排比较架构方案) | 浏览器中查看两个方案的组件、控制流程、记忆机制和工具能力 |
 | 同一任务比较两种架构 | [文件整理示例](#同一任务比较两种架构) | 两套真实架构的整理产物、正确性与调用统计 |
 | 离线工单批处理 | [工作流](workflows/offline-ticket-triage.yaml)、[样例 CSV](workflow_studio/support-tickets.csv) | 每行工单的分类结果，运行方式见[CSV 批量运行](#已发布工作流与-csv-批量运行) |
 | 人工编辑通知 | [运行说明](examples/human_edit_step/README.md) | 暂停等待修改维护日期，继续后写出通知文件 |
@@ -114,20 +115,37 @@ python -m replay_viewer --traces ./traces --workspace ./my-local-project
 
 人设比较针对同一架构里的不同适配器；下面的命令则直接运行仓库现有的状态图和 Agent 交接入口，让它们处理同一批本地文件：
 
+在仓库根目录运行以下命令，可直接用脱敏样例完成一次比较：
+
+```console
+python3 scripts/compare_architectures.py
+```
+
+默认比较 `01-stategraph-agent` 与 `02-agent-handoff-runtime`，结果写入 `results/architecture-comparison/` 下按运行时间命名的新目录。要换成自己的文件，可将文件放入本地目录并指定 `--input-dir`，例如：
+
 ```console
 python3 scripts/compare_architectures.py \
-  --task local-file-sort \
-  --architectures 01-stategraph-agent 02-agent-handoff-runtime \
-  --input-dir examples/architecture_comparison/input \
+  --input-dir ./my-files \
   --output-dir results/architecture-comparison/my-run
 ```
 
-任务会把文件按扩展名归入 `markdown`、`table`、`text` 或 `other` 目录。比较器分别保存每个方案实际收到的输入副本、整理产物和 `stats.json`，并在 `comparison.json` 中记录两份输入摘要是否一致。终端以并列表格展示两方案的产物清单、完成状态、正确性、文件操作调用次数和实测耗时；完成与正确性是不同指标，耗时只供参考，不会自动选出胜者。该任务完全离线，不调用模型或付费服务；`model_calls` 明确记录为 `0`。脱敏样例的实际运行结果保存在 `examples/architecture_comparison/sample-run/`。
+示例中的 `./my-files` 应替换为包含待整理文件的目录。任务会把文件按扩展名归入 `markdown`、`table`、`text` 或 `other` 目录。比较器分别保存每个方案实际收到的输入副本、整理产物和 `stats.json`，并在 `comparison.json` 中记录两份输入摘要是否一致。终端以并列表格展示两方案的产物清单、完成状态、正确性、文件操作调用次数和实测耗时；完成与正确性是不同指标，耗时只供参考，不会自动选出胜者。该任务完全离线，不调用模型或付费服务；`model_calls` 明确记录为 `0`。脱敏样例的实际运行结果保存在 `examples/architecture_comparison/sample-run/`。
 
 运行端到端冒烟检查会调用这两个真实架构入口，在 `$TMPDIR` 中生成并清理本次结果，同时核对输入摘要、文件内容、工具调用次数及非零实测耗时：
 
 ```console
 bash scripts/smoke_architecture_comparison.sh
+```
+
+## 并排比较架构方案
+
+Workflow Studio 提供架构方案浏览器比较页，可从工作台导航中的“架构方案比较”打开，也可直接访问 `http://127.0.0.1:8766/architecture-compare`。此页面读取仓库记录的八个方案，选择两个不同方案后，可并排查看主要组件、控制流程、记忆机制和工具能力，并展开查看对应的来源文件。方案名称和概要来自根目录 README，详细说明及 Python 源文件来自各架构目录；修改这些资料后，比较页会读取更新后的内容。
+
+从仓库根目录安装 Workflow Studio 依赖并启动本地服务：
+
+```console
+python -m pip install -r workflow_studio/requirements.txt
+python -m workflow_studio serve
 ```
 
 ## Workflow Studio

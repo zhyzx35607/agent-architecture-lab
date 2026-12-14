@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 import sys
 
-from .core import load_personas, run_comparison, write_report
+from .core import export_mermaid, load_personas, run_comparison, write_report
 
 
 def main(argv=None):
@@ -21,6 +21,8 @@ def main(argv=None):
     run.add_argument("--timeout", type=float, default=30, help="每个人设的超时秒数")
     run.add_argument("--max-tool-calls", type=int, default=10, help="每个人设的工具调用上限")
     run.add_argument("--output-dir", type=Path, default=Path("comparison-runs"), help="报告输出目录")
+    run.add_argument("--mermaid-output", type=Path,
+                     help="将 Python 模块关系图导出到 Mermaid 文件")
     run.add_argument("--json", action="store_true", help="以 JSON 输出完整报告")
     args = parser.parse_args(argv)
     if args.command == "personas":
@@ -41,6 +43,12 @@ def main(argv=None):
             output_dir=args.output_dir,
         )
         json_path, markdown_path = write_report(report, args.output_dir)
+        mermaid_path = None
+        if args.mermaid_output:
+            mermaid_path = args.mermaid_output
+            mermaid_path.parent.mkdir(parents=True, exist_ok=True)
+            mermaid_path.write_text(export_mermaid(report["module_map"]), encoding="utf-8",
+                                    newline="\n")
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         print(f"comparison failed: {exc}", file=sys.stderr)
         return 2
@@ -75,6 +83,8 @@ def main(argv=None):
             print("未发现项目内 Python 模块导入关系。")
         print(f"JSON 报告：{json_path}")
         print(f"Markdown 报告：{markdown_path}")
+        if mermaid_path:
+            print(f"Mermaid 模块关系图：{mermaid_path}")
     return 0 if all(agent["status"] == "complete" for agent in report["agents"]) else 1
 
 

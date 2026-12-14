@@ -21,6 +21,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
+      - name: Set up Node.js for Mermaid export smoke
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - name: Install Workflow Studio YAML dependency
         run: python -m pip install -r workflow_studio/requirements.txt
       - name: Smoke test offline demo recovery
@@ -103,9 +107,24 @@ jobs:
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/playwright-browsers
       - name: Smoke test workflow favorites
         run: python scripts/smoke_workflow_favorites.py
+      - name: Smoke test architecture module map and Mermaid download
+        run: python scripts/smoke_module_map.py
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/playwright-browsers
+      - name: Smoke test architecture exports
+        run: python scripts/smoke_architecture_export.py --output-dir "${{ runner.temp }}/architecture-export"
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/playwright-browsers
       - name: Upload offline demo recovery evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: offline-demos-recovery-${{ matrix.os }}-python-${{ matrix.python-version }}
           path: ${{ runner.temp }}/offline-demos-recovery
+      - name: Upload architecture export evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: architecture-export-${{ matrix.os }}-python-${{ matrix.python-version }}
+          path: ${{ runner.temp }}/architecture-export
+          if-no-files-found: ignore

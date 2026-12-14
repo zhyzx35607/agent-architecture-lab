@@ -12,6 +12,7 @@ from playwright.sync_api import expect, sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from replay_viewer import make_server
+from scripts.smoke_mermaid_export import check_mermaid
 
 
 def find_browser():
@@ -26,13 +27,15 @@ def find_browser():
 
 
 def compare(page, button):
-    with page.expect_response("**/api/comparison/run", timeout=40000):
+    with page.expect_response("**/api/comparison/run", timeout=40000) as response:
         page.locator(button).click()
+    assert response.value.ok, response.value.text()
     expect(page.locator("#status.ok")).to_be_visible()
     expect(page.locator("#agents .agent-card")).to_have_count(2)
     expect(page.locator("#module-file-viewer")).to_be_hidden()
     expect(page.locator("#module-source")).to_be_empty()
     expect(page.locator(".module-node")).to_have_count(3)
+    return response.value.json()["module_map"]
 
 
 def check_cycle(page, dependency):
@@ -68,7 +71,7 @@ def verify(page, url, package):
     offers = prices.rename(package / "offers.py")
     checkout.write_text("from .offers import PRICE\n", encoding="utf-8")
     offers.write_text('import shop.checkout\nPRICE = "offers"\n', encoding="utf-8")
-    compare(page, "#rerun")
+    module_map = compare(page, "#rerun")
     expect(page.locator('[data-module-id="shop.prices"]')).to_have_count(0)
     check_cycle(page, "offers")
 
@@ -80,6 +83,15 @@ def verify(page, url, package):
         if extension == "json":
             assert len(json.loads(content)["module_map"]["edges"]) == 2
         assert "shop.offers" in content and "shop.prices" not in content
+
+    with page.expect_download() as download:
+        with page.expect_response("**/api/comparison/export/mermaid") as response:
+            page.locator("#export-mermaid").click()
+        assert response.value.ok, response.value.text()
+    assert download.value.suggested_filename == "agent-comparison.mmd"
+    content = download.value.path().read_text(encoding="utf-8")
+    assert content == response.value.text()
+    check_mermaid(content, module_map)
 
     checkout.write_text("import math\n", encoding="utf-8")
     offers.write_text("PRICE = 1\n", encoding="utf-8")
@@ -110,7 +122,7 @@ def main():
             finally:
                 server.shutdown()
                 thread.join(timeout=5)
-    print("模块关系图烟测通过：真实比较、双向导入、源码定位、改名重跑、空状态与报告下载。")
+    print("模块关系图烟测通过：真实比较、双向导入、源码定位、改名重跑、空状态与 JSON、Markdown、Mermaid 下载。")
 
 
 if __name__ == "__main__":

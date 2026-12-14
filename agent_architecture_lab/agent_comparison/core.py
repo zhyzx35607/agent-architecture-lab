@@ -291,6 +291,77 @@ def run_comparison(task, persona_names, context=None, timeout=30, max_tool_calls
     }
 
 
+def _mermaid_text(value):
+    """Escape a label value for a quoted Mermaid node label."""
+    return (" ".join(value.splitlines()).replace("&", "&amp;").replace("<", "&lt;")
+            .replace(">", "&gt;")
+            .replace('"', "&quot;"))
+
+
+def export_mermaid(report_or_module_map):
+    """Render a report's local module map as a Mermaid flowchart."""
+    if not isinstance(report_or_module_map, dict):
+        raise ValueError("Expected a comparison report or module map")
+
+    if "module_map" in report_or_module_map:
+        module_map = report_or_module_map["module_map"]
+        if module_map is None:
+            module_map = {}
+    elif any(key in report_or_module_map for key in ("nodes", "edges", "skipped")):
+        module_map = report_or_module_map
+    else:
+        module_map = {}
+
+    if not isinstance(module_map, dict):
+        raise ValueError("module_map must be an object")
+
+    nodes = module_map.get("nodes", [])
+    edges = module_map.get("edges", [])
+    if not isinstance(nodes, list) or not isinstance(edges, list):
+        raise ValueError("module_map nodes and edges must be lists")
+
+    normalized_nodes = []
+    identifiers = set()
+    for node in nodes:
+        if (not isinstance(node, dict) or not isinstance(node.get("id"), str)
+                or not isinstance(node.get("path"), str)):
+            raise ValueError("each module node must have string id and path fields")
+        module_id = node["id"]
+        if module_id in identifiers:
+            raise ValueError(f"duplicate module id: {module_id}")
+        identifiers.add(module_id)
+        normalized_nodes.append((module_id, node["path"]))
+    normalized_nodes.sort(key=lambda node: (node[0], node[1]))
+    node_ids = {
+        module_id: f"module_{index}"
+        for index, (module_id, _) in enumerate(normalized_nodes)
+    }
+
+    normalized_edges = []
+    for edge in edges:
+        if (not isinstance(edge, dict) or not isinstance(edge.get("source"), str)
+                or not isinstance(edge.get("target"), str)):
+            raise ValueError("each module edge must have string source and target fields")
+        source = edge["source"]
+        target = edge["target"]
+        line = edge.get("line", -1)
+        if type(line) is not int:
+            raise ValueError("module edge line must be an integer")
+        if source not in node_ids or target not in node_ids:
+            raise ValueError(f"module edge references an unknown node: {source} -> {target}")
+        normalized_edges.append((source, target, line))
+    normalized_edges.sort()
+
+    lines = ["flowchart TD"]
+    lines.extend(
+        f'    {node_ids[module_id]}["{_mermaid_text(module_id)}<br/>{_mermaid_text(path)}"]'
+        for module_id, path in normalized_nodes
+    )
+    lines.extend(f"    {node_ids[source]} --> {node_ids[target]}"
+                 for source, target, _ in normalized_edges)
+    return "\n".join(lines) + "\n"
+
+
 def export_markdown(report):
     """Render a comparison report as portable Markdown."""
     lines = ["# Agent comparison", "", f"Comparison ID: `{report['id']}`", "",

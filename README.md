@@ -99,7 +99,8 @@ python -m agent_architecture_lab.agent_comparison run \
   --task "检查仓库入口并总结各自职责。" \
   --personas architecture_mapper code_scout \
   --context "请给出维护者可核对的证据。" \
-  --workspace . --timeout 30 --max-tool-calls 10 --output-dir comparisons
+  --workspace . --timeout 30 --max-tool-calls 10 --output-dir comparisons \
+  --mermaid-output comparisons/comparison.mmd
 ```
 
 报告保存在 `comparisons/<id>.json` 与 `comparisons/<id>.md`，人设生成文件位于 `comparisons/<id>/<persona>/`。添加 `--json` 可将完整报告输出到标准输出。若要打开浏览器工作区，可单独启动回放服务器：
@@ -110,6 +111,56 @@ python -m replay_viewer --traces ./traces --workspace ./my-local-project
 ```
 
 将 `./my-local-project` 替换为要分析的本地项目目录。打开 `http://127.0.0.1:8765/` 查看比较工作区，或打开 `/replay` 查看轨迹。每次比较都会扫描配置工作区中的 Python 本地模块导入关系；报告及 JSON、Markdown 导出均包含关系数据。点击关系图节点可查看对应文件源码；在同一工作区重新运行比较会刷新关系图，没有边时页面会显示明确提示。浏览器报告和生成文件保存在 `traces/comparisons/`。确定性适配器和仓库检查示例见 [人设比较说明](agent_architecture_lab/agent_comparison/WALKTHROUGH.md)。
+
+### 导出 Python 模块关系图为 Mermaid
+
+上面的现有比较 CLI 通过 `--mermaid-output` 将关系图写入 `comparisons/comparison.mmd`，不需要额外的渲染依赖。在浏览器比较工作区运行比较后，点击“导出 Mermaid”可下载当前报告的 `agent-comparison.mmd`。两处导出均读取实际报告的 `module_map`，生成不带 Markdown 代码围栏的 `flowchart TD` 文本；节点标签含模块名和相对文件路径，节点及有向导入边按稳定顺序输出。无法读取或解析的 Python 文件记录在报告的 `module_map.skipped` 中。
+
+Windows PowerShell 使用同一 CLI；包含中文或空格的路径请加引号：
+
+```powershell
+py -3.12 -m agent_architecture_lab.agent_comparison run --task "检查仓库入口并总结各自职责。" --personas architecture_mapper code_scout --workspace . --output-dir ".\results\人设比较" --mermaid-output ".\results\人设比较\comparison.mmd"
+```
+
+#### 验证 CLI、HTTP 与真实 SVG 渲染
+
+从仓库根目录运行下面的冒烟检查，会在中文样例项目路径中调用真实 CLI 和 HTTP 比较、重复导出并核对报告，再使用 Mermaid 12.4.1 和本机 Chromium 将两份导出分别渲染成 SVG，逐项核对所有节点标签、全部有向边及箭头方向，并要求浏览器错误为零。此检查不调用模型或付费服务，但每次运行都需要访问 npm 软件源以获取渲染模块。
+
+渲染检查需要 Node.js 22.12.0 或更高版本（含 npm）、Python Playwright 和已安装的 Chromium。可用 `node --version`、`npm --version` 检查 Node.js 环境，再安装 Python 渲染依赖；已有可用 Chromium 时无需重复安装浏览器：
+
+```console
+python -m pip install playwright
+python -m playwright install chromium
+python scripts/smoke_architecture_export.py --output-dir results/architecture-export
+```
+
+安装 Playwright 和 Chromium 需要访问对应下载源；若 Linux 缺少 Chromium 系统依赖，可在安装浏览器时使用 `python -m playwright install --with-deps chromium`。冒烟脚本本身不会安装或更新浏览器，按 `CHROME_BIN`、`PLAYWRIGHT_BROWSERS_PATH`、`~/.cache/ms-playwright` 的顺序查找已安装的 Chromium。`CHROME_BIN` 应是可执行文件完整路径；自定义浏览器缓存时，安装与运行需使用相同的 `PLAYWRIGHT_BROWSERS_PATH`。浏览器从渲染临时目录启动并使用相对临时路径，避免 Linux 上过长的 `TMPDIR` 触发 Unix socket 路径长度限制。
+
+Windows PowerShell 可显式指定 Playwright 的浏览器缓存目录，然后运行同一检查：
+
+```powershell
+$env:PLAYWRIGHT_BROWSERS_PATH = Join-Path $env:LOCALAPPDATA "ms-playwright"
+py -3.12 -m pip install playwright
+py -3.12 -m playwright install chromium
+py -3.12 scripts/smoke_architecture_export.py --output-dir ".\results\架构导出"
+```
+
+成功时逐项显示 `PASS`，最后显示 `Mermaid 导出烟测通过`，退出码为 `0`；任何断言或依赖失败时退出码非零，并保留诊断信息。`scripts/smoke_mermaid_export.py` 是相同检查的兼容入口，也接受 `--output-dir`。
+
+示例产物保留在 `results/architecture-export/`（Windows 示例为 `results/架构导出/`）：`comparison.mmd` 是实际 HTTP 导出，`architecture.svg` 是它的真实渲染结果，`report.json` 是实际比较报告，`exports/shop-map.mmd` 与 `cli-architecture.svg` 保存 CLI 导出及渲染，另有 CLI 日志、原始 JSON/Markdown 报告、`render-results.json`、`browser-errors.json` 和 `summary.json`。终端 `Artifacts saved to` 行及主要文件列表给出可直接查看的绝对路径。省略 `--output-dir` 时，脚本通过 Python `tempfile` 创建并保留系统临时目录中的 `architecture-export-*` 产物目录，遵循有效的 `TMPDIR`、`TEMP`、`TMP` 等系统设置，不会在退出时删除产物。下载的 Mermaid 包、Node/npm 缓存及渲染临时文件另放临时目录，结束后清理，不写入仓库或用户的 npm 缓存。
+
+#### Windows 换行回归与验证记录
+
+2026 年 12 月 14 日，历史 Windows Python 3.12 作业 `49275546053 / 151604634297` 的公开错误注解指出：`python run_checks.py` 在 `test_modules_are_served_without_hiding_missing_files` 中失败，预期字节为 `b'export default {};\n'`，实际为 `b'export default {};\r\n'`。这是测试样例通过默认文本写入发生的平台换行转换，不是 HTTP 服务应当改写文件内容。修复为样例显式使用 UTF-8 和 LF；原有响应字节、MIME、缺失文件及 favicon 断言全部保留，并增加默认 CRLF 写入的回归验证。历史完整作业日志需要登录读取，此处不将公开注解或本地模拟称为完整 Windows 日志。
+
+本地 Python 3.12 验证结果（Windows CI 结果需另按提交 SHA 核对，不能用本地模拟替代）：
+
+| 命令或检查 | 修复前 | 修复后 |
+| --- | --- | --- |
+| 原测试在本地模拟 Windows 默认 CRLF 写入 | 1 项失败、1 项通过，退出码 1，复现相同字节差异 | 4 项通过，退出码 0 |
+| `python -m unittest discover -s tests -p test_smoke_mermaid_export.py -v` | 原测试未显式固定样例换行 | 原生与模拟 CRLF 两组共 4 项通过，退出码 0 |
+| `python run_checks.py` | 历史 Windows 作业退出码 1 | 本地 8 个原型及共享组件共 314 项测试通过，退出码 0 |
+| `python scripts/smoke_architecture_export.py` | 主分支缺少该入口 | 真实 CLI、HTTP 及两份 SVG 渲染通过，每图 5 个节点、2 条有向边，浏览器错误为 0 |
 
 ## 同一任务比较两种架构
 

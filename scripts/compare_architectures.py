@@ -230,7 +230,6 @@ def _parser() -> argparse.ArgumentParser:
     parser = ChineseArgumentParser(
         description="用同一份本地文件整理任务实跑两个现有 Agent 架构，并保存输入、产物和统计。",
     )
-    parser.add_argument("-h", "--help", action="help", help="显示此帮助信息并退出")
     parser.add_argument(
         "--task",
         choices=[TASK_NAME],

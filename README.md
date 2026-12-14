@@ -46,6 +46,12 @@ python --version
 python scripts/smoke_offline_demos_recovery.py --output-dir results/offline-demos
 ```
 
+Windows PowerShell 可在仓库根目录直接使用 Python Launcher 运行同一检查：
+
+```powershell
+py -3.12 scripts/smoke_offline_demos_recovery.py --output-dir results/offline-demos
+```
+
 命令会逐个运行八个原型，核对预期输出与轨迹内容，无需安装第三方包或配置 API 密钥。预期终端逐项显示 `PASS`，最后显示 `Offline demos passed: 8/8`，进程退出码为 `0`。本例将结果保存在仓库根目录下的 `results/offline-demos/`：每个原型的 `stdout.txt`、`stderr.txt` 和 `trace.json` 位于对应架构子目录，汇总文件为 `results/offline-demos/summary.json`。终端中的 `Artifacts saved to` 行也会显示本次结果目录的绝对路径。省略 `--output-dir` 时，结果会保留在系统临时目录下新建的 `offline-demos-recovery-*` 子目录中。
 
 还可通过 `--timeout SECONDS` 设置每个演示的运行超时，默认值为 60 秒。

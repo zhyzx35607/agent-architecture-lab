@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
-from tempfile import TemporaryDirectory
+from tempfile import TemporaryDirectory, gettempdir
 from threading import Thread
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -32,8 +32,7 @@ def main():
     if not SCRIPT.is_file():
         raise SystemExit(f"找不到浏览器烟测脚本：{SCRIPT}")
     os.environ.pop("OPENAI_API_KEY", None)
-    temporary_root = ROOT / ".tmp"
-    temporary_root.mkdir(exist_ok=True)
+    temporary_root = Path(gettempdir())
     with TemporaryDirectory(prefix="workflow-favorites-browser-", dir=temporary_root) as temporary:
         project = Path(temporary)
         workflows = project / "workflows"
@@ -48,6 +47,7 @@ def main():
         url = f"http://{host}:{port}"
         browser_env = os.environ.copy()
         browser_env.pop("OPENAI_API_KEY", None)
+        browser_env.update({key: str(temporary_root) for key in ("TMPDIR", "TEMP", "TMP")})
         try:
             subprocess.run(["node", str(SCRIPT), url], cwd=ROOT, env=browser_env, check=True)
         finally:

@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>架构决策分享</title>
+<style>
+:root{color-scheme:light;--ink:#172521;--muted:#61716b;--line:#d7e1dc;--paper:#fff;--canvas:#f3f6f4;--green:#166b54;--mint:#e2f3ec;--red:#a33e43}
+*{box-sizing:border-box}body{margin:0;background:var(--canvas);color:var(--ink);font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}a{color:var(--green)}a:focus-visible{outline:3px solid #8dcab2;outline-offset:3px}header{background:#132c25;color:#fff;padding:18px clamp(16px,4vw,48px);display:flex;align-items:center;justify-content:space-between;gap:16px}header h1{font-size:22px;margin:0;font-weight:650;letter-spacing:-.02em}header p{color:#bdcec6;margin:3px 0 0;font-size:13px}header a{color:#d2f0e1;text-decoration:none;border-bottom:1px solid #769d8c;font-size:13px;white-space:nowrap}main{max-width:1050px;margin:auto;padding:22px clamp(14px,3vw,32px) 48px}.status{min-height:22px;color:var(--muted);margin:0 0 12px;font-size:13px}.status.error{color:var(--red)}.panel{background:var(--paper);border:1px solid var(--line);border-radius:11px;padding:18px;margin-bottom:14px}.panel h2{font-size:17px;margin:0 0 5px}.muted{font-size:13px;color:var(--muted)}.detail-title{margin:0 0 14px;font-size:21px;overflow-wrap:anywhere}.chosen{border-left:4px solid var(--green);background:#f2faf6;padding:12px 14px;border-radius:4px;margin:12px 0}.detail-value{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}.metadata{margin:12px 0 0}.dimension-list{display:grid;gap:11px}.dimension{border:1px solid var(--line);border-radius:9px;overflow:hidden}.dimension h3{font-size:14px;background:#f5f8f6;padding:10px 12px;margin:0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.dimension-values{display:grid;grid-template-columns:1fr 1fr}.dimension-value{padding:12px;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere}.dimension-value+.dimension-value{border-left:1px solid var(--line)}.dimension-value h4{font-size:12px;color:var(--muted);margin:0 0 6px}.dimension-value p{margin:0}.dimension-value ul{margin:0;padding-left:19px}.dimension-value li+li{margin-top:5px}.dimension-value pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace}.empty{border:1px dashed #bdcbc3;border-radius:8px;padding:24px;color:var(--muted);text-align:center}.share-note{display:inline-flex;align-items:center;gap:6px;border:1px solid #bad8cb;border-radius:999px;background:#f2faf6;color:var(--green);padding:4px 9px;font-size:12px;font-weight:650}@media(max-width:650px){header{align-items:flex-start;flex-direction:column;gap:8px}.dimension-values{grid-template-columns:1fr}.dimension-value+.dimension-value{border-left:0;border-top:1px solid var(--line)}.panel{padding:15px}}
+</style>
+<header>
+  <div><h1>架构决策记录</h1><p>方案比较与决策依据的只读分享页。</p></div>
+  <a href="/architecture-decisions">查看决策记录</a>
+</header>
+<main>
+  <p class="share-note">只读分享</p>
+  <p id="status" class="status" role="status" aria-live="polite">正在载入决策记录…</p>
+  <div id="decision-detail"></div>
+</main>
+<script>
+"use strict";
+const byId = id => document.getElementById(id);
+
+function setStatus(message, isError = false) {
+  const status = byId("status");
+  status.textContent = message;
+  status.className = "status" + (isError ? " error" : "");
+}
+
+async function requestJson(url) {
+  const response = await fetch(url, {headers: {Accept: "application/json"}});
+  let value;
+  try {
+    value = await response.json();
+  } catch {
+    throw new Error("服务器返回了无法识别的数据。");
+  }
+  if (!response.ok) throw new Error(value.error || value.message || "请求失败，请稍后重试。");
+  return value;
+}
+
+function firstValue(object, keys) {
+  if (!object || typeof object !== "object") return undefined;
+  for (const key of keys) {
+    if (object[key] !== undefined && object[key] !== null && object[key] !== "") return object[key];
+  }
+  return undefined;
+}
+
+function displayText(value, fallback = "暂无资料") {
+  if (value === undefined || value === null || value === "") return fallback;
+  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") return String(value);
+  return JSON.stringify(value, null, 2);
+}
+
+function objectLabel(value, fallback) {
+  if (value === undefined || value === null || value === "") return fallback;
+  if (typeof value !== "object") return String(value);
+  return displayText(firstValue(value, ["name", "label", "title", "architecture_name", "option_name", "id"]), fallback);
+}
+
+function optionsFor(record) {
+  const options = firstValue(record, ["options", "architectures", "compared_options", "compared_architectures"]);
+  if (Array.isArray(options) && options.length >= 2) return [options[0], options[1]];
+  const first = firstValue(record, ["first", "first_option", "option_a", "option1", "first_architecture", "architecture_a", "left_option"]);
+  const second = firstValue(record, ["second", "second_option", "option_b", "option2", "second_architecture", "architecture_b", "right_option"]);
+  return [first, second];
+}
+
+function optionNames(options) {
+  return [objectLabel(options[0], "方案一"), objectLabel(options[1], "方案二")];
+}
+
+function selectedName(record, options, names) {
+  const selected = firstValue(record, ["selected_id", "selected_option", "chosen_option", "selected", "winner", "selected_architecture", "choice"]);
+  if (selected === undefined) return "暂无资料";
+  if (typeof selected === "object") return objectLabel(selected, "暂无资料");
+  for (const [index, option] of options.entries()) {
+    const identifier = firstValue(option, ["id", "architecture_id", "option_id"]);
+    if (identifier !== undefined && String(identifier) === String(selected)) return names[index];
+  }
+  return String(selected);
+}
+
+function formatDate(record) {
+  const value = firstValue(record, ["created_at", "decided_at", "decision_time", "recorded_at", "timestamp", "created", "time"]);
+  if (value === undefined) return "暂无时间";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? String(value) : new Intl.DateTimeFormat("zh-CN", {dateStyle: "medium", timeStyle: "short"}).format(date);
+}
+
+function appendText(parent, tagName, text, className = "") {
+  const node = document.createElement(tagName);
+  if (className) node.className = className;
+  node.textContent = text;
+  parent.append(node);
+  return node;
+}
+
+function appendContent(parent, value) {
+  if (value === undefined || value === null || value === "") {
+    appendText(parent, "p", "暂无对比内容");
+    return;
+  }
+  if (Array.isArray(value)) {
+    if (!value.length) {
+      appendText(parent, "p", "暂无对比内容");
+      return;
+    }
+    const list = document.createElement("ul");
+    for (const item of value) appendText(list, "li", displayText(item));
+    parent.append(list);
+    return;
+  }
+  if (typeof value === "object") {
+    appendText(parent, "pre", JSON.stringify(value, null, 2));
+    return;
+  }
+  appendText(parent, "p", String(value));
+}
+
+function appendDimensionValue(parent, label, value) {
+  const cell = document.createElement("div");
+  cell.className = "dimension-value";
+  appendText(cell, "h4", label);
+  appendContent(cell, value);
+  parent.append(cell);
+}
+
+function renderDetails(record) {
+  const container = byId("decision-detail");
+  container.replaceChildren();
+  const options = optionsFor(record);
+  const [firstName, secondName] = optionNames(options);
+  const heading = appendText(container, "h2", `${firstName} 与 ${secondName} 的决策记录`, "detail-title");
+  heading.id = "detail-heading";
+
+  const overview = document.createElement("section");
+  overview.className = "panel";
+  appendText(overview, "h2", "决策结论");
+  appendText(overview, "p", `选定方案：${selectedName(record, options, [firstName, secondName])}`, "detail-value chosen");
+  appendText(overview, "p", displayText(firstValue(record, ["conclusion", "decision_summary", "result", "outcome", "decision"])), "detail-value");
+  appendText(overview, "p", `记录日期：${formatDate(record)}`, "muted metadata");
+  container.append(overview);
+
+  const rationalePanel = document.createElement("section");
+  rationalePanel.className = "panel";
+  appendText(rationalePanel, "h2", "补充理由");
+  appendText(rationalePanel, "p", displayText(firstValue(record, ["rationale", "supplemental_rationale", "additional_rationale", "supplementary_reason", "additional_reason", "reason", "notes", "explanation"])), "detail-value");
+  container.append(rationalePanel);
+
+  const dimensionPanel = document.createElement("section");
+  dimensionPanel.className = "panel";
+  appendText(dimensionPanel, "h2", "已保存的比较维度");
+  appendText(dimensionPanel, "p", "以下内容展示记录中保存的各维度及两个方案对应的比较资料。", "muted");
+  const dimensions = document.createElement("div");
+  dimensions.className = "dimension-list";
+  const entries = firstValue(record, ["dimensions", "selected_dimensions", "selected_comparison_dimensions", "criteria"]);
+  const rows = Array.isArray(entries) ? entries : entries && typeof entries === "object" ? Object.entries(entries).map(([key, value]) => ({key, label: key, ...(value && typeof value === "object" ? value : {first: value})})) : [];
+  if (!rows.length) {
+    appendText(dimensions, "div", "此记录未包含已保存的比较维度。", "empty");
+  }
+  for (const entry of rows) {
+    const section = document.createElement("section");
+    section.className = "dimension";
+    const label = typeof entry === "object" && entry !== null
+      ? firstValue(entry, ["label", "name", "dimension", "key", "id"])
+      : entry;
+    appendText(section, "h3", displayText(label, "比较维度"));
+    const values = document.createElement("div");
+    values.className = "dimension-values";
+    const first = typeof entry === "object" && entry !== null ? firstValue(entry, ["first", "option1", "left", "first_value", "first_content", "architecture_a", "value_a", "a"]) : undefined;
+    const second = typeof entry === "object" && entry !== null ? firstValue(entry, ["second", "option2", "right", "second_value", "second_content", "architecture_b", "value_b", "b"]) : undefined;
+    appendDimensionValue(values, firstName, first);
+    appendDimensionValue(values, secondName, second);
+    section.append(values);
+    dimensions.append(section);
+  }
+  dimensionPanel.append(dimensions);
+  container.append(dimensionPanel);
+}
+
+function recordIdFromPath() {
+  const path = window.location.pathname.replace(/\/+$/, "");
+  const match = path.match(/^\/architecture-decisions\/share\/([^/]+)$/);
+  if (!match) return "";
+  try {
+    const identifier = decodeURIComponent(match[1]);
+    return identifier && !identifier.includes("/") ? identifier : "";
+  } catch {
+    return "";
+  }
+}
+
+async function initialize() {
+  const identifier = recordIdFromPath();
+  if (!identifier) {
+    setStatus("分享链接中的决策记录编号无效。", true);
+    return;
+  }
+  try {
+    const response = await requestJson(`/api/architecture-decisions/${encodeURIComponent(identifier)}`);
+    if (!response.decision || typeof response.decision !== "object") throw new Error("决策详情数据格式不正确。");
+    renderDetails(response.decision);
+    setStatus("");
+  } catch (error) {
+    setStatus(error.message || "无法载入决策记录。", true);
+  }
+}
+
+initialize();
+</script>
+</html>

@@ -199,6 +199,10 @@ python -m pip install -r workflow_studio/requirements.txt
 python -m workflow_studio serve
 ```
 
+启动后访问 `http://127.0.0.1:8766/architecture-compare`，选择要比较的维度和两个架构方案，在真实方案比较页填写结论与补充理由并保存，即可形成架构决策记录。例如，比较“01 状态图 Agent”和“02 Agent 交接运行时”时，可选择控制流程、工具能力两个维度，记录当前任务更适合哪种控制方式，并说明角色交接或工具调用方面的取舍。
+
+保存后可访问 `http://127.0.0.1:8766/architecture-decisions`，在决策列表中查找记录并打开详情复核。详情页可下载 Markdown；文件会保留所选方案的实际资料、比较维度及结论和补充理由，方便在浏览器外继续审阅并追溯比较依据。
+
 ## Workflow Studio
 
 从仓库根目录启动编辑器后，打开 `http://127.0.0.1:8766/`。Workflow Studio 默认以当前目录作为工作流可读写的项目目录。文件到简报示例见 `workflow_studio/example.yaml`；如果其中包含 `prompt_model` 步骤，需要设置 `OPENAI_API_KEY`。本地步骤和下面的人工确认示例无需外部密钥。

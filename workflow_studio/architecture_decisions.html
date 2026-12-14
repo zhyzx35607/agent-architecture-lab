@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>架构决策记录</title>
+<style>
+:root{color-scheme:light;--ink:#172521;--muted:#61716b;--line:#d7e1dc;--paper:#fff;--canvas:#f3f6f4;--green:#166b54;--mint:#e2f3ec;--red:#a33e43}
+*{box-sizing:border-box}body{margin:0;background:var(--canvas);color:var(--ink);font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}a{color:var(--green)}a:focus-visible{outline:3px solid #8dcab2;outline-offset:3px}header{background:#132c25;color:#fff;padding:18px clamp(16px,4vw,48px);display:flex;align-items:center;justify-content:space-between;gap:16px}header h1{font-size:22px;margin:0;font-weight:650;letter-spacing:-.02em}header p{color:#bdcec6;margin:3px 0 0;font-size:13px}header a{color:#d2f0e1;text-decoration:none;border-bottom:1px solid #769d8c;font-size:13px;white-space:nowrap}main{max-width:1050px;margin:auto;padding:22px clamp(14px,3vw,32px) 48px}.panel{background:var(--paper);border:1px solid var(--line);border-radius:11px;padding:18px;margin-bottom:14px}.panel h2{font-size:17px;margin:0 0 5px}.muted{font-size:13px;color:var(--muted)}.status{min-height:22px;color:var(--muted);margin:0 0 12px;font-size:13px}.status.error{color:var(--red)}.decision-list{display:grid;gap:11px}.decision-card{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:15px}.decision-card h3{font-size:16px;margin:0 0 12px;overflow-wrap:anywhere}.decision-card h3 a{text-decoration:none}.decision-card h3 a:hover{text-decoration:underline}.facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0}.facts div{min-width:0}.facts dt{color:var(--muted);font-size:12px;margin-bottom:3px}.facts dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}.empty{border:1px dashed #bdcbc3;border-radius:8px;padding:24px;color:var(--muted);text-align:center}.back-link{display:inline-block;margin:0 0 13px;text-decoration:none}.back-link:hover{text-decoration:underline}.detail-title{margin:0 0 14px;font-size:21px;overflow-wrap:anywhere}.detail-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.detail-block{min-width:0}.detail-block h3{font-size:14px;margin:0 0 7px}.detail-value{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}.chosen{border-left:4px solid var(--green);background:#f2faf6;padding:12px 14px;border-radius:4px}.dimension-list{display:grid;gap:11px}.dimension{border:1px solid var(--line);border-radius:9px;overflow:hidden}.dimension h3{font-size:14px;background:#f5f8f6;padding:10px 12px;margin:0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.dimension-values{display:grid;grid-template-columns:1fr 1fr}.dimension-value{padding:12px;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere}.dimension-value+.dimension-value{border-left:1px solid var(--line)}.dimension-value h4{font-size:12px;color:var(--muted);margin:0 0 6px}.dimension-value p{margin:0}.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}.button-link{display:inline-block;background:var(--green);color:white;text-decoration:none;padding:9px 13px;border:1px solid var(--green);border-radius:7px;font-weight:600}.button-link.secondary{background:#fff;color:var(--green)}.button-link:hover{filter:brightness(.94)}.hidden{display:none!important}@media(max-width:650px){header{align-items:flex-start;flex-direction:column;gap:8px}.facts,.detail-grid,.dimension-values{grid-template-columns:1fr}.dimension-value+.dimension-value{border-left:0;border-top:1px solid var(--line)}.panel{padding:15px}}
+</style>
+<header>
+  <div><h1>架构决策记录</h1><p>查看方案比较、决策结论与选择理由。</p></div>
+  <a href="/">返回工作流工作台</a>
+</header>
+<main>
+  <p id="status" class="status" role="status" aria-live="polite"></p>
+  <section id="list-view" aria-labelledby="list-heading">
+    <div class="panel"><h2 id="list-heading">决策记录</h2><p class="muted">记录方案选择及其比较依据。</p></div>
+    <div id="decision-list" class="decision-list"><div class="empty">正在载入决策记录…</div></div>
+  </section>
+  <section id="detail-view" class="hidden" aria-labelledby="detail-heading">
+    <a class="back-link" href="/architecture-decisions">← 返回决策记录列表</a>
+    <div id="decision-detail"></div>
+  </section>
+</main>
+<script>
+"use strict";
+const byId = id => document.getElementById(id);
+const basePath = "/architecture-decisions";
+
+function setStatus(message, isError = false) {
+  const status = byId("status");
+  status.textContent = message;
+  status.className = "status" + (isError ? " error" : "");
+}
+
+async function requestJson(url) {
+  const response = await fetch(url, {headers: {Accept: "application/json"}});
+  let value;
+  try {
+    value = await response.json();
+  } catch {
+    throw new Error("服务器返回了无法识别的数据。");
+  }
+  if (!response.ok) throw new Error(value.error || value.message || "请求失败，请稍后重试。");
+  return value;
+}
+
+function firstValue(object, keys) {
+  if (!object || typeof object !== "object") return undefined;
+  for (const key of keys) {
+    if (object[key] !== undefined && object[key] !== null && object[key] !== "") return object[key];
+  }
+  return undefined;
+}
+
+function objectLabel(value, fallback = "暂无资料") {
+  if (value === undefined || value === null || value === "") return fallback;
+  if (typeof value !== "object") return String(value);
+  const label = firstValue(value, ["name", "label", "title", "architecture_name", "option_name", "id"]);
+  return label === undefined ? JSON.stringify(value, null, 2) : String(label);
+}
+
+function displayText(value, fallback = "暂无资料") {
+  if (value === undefined || value === null || value === "") return fallback;
+  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") return String(value);
+  return JSON.stringify(value, null, 2);
+}
+
+function optionPair(record) {
+  const options = firstValue(record, ["options", "architectures", "compared_options", "compared_architectures"]);
+  if (Array.isArray(options) && options.length >= 2) return [options[0], options[1]];
+  const comparison = firstValue(record, ["comparison", "compare_result", "comparison_result"]);
+  const comparisonFirst = firstValue(comparison, ["first", "option1", "left", "first_option"]);
+  const comparisonSecond = firstValue(comparison, ["second", "option2", "right", "second_option"]);
+  const first = firstValue(record, ["first_option", "option_a", "option1", "first_architecture", "architecture_a", "left_option", "first"]) ?? comparisonFirst;
+  const second = firstValue(record, ["second_option", "option_b", "option2", "second_architecture", "architecture_b", "right_option", "second"]) ?? comparisonSecond;
+  return [first, second];
+}
+
+function optionNames(record) {
+  const [first, second] = optionPair(record);
+  return [objectLabel(first, "方案一"), objectLabel(second, "方案二")];
+}
+
+function recordId(record) {
+  return firstValue(record, ["id", "decision_id", "record_id", "uuid"]);
+}
+
+function selectedOption(record) {
+  const selected = firstValue(record, ["selected_option", "selected_id", "chosen_option", "selected", "winner", "selected_architecture", "choice"]);
+  if (selected === undefined) return "暂无资料";
+  if (typeof selected === "object") return objectLabel(selected);
+  const pair = optionPair(record);
+  for (const option of pair) {
+    if (option && typeof option === "object") {
+      const identifier = firstValue(option, ["id", "architecture_id", "option_id"]);
+      if (identifier !== undefined && String(identifier) === String(selected)) return objectLabel(option);
+    }
+  }
+  return String(selected);
+}
+
+function conclusion(record) {
+  return firstValue(record, ["conclusion", "decision_summary", "result", "outcome", "decision"]);
+}
+
+function formatTime(record) {
+  const value = firstValue(record, ["created_at", "decided_at", "decision_time", "recorded_at", "timestamp", "created", "time"]);
+  if (value === undefined) return "暂无时间";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? String(value) : new Intl.DateTimeFormat("zh-CN", {dateStyle: "medium", timeStyle: "short"}).format(date);
+}
+
+function appendText(parent, tagName, text, className = "") {
+  const node = document.createElement(tagName);
+  if (className) node.className = className;
+  node.textContent = text;
+  parent.append(node);
+  return node;
+}
+
+function renderList(decisions) {
+  const list = byId("decision-list");
+  list.replaceChildren();
+  if (!decisions.length) {
+    const empty = document.createElement("div");
+    empty.className = "empty";
+    empty.textContent = "目前没有架构决策记录。";
+    list.append(empty);
+    return;
+  }
+  for (const decision of decisions) {
+    const card = document.createElement("article");
+    card.className = "decision-card";
+    const title = document.createElement("h3");
+    const names = optionNames(decision);
+    const identifier = recordId(decision);
+    if (identifier !== undefined) {
+      const link = document.createElement("a");
+      link.href = basePath + "/" + encodeURIComponent(String(identifier));
+      link.textContent = `${names[0]} 与 ${names[1]} 的方案比较`;
+      title.append(link);
+    } else {
+      title.textContent = `${names[0]} 与 ${names[1]} 的方案比较`;
+    }
+    const facts = document.createElement("dl");
+    facts.className = "facts";
+    for (const [label, value] of [["方案对比", `${names[0]} ↔ ${names[1]}`], ["结论", displayText(conclusion(decision))], ["时间", formatTime(decision)]]) {
+      const item = document.createElement("div");
+      appendText(item, "dt", label);
+      appendText(item, "dd", value);
+      facts.append(item);
+    }
+    card.append(title, facts);
+    list.append(card);
+  }
+}
+
+function dimensionEntries(record) {
+  const dimensions = firstValue(record, ["selected_dimensions", "selected_comparison_dimensions", "dimensions", "criteria"]);
+  if (Array.isArray(dimensions)) return dimensions.map(value => ({label: typeof value === "object" ? objectLabel(firstValue(value, ["label", "name", "dimension", "key", "id"])) : String(value), key: typeof value === "object" ? firstValue(value, ["key", "id", "dimension", "name", "label"]) : value, source: value}));
+  if (dimensions && typeof dimensions === "object") return Object.entries(dimensions).map(([key, value]) => ({label: key, key, source: value}));
+  return [];
+}
+
+function comparisonSources(record) {
+  const sources = [];
+  for (const key of ["dimension_comparisons", "comparisons", "differences", "comparison", "compare_result", "comparison_result"]) {
+    const value = record[key];
+    if (value !== undefined && value !== null) {
+      sources.push(value);
+      if (value && typeof value === "object") {
+        for (const nestedKey of ["dimensions", "comparisons", "differences", "results"]) {
+          if (value[nestedKey] !== undefined) sources.push(value[nestedKey]);
+        }
+      }
+    }
+  }
+  return sources;
+}
+
+function matchingComparison(source, entry) {
+  if (Array.isArray(source)) {
+    return source.find(item => {
+      const itemKey = firstValue(item, ["key", "id", "dimension", "name", "label"]);
+      return itemKey !== undefined && [entry.key, entry.label].some(key => key !== undefined && String(key) === String(itemKey));
+    });
+  }
+  if (source && typeof source === "object") {
+    for (const key of [entry.key, entry.label]) {
+      if (key !== undefined && Object.prototype.hasOwnProperty.call(source, key)) return source[key];
+    }
+  }
+  return undefined;
+}
+
+function comparisonSides(value, names, options) {
+  if (!value || typeof value !== "object") return [undefined, undefined];
+  const first = firstValue(value, ["first", "option1", "left", "first_value", "first_content", "architecture_a", "value_a", "a"]);
+  const second = firstValue(value, ["second", "option2", "right", "second_value", "second_content", "architecture_b", "value_b", "b"]);
+  if (first !== undefined || second !== undefined) return [first, second];
+  for (const [index, option] of options.entries()) {
+    const name = names[index];
+    const identifiers = typeof option === "object" && option ? [firstValue(option, ["id", "architecture_id", "option_id"]), name] : [name, option];
+    for (const key of identifiers) {
+      if (key !== undefined && key !== null && Object.prototype.hasOwnProperty.call(value, key)) {
+        if (index === 0) return [value[key], firstValue(value, [names[1]])];
+        return [firstValue(value, [names[0]]), value[key]];
+      }
+    }
+  }
+  const values = firstValue(value, ["values", "sides", "results"]);
+  if (Array.isArray(values) && values.length >= 2) return [values[0], values[1]];
+  return [undefined, undefined];
+}
+
+function detailDimension(record, entry, names, options) {
+  let [first, second] = comparisonSides(entry.source, names, options);
+  if (first !== undefined || second !== undefined) return [first, second];
+  for (const source of comparisonSources(record)) {
+    const match = matchingComparison(source, entry);
+    if (match === undefined) continue;
+    [first, second] = comparisonSides(match, names, options);
+    if (first !== undefined || second !== undefined) return [first, second];
+  }
+  return [undefined, undefined];
+}
+
+function appendDimensionValue(parent, label, value) {
+  const cell = document.createElement("div");
+  cell.className = "dimension-value";
+  appendText(cell, "h4", label);
+  appendText(cell, "p", displayText(value, "暂无对比内容"));
+  parent.append(cell);
+}
+
+function renderDetails(record) {
+  const container = byId("decision-detail");
+  container.replaceChildren();
+  const [firstOption, secondOption] = optionPair(record);
+  const [firstName, secondName] = optionNames(record);
+  const heading = appendText(container, "h2", `${firstName} 与 ${secondName} 的决策记录`, "detail-title");
+  heading.id = "detail-heading";
+
+  const overview = document.createElement("section");
+  overview.className = "panel";
+  appendText(overview, "h2", "决策结论");
+  const chosen = document.createElement("p");
+  chosen.className = "detail-value chosen";
+  chosen.textContent = `选定方案：${selectedOption(record)}`;
+  overview.append(chosen);
+  const conclusionValue = conclusion(record);
+  if (conclusionValue !== undefined) appendText(overview, "p", displayText(conclusionValue), "detail-value");
+  const metadata = document.createElement("p");
+  metadata.className = "muted";
+  const firstId = firstOption && typeof firstOption === "object" ? firstValue(firstOption, ["id", "architecture_id", "option_id"]) : undefined;
+  const secondId = secondOption && typeof secondOption === "object" ? firstValue(secondOption, ["id", "architecture_id", "option_id"]) : undefined;
+  const firstLabel = firstId === undefined ? firstName : `${firstName}（${firstId}）`;
+  const secondLabel = secondId === undefined ? secondName : `${secondName}（${secondId}）`;
+  metadata.textContent = `原始方案：${firstLabel} 与 ${secondLabel}　·　记录时间：${formatTime(record)}`;
+  overview.append(metadata);
+  container.append(overview);
+
+  const reason = firstValue(record, ["supplemental_rationale", "additional_rationale", "supplementary_reason", "rationale", "additional_reason", "reason", "notes", "explanation"]);
+  const reasonPanel = document.createElement("section");
+  reasonPanel.className = "panel";
+  appendText(reasonPanel, "h2", "补充理由");
+  appendText(reasonPanel, "p", displayText(reason), "detail-value");
+  container.append(reasonPanel);
+
+  const dimensionPanel = document.createElement("section");
+  dimensionPanel.className = "panel";
+  appendText(dimensionPanel, "h2", "已选比较维度");
+  appendText(dimensionPanel, "p", "以下内容展示每个维度中两个方案的实际对比资料。", "muted");
+  const dimensions = document.createElement("div");
+  dimensions.className = "dimension-list";
+  const entries = dimensionEntries(record);
+  if (!entries.length) {
+    const empty = document.createElement("div");
+    empty.className = "empty";
+    empty.textContent = "此记录未包含已选比较维度。";
+    dimensions.append(empty);
+  }
+  for (const entry of entries) {
+    const section = document.createElement("section");
+    section.className = "dimension";
+    appendText(section, "h3", entry.label || "比较维度");
+    const values = document.createElement("div");
+    values.className = "dimension-values";
+    const [firstValueForDimension, secondValueForDimension] = detailDimension(record, entry, [firstName, secondName], [firstOption, secondOption]);
+    appendDimensionValue(values, firstName, firstValueForDimension);
+    appendDimensionValue(values, secondName, secondValueForDimension);
+    section.append(values);
+    dimensions.append(section);
+  }
+  dimensionPanel.append(dimensions);
+  container.append(dimensionPanel);
+
+  const actions = document.createElement("div");
+  actions.className = "actions";
+  const id = recordId(record);
+  if (id !== undefined) {
+    const download = document.createElement("a");
+    download.className = "button-link";
+    download.href = `/api/architecture-decisions/${encodeURIComponent(String(id))}/markdown`;
+    download.textContent = "下载 Markdown 记录";
+    actions.append(download);
+  }
+  const back = document.createElement("a");
+  back.className = "button-link secondary";
+  back.href = basePath;
+  back.textContent = "返回决策记录列表";
+  actions.append(back);
+  container.append(actions);
+}
+
+async function loadList() {
+  byId("list-view").classList.remove("hidden");
+  byId("detail-view").classList.add("hidden");
+  try {
+    const response = await requestJson("/api/architecture-decisions");
+    if (!Array.isArray(response.decisions)) throw new Error("决策记录数据格式不正确。");
+    renderList(response.decisions);
+    setStatus("");
+  } catch (error) {
+    byId("decision-list").replaceChildren();
+    setStatus(error.message || "无法载入决策记录。", true);
+  }
+}
+
+async function loadDetail(id) {
+  byId("list-view").classList.add("hidden");
+  byId("detail-view").classList.remove("hidden");
+  setStatus("正在载入决策详情…");
+  try {
+    const response = await requestJson(`/api/architecture-decisions/${encodeURIComponent(id)}`);
+    if (!response.decision || typeof response.decision !== "object") throw new Error("决策详情数据格式不正确。");
+    renderDetails(response.decision);
+    setStatus("");
+  } catch (error) {
+    byId("decision-detail").replaceChildren();
+    setStatus(error.message || "无法载入决策详情。", true);
+  }
+}
+
+function initialize() {
+  const path = window.location.pathname.replace(/\/+$/, "") || "/";
+  if (path === basePath) {
+    loadList();
+    return;
+  }
+  if (path.startsWith(basePath + "/")) {
+    try {
+      const id = decodeURIComponent(path.slice(basePath.length + 1));
+      if (id && !id.includes("/")) {
+        loadDetail(id);
+        return;
+      }
+    } catch {
+      setStatus("决策记录编号无效。", true);
+      return;
+    }
+  }
+  byId("list-view").classList.add("hidden");
+  setStatus("找不到对应的决策记录页面。", true);
+}
+
+initialize();
+</script>
+</html>

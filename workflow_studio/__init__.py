@@ -62,6 +62,7 @@ from architecture_backend.comparison import (
     get_architecture,
     list_architectures,
 )
+from architecture_backend.decisions import ArchitectureDecisionStore
 from shared_sdk.openai_stdlib import OpenAIClient
 
 _HTML = Path(__file__).with_name("index.html")
@@ -69,6 +70,7 @@ _CANVAS_HTML = Path(__file__).parents[1] / "agent_architecture_lab" / "workflow_
 _COMPARE_HTML = Path(__file__).parents[1] / "agent_architecture_lab" / "workflow_compare" / "index.html"
 _RUN_COMPARE_HTML = Path(__file__).parents[1] / "agent_architecture_lab" / "run_compare" / "index.html"
 _ARCHITECTURE_COMPARE_HTML = Path(__file__).with_name("architecture_compare.html")
+_DECISIONS_HTML = Path(__file__).with_name("architecture_decisions.html")
 _FORM_HTML = Path(__file__).parents[1] / "agent_architecture_lab" / "workflow_forms" / "index.html"
 _FORM_EDITOR_JS = Path(__file__).parents[1] / "agent_architecture_lab" / "workflow_forms" / "editor.js"
 _RUN_COST_VIEW_JS = Path(__file__).parents[1] / "agent_architecture_lab" / "run_cost_view" / "view.js"
@@ -442,6 +444,7 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
     host = str(ipaddress.IPv4Address(0x7F000001))
     published = PublishedWorkflowStore(root, execute_workflow)
     comparisons = ComparisonStore(root, execute_workflow)
+    architecture_decisions = ArchitectureDecisionStore(root)
     batches = {}
     batch_runs = {}
     full_runs = {}
@@ -741,6 +744,10 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                 self._send(200, "text/html; charset=utf-8", _RUN_COMPARE_HTML.read_bytes())
             elif route.path == "/architecture-compare":
                 self._send(200, "text/html; charset=utf-8", _ARCHITECTURE_COMPARE_HTML.read_bytes())
+            elif route.path == "/architecture-decisions" or re.fullmatch(
+                r"/architecture-decisions/[a-f0-9]{32}", route.path
+            ):
+                self._send(200, "text/html; charset=utf-8", _DECISIONS_HTML.read_bytes())
             elif route.path == "/compare":
                 self._send(200, "text/html; charset=utf-8", _COMPARE_HTML.read_bytes())
             elif route.path == "/canvas":
@@ -916,6 +923,18 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                 self._get_run_comparison(route.query)
             elif route.path == "/api/architectures":
                 self._json(200, list_architectures())
+            elif route.path == "/api/architecture-decisions":
+                self._json(200, {"decisions": architecture_decisions.list()})
+            elif route.path.startswith("/api/architecture-decisions/"):
+                remainder = route.path.removeprefix("/api/architecture-decisions/")
+                if remainder.endswith("/markdown"):
+                    self._export_architecture_decision(
+                        unquote(remainder.removesuffix("/markdown"))
+                    )
+                elif "/" not in remainder:
+                    self._get_architecture_decision(unquote(remainder))
+                else:
+                    self._json(404, {"error": "未找到请求的接口"})
             elif route.path == "/api/architectures/compare":
                 parameters = parse_qs(route.query)
                 first = parameters.get("first", [""])[0]
@@ -980,9 +999,20 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
             }:
                 self._send(403, "text/plain; charset=utf-8", "主机地址无效".encode("utf-8"))
                 return
+            route = urlsplit(self.path)
+            if route.path == "/api/architecture-decisions":
+                try:
+                    payload = _read_json(self)
+                except (ValueError, UnicodeDecodeError):
+                    self._json(400, {"error": "架构决策请求无效"})
+                    return
+                try:
+                    self._create_architecture_decision(payload)
+                except ValueError:
+                    self._json(400, {"error": "架构决策信息无效"})
+                return
             try:
                 payload = _read_json(self)
-                route = urlsplit(self.path)
                 if route.path == "/api/workflow-favorites":
                     self._set_workflow_favorite(payload)
                 elif route.path == "/api/workflows":
@@ -1049,6 +1079,44 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                     self._json(404, {"error": "未找到请求的接口"})
             except (ValueError, TypeError, yaml.YAMLError, UnicodeDecodeError) as exc:
                 self._json(400, {"error": str(exc)})
+
+        def _create_architecture_decision(self, payload):
+            fields = ("first", "second", "selected", "dimensions", "conclusion")
+            if not isinstance(payload, dict) or any(field not in payload for field in fields):
+                raise ValueError("请提供完整的架构决策信息")
+            record = architecture_decisions.create(
+                payload["first"], payload["second"], payload["selected"],
+                payload["dimensions"], payload["conclusion"], payload.get("rationale", ""),
+            )
+            self._json(201, {"decision": record})
+
+        def _get_architecture_decision(self, identifier):
+            if not _RUN_ID.fullmatch(identifier):
+                self._json(400, {"error": "架构决策记录编号无效"})
+                return
+            decision = architecture_decisions.get(identifier)
+            if decision is None:
+                self._json(404, {"error": "未找到架构决策记录"})
+            else:
+                self._json(200, {"decision": decision})
+
+        def _export_architecture_decision(self, identifier):
+            if not _RUN_ID.fullmatch(identifier):
+                self._json(400, {"error": "架构决策记录编号无效"})
+                return
+            try:
+                markdown = architecture_decisions.markdown(identifier)
+            except FileNotFoundError:
+                markdown = None
+            if markdown is None:
+                self._json(404, {"error": "未找到架构决策记录"})
+                return
+            self._send(
+                200,
+                "text/markdown; charset=utf-8",
+                markdown.encode("utf-8"),
+                extra={"Content-Disposition": f'attachment; filename="architecture-decision-{identifier}.md"'},
+            )
 
         def _set_workflow_favorite(self, payload):
             if not isinstance(payload, dict):

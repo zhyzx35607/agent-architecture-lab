@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import json
+import re
 import uuid
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -14,6 +15,19 @@ from architecture_backend.comparison import compare_architectures
 _DIMENSION_KEYS = {"components", "flow", "memory", "tools"}
 _MAX_CONCLUSION_LENGTH = 2000
 _MAX_RATIONALE_LENGTH = 10000
+_MAX_REVIEWERS_LENGTH = 1000
+_MAX_RISK_LENGTH = 5000
+_MAX_OWNER_LENGTH = 200
+_FOLLOW_UP_FIELDS = {"reviewers", "risk", "owner", "due_date", "completed"}
+
+
+def _parse_due_date(value: str) -> date:
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+        raise ValueError("截止日期必须使用 YYYY-MM-DD 格式")
+    try:
+        return date.fromisoformat(value)
+    except ValueError as exc:
+        raise ValueError("截止日期必须是有效的日历日期") from exc
 
 
 class ArchitectureDecisionStore:
@@ -42,9 +56,9 @@ class ArchitectureDecisionStore:
         if len(set(dimensions)) != len(dimensions):
             raise ValueError("Dimensions must not contain duplicates")
 
-        conclusion = self._validated_text(conclusion, "Conclusion", _MAX_CONCLUSION_LENGTH)
+        conclusion = self._validated_text(conclusion, "决策结论", _MAX_CONCLUSION_LENGTH)
         rationale = self._validated_text(
-            rationale, "Rationale", _MAX_RATIONALE_LENGTH, allow_empty=True
+            rationale, "补充理由", _MAX_RATIONALE_LENGTH, allow_empty=True
         )
 
         comparison = compare_architectures(first_id, second_id)
@@ -60,6 +74,13 @@ class ArchitectureDecisionStore:
             ],
             "conclusion": conclusion,
             "rationale": rationale,
+            "follow_up": {
+                "reviewers": "",
+                "risk": "",
+                "owner": "",
+                "due_date": "",
+                "completed": False,
+            },
         }
 
         self.directory.mkdir(parents=True, exist_ok=True)
@@ -72,12 +93,12 @@ class ArchitectureDecisionStore:
         value: str, label: str, max_length: int, *, allow_empty: bool = False
     ) -> str:
         if not isinstance(value, str):
-            raise ValueError(f"{label} must be a string")
+            raise ValueError(f"{label}必须是文本")
         value = value.strip()
         if not value and not allow_empty:
-            raise ValueError(f"{label} must not be empty")
+            raise ValueError(f"{label}不能为空")
         if len(value) > max_length:
-            raise ValueError(f"{label} must be at most {max_length} characters")
+            raise ValueError(f"{label}不能超过 {max_length} 个字符")
         return value
 
     def list(self) -> list[dict[str, Any]]:
@@ -101,6 +122,40 @@ class ArchitectureDecisionStore:
         if not path.is_file():
             return None
         return json.loads(path.read_text(encoding="utf-8"))
+
+    def update_follow_up(
+        self, record_id: str, payload: dict[str, Any]
+    ) -> dict[str, Any] | None:
+        record = self.get(record_id)
+        if record is None:
+            return None
+        if not isinstance(payload, dict) or set(payload) != _FOLLOW_UP_FIELDS:
+            raise ValueError("评审跟进必须包含评审人、风险、负责人、截止日期和完成状态，且不能包含其他字段")
+
+        follow_up = {
+            "reviewers": self._validated_text(
+                payload["reviewers"], "评审人", _MAX_REVIEWERS_LENGTH, allow_empty=True
+            ),
+            "risk": self._validated_text(
+                payload["risk"], "风险", _MAX_RISK_LENGTH, allow_empty=True
+            ),
+            "owner": self._validated_text(
+                payload["owner"], "负责人", _MAX_OWNER_LENGTH, allow_empty=True
+            ),
+            "due_date": self._validated_text(
+                payload["due_date"], "截止日期", 10, allow_empty=True
+            ),
+            "completed": payload["completed"],
+        }
+        if follow_up["due_date"]:
+            _parse_due_date(follow_up["due_date"])
+        if not isinstance(follow_up["completed"], bool):
+            raise ValueError("完成状态必须是布尔值")
+
+        record["follow_up"] = follow_up
+        path = self.directory / f"{record['id']}.json"
+        path.write_text(json.dumps(record, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        return record
 
     def markdown(self, record_id: str) -> str | None:
         record = self.get(record_id)

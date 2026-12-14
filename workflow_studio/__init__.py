@@ -1165,6 +1165,33 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
             except (ValueError, TypeError, yaml.YAMLError, UnicodeDecodeError) as exc:
                 self._json(400, {"error": str(exc)})
 
+        def do_PUT(self):
+            if self.headers.get("Host") not in {
+                f"{host}:{self.server.server_port}", f"localhost:{self.server.server_port}"
+            }:
+                self._send(403, "text/plain; charset=utf-8", "主机地址无效".encode("utf-8"))
+                return
+            route = urlsplit(self.path)
+            match = re.fullmatch(
+                r"/api/architecture-decisions/([a-f0-9]{32})/follow-up", route.path
+            )
+            if match is None:
+                self._json(404, {"error": "未找到请求的接口"})
+                return
+            try:
+                payload = _read_json(self)
+                decision = architecture_decisions.update_follow_up(match.group(1), payload)
+            except (ValueError, TypeError, UnicodeDecodeError) as exc:
+                self._json(400, {"error": str(exc)})
+                return
+            except FileNotFoundError:
+                self._json(404, {"error": "未找到架构决策记录"})
+                return
+            if decision is None:
+                self._json(404, {"error": "未找到架构决策记录"})
+            else:
+                self._json(200, {"decision": decision})
+
         def _create_architecture_decision(self, payload):
             fields = ("first", "second", "selected", "dimensions", "conclusion")
             if not isinstance(payload, dict) or any(field not in payload for field in fields):

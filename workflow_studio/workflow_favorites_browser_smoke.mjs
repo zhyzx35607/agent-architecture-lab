@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { access, mkdir, mkdtemp, readFile, readdir, rm } from "node:fs/promises";
-import { join } from "node:path";
+import { resolve, join } from "node:path";
+import { tmpdir } from "node:os";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
@@ -9,7 +10,7 @@ const baseUrl = process.argv[2];
 if (!baseUrl) throw new Error("用法：node workflow_favorites_browser_smoke.mjs http://127.0.0.1:端口");
 
 async function findBrowser() {
-  const browserCache = process.env.PLAYWRIGHT_BROWSERS_PATH || join(workspace, ".tmp", "ms-playwright");
+  const browserCache = process.env.PLAYWRIGHT_BROWSERS_PATH || join(tmpdir(), "ms-playwright");
   const installs = await readdir(browserCache, {withFileTypes: true}).catch(() => []);
   const windows = process.platform === "win32";
   const cachedExecutables = windows
@@ -54,16 +55,17 @@ async function waitFor(read, description, timeout = 15000) {
   throw new Error(`等待超时：${description}`);
 }
 
-const profileRoot = join(workspace, ".tmp");
+const profileRoot = resolve(process.env.TMPDIR || process.env.TEMP || process.env.TMP || tmpdir());
 await mkdir(profileRoot, {recursive: true});
 const profile = await mkdtemp(join(profileRoot, "workflow-favorites-chrome-"));
+const browserTemp = process.platform === "win32" ? profileRoot : ".";
 let socket;
 try {
   browser = spawn(await findBrowser(), [
     "--headless=new", "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage",
     "--no-first-run", "--no-default-browser-check", "--remote-debugging-port=0",
     `--user-data-dir=${profile}`, "about:blank",
-  ], {cwd: workspace, stdio: "ignore", env: {...process.env, TMPDIR: ".tmp", TEMP: ".tmp", TMP: ".tmp"}});
+  ], {cwd: profileRoot, stdio: "ignore", env: {...process.env, TMPDIR: browserTemp, TEMP: browserTemp, TMP: browserTemp}});
   const portFile = join(profile, "DevToolsActivePort");
   const activePort = await waitFor(async () => {
     try { return (await readFile(portFile, "utf8")).split("\n")[0]; } catch { return ""; }
@@ -151,9 +153,29 @@ try {
     throw new Error(`收藏工作流运行结果不正确：${output}`);
   }
 
+  const runsAfterDirectRun = await evaluate(`(async () => {
+    const response = await fetch("/api/full-runs");
+    return response.ok ? response.json() : null;
+  })()`);
+  if (!Array.isArray(runsAfterDirectRun) || runsAfterDirectRun.length !== 1 ||
+      runsAfterDirectRun[0].workflow !== "收藏首页烟测工作流" || runsAfterDirectRun[0].status !== "complete") {
+    throw new Error(`直接运行后记录数量或状态不正确：${JSON.stringify(runsAfterDirectRun)}`);
+  }
+
+  await command("Page.navigate", {url: baseUrl});
+  await waitFor(() => evaluate(`document.readyState === "complete" &&
+    [...document.querySelectorAll("#workflow-favorites h3")].some(item => item.textContent === "daily-triage")`), "返回无运行参数的首页", 20000);
   await command("Page.reload");
   await waitFor(() => evaluate(`document.readyState === "complete" &&
     [...document.querySelectorAll("#workflow-favorites h3")].some(item => item.textContent === "daily-triage")`), "刷新后恢复首页收藏", 20000);
+  const runsAfterRefresh = await evaluate(`(async () => {
+    const response = await fetch("/api/full-runs");
+    return response.ok ? response.json() : null;
+  })()`);
+  if (!Array.isArray(runsAfterRefresh) || runsAfterRefresh.length !== 1 ||
+      runsAfterRefresh[0].id !== runsAfterDirectRun[0].id) {
+    throw new Error(`首页刷新意外重复运行了工作流：${JSON.stringify(runsAfterRefresh)}`);
+  }
   const persisted = await evaluate(`(async () => {
     const response = await fetch("/api/workflow-favorites");
     return response.ok ? response.json() : null;
@@ -178,12 +200,22 @@ try {
       !recovered.label.includes("取消所选收藏") || recovered.pressed !== "true") {
     throw new Error(`刷新后的收藏状态不正确：${JSON.stringify(recovered)}`);
   }
+  await evaluate(`(() => [...document.querySelectorAll("#workflow-favorites a")]
+    .find(link => link.textContent === "打开配置").click())()`);
+  await waitFor(() => evaluate(`location.search.includes("workflow=daily-triage") &&
+    document.querySelector("#workflow-name")?.value === "收藏首页烟测工作流"`), "从刷新恢复的收藏重新打开配置", 20000);
   console.log("Chromium 首页流程通过：列表收藏 → 收藏筛选 → 打开配置 → 直接运行 → 刷新恢复。");
 } finally {
   socket?.close();
   if (browser && browser.exitCode === null) {
+    const exited = new Promise(resolve => browser.once("exit", resolve));
     browser.kill("SIGTERM");
-    await new Promise(resolve => browser.once("exit", resolve));
+    await Promise.race([exited, delay(3000)]);
+    if (browser.exitCode === null && browser.signalCode === null) {
+      const forcedExit = new Promise(resolve => browser.once("exit", resolve));
+      browser.kill("SIGKILL");
+      await forcedExit;
+    }
   }
   await rm(profile, {recursive: true, force: true, maxRetries: 5, retryDelay: 100});
 }

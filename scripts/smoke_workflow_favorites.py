@@ -6,7 +6,7 @@ from pathlib import Path
 import socket
 import subprocess
 import sys
-from tempfile import TemporaryDirectory
+from tempfile import TemporaryDirectory, gettempdir
 from time import sleep
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -74,7 +74,7 @@ def main():
     if not fixture.is_file():
         raise SystemExit(f"未找到离线示例工作流：{fixture}")
 
-    with TemporaryDirectory(prefix="workflow-favorites-smoke-", dir=ROOT) as temporary:
+    with TemporaryDirectory(prefix="workflow-favorites-smoke-", dir=gettempdir()) as temporary:
         project = Path(temporary)
         workflows = project / "workflows"
         workflows.mkdir()

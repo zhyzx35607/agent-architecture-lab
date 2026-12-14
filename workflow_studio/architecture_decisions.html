@@ -6,6 +6,7 @@
 <style>
 :root{color-scheme:light;--ink:#172521;--muted:#61716b;--line:#d7e1dc;--paper:#fff;--canvas:#f3f6f4;--green:#166b54;--mint:#e2f3ec;--red:#a33e43}
 *{box-sizing:border-box}body{margin:0;background:var(--canvas);color:var(--ink);font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}a{color:var(--green)}a:focus-visible{outline:3px solid #8dcab2;outline-offset:3px}header{background:#132c25;color:#fff;padding:18px clamp(16px,4vw,48px);display:flex;align-items:center;justify-content:space-between;gap:16px}header h1{font-size:22px;margin:0;font-weight:650;letter-spacing:-.02em}header p{color:#bdcec6;margin:3px 0 0;font-size:13px}header a{color:#d2f0e1;text-decoration:none;border-bottom:1px solid #769d8c;font-size:13px;white-space:nowrap}main{max-width:1050px;margin:auto;padding:22px clamp(14px,3vw,32px) 48px}.panel{background:var(--paper);border:1px solid var(--line);border-radius:11px;padding:18px;margin-bottom:14px}.panel h2{font-size:17px;margin:0 0 5px}.muted{font-size:13px;color:var(--muted)}.status{min-height:22px;color:var(--muted);margin:0 0 12px;font-size:13px}.status.error{color:var(--red)}.decision-list{display:grid;gap:11px}.decision-card{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:15px}.decision-card h3{font-size:16px;margin:0 0 12px;overflow-wrap:anywhere}.decision-card h3 a{text-decoration:none}.decision-card h3 a:hover{text-decoration:underline}.facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0}.facts div{min-width:0}.facts dt{color:var(--muted);font-size:12px;margin-bottom:3px}.facts dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}.empty{border:1px dashed #bdcbc3;border-radius:8px;padding:24px;color:var(--muted);text-align:center}.back-link{display:inline-block;margin:0 0 13px;text-decoration:none}.back-link:hover{text-decoration:underline}.detail-title{margin:0 0 14px;font-size:21px;overflow-wrap:anywhere}.detail-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.detail-block{min-width:0}.detail-block h3{font-size:14px;margin:0 0 7px}.detail-value{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}.chosen{border-left:4px solid var(--green);background:#f2faf6;padding:12px 14px;border-radius:4px}.dimension-list{display:grid;gap:11px}.dimension{border:1px solid var(--line);border-radius:9px;overflow:hidden}.dimension h3{font-size:14px;background:#f5f8f6;padding:10px 12px;margin:0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.dimension-values{display:grid;grid-template-columns:1fr 1fr}.dimension-value{padding:12px;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere}.dimension-value+.dimension-value{border-left:1px solid var(--line)}.dimension-value h4{font-size:12px;color:var(--muted);margin:0 0 6px}.dimension-value p{margin:0}.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}.button-link{display:inline-block;background:var(--green);color:white;text-decoration:none;padding:9px 13px;border:1px solid var(--green);border-radius:7px;font-weight:600}.button-link.secondary{background:#fff;color:var(--green)}.button-link:hover{filter:brightness(.94)}.hidden{display:none!important}@media(max-width:650px){header{align-items:flex-start;flex-direction:column;gap:8px}.facts,.detail-grid,.dimension-values{grid-template-columns:1fr}.dimension-value+.dimension-value{border-left:0;border-top:1px solid var(--line)}.panel{padding:15px}}
+button.button-link{font:inherit;cursor:pointer}
 </style>
 <header>
   <div><h1>架构决策记录</h1><p>查看方案比较、决策结论与选择理由。</p></div>
@@ -43,6 +44,17 @@ async function requestJson(url) {
   }
   if (!response.ok) throw new Error(value.error || value.message || "请求失败，请稍后重试。");
   return value;
+}
+
+async function copyShareLink(id) {
+  const shareUrl = `${window.location.origin}${basePath}/share/${encodeURIComponent(String(id))}`;
+  try {
+    if (!navigator.clipboard || typeof navigator.clipboard.writeText !== "function") throw new Error("剪贴板不可用");
+    await navigator.clipboard.writeText(shareUrl);
+    setStatus("分享链接已复制到剪贴板。");
+  } catch {
+    setStatus("复制分享链接失败，请检查浏览器权限后重试。", true);
+  }
 }
 
 function firstValue(object, keys) {
@@ -300,6 +312,13 @@ function renderDetails(record) {
   actions.className = "actions";
   const id = recordId(record);
   if (id !== undefined) {
+    const share = document.createElement("button");
+    share.type = "button";
+    share.className = "button-link";
+    share.textContent = "复制分享链接";
+    share.addEventListener("click", () => copyShareLink(id));
+    actions.append(share);
+
     const download = document.createElement("a");
     download.className = "button-link";
     download.href = `/api/architecture-decisions/${encodeURIComponent(String(id))}/markdown`;

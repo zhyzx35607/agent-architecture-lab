@@ -71,6 +71,7 @@ _COMPARE_HTML = Path(__file__).parents[1] / "agent_architecture_lab" / "workflow
 _RUN_COMPARE_HTML = Path(__file__).parents[1] / "agent_architecture_lab" / "run_compare" / "index.html"
 _ARCHITECTURE_COMPARE_HTML = Path(__file__).with_name("architecture_compare.html")
 _DECISIONS_HTML = Path(__file__).with_name("architecture_decisions.html")
+_DECISION_SHARE_HTML = Path(__file__).with_name("architecture_decision_share.html")
 _FORM_HTML = Path(__file__).parents[1] / "agent_architecture_lab" / "workflow_forms" / "index.html"
 _FORM_EDITOR_JS = Path(__file__).parents[1] / "agent_architecture_lab" / "workflow_forms" / "editor.js"
 _RUN_COST_VIEW_JS = Path(__file__).parents[1] / "agent_architecture_lab" / "run_cost_view" / "view.js"
@@ -748,6 +749,13 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                 r"/architecture-decisions/[a-f0-9]{32}", route.path
             ):
                 self._send(200, "text/html; charset=utf-8", _DECISIONS_HTML.read_bytes())
+            elif share_match := re.fullmatch(
+                r"/architecture-decisions/share/([a-f0-9]{32})", route.path
+            ):
+                if architecture_decisions.get(share_match.group(1)) is None:
+                    self._json(404, {"error": "未找到架构决策记录"})
+                else:
+                    self._send(200, "text/html; charset=utf-8", _DECISION_SHARE_HTML.read_bytes())
             elif route.path == "/compare":
                 self._send(200, "text/html; charset=utf-8", _COMPARE_HTML.read_bytes())
             elif route.path == "/canvas":

@@ -10,6 +10,7 @@ from copy import deepcopy
 from csv import DictWriter
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from html import escape
 from io import StringIO
 from pathlib import Path
 from time import perf_counter
@@ -85,6 +86,73 @@ _TEXT_SUFFIXES = {"", ".cfg", ".csv", ".ini", ".json", ".md", ".py", ".rst",
 _IGNORED_DIRS = {".git", ".pytest_cache", "__pycache__", "node_modules", "target",
                  ".venv", "venv"}
 _CANVAS_FORM_PREFIX = "canvas-"
+
+
+def _decision_print_text(value):
+    if value is None or value == "" or value == []:
+        return "暂无资料"
+    if isinstance(value, (dict, list, tuple)):
+        value = json.dumps(value, ensure_ascii=False, indent=2)
+    return escape(str(value))
+
+
+def _architecture_decision_print_page(decision):
+    first = decision["first"]
+    second = decision["second"]
+    selected = first if decision["selected_id"] == first["id"] else second
+    dimensions = []
+    for row in decision["dimensions"]:
+        dimensions.append(
+            "<section class=\"dimension\">"
+            f"<h3>{escape(str(row['label']))}</h3>"
+            "<div class=\"dimension-values\">"
+            f"<section><h4>{escape(str(first['name']))}</h4>"
+            f"<p>{_decision_print_text(row['first'])}</p></section>"
+            f"<section><h4>{escape(str(second['name']))}</h4>"
+            f"<p>{_decision_print_text(row['second'])}</p></section>"
+            "</div></section>"
+        )
+    if not dimensions:
+        dimensions.append('<p class="muted">此记录未包含比较维度。</p>')
+
+    record_id = escape(str(decision["id"]), quote=True)
+    created_at = escape(str(decision["created_at"]))
+    first_label = f"{escape(str(first['name']))}（{escape(str(first['id']))}）"
+    second_label = f"{escape(str(second['name']))}（{escape(str(second['id']))}）"
+    selected_label = f"{escape(str(selected['name']))}（{escape(str(selected['id']))}）"
+    return f"""<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>架构决策记录 - {escape(str(first['name']))} 与 {escape(str(second['name']))}</title>
+<style>
+:root{{color-scheme:light;--ink:#172521;--muted:#61716b;--line:#d7e1dc;--paper:#fff;--green:#166b54;--mint:#e2f3ec}}
+*{{box-sizing:border-box}}body{{margin:0;background:#f3f6f4;color:var(--ink);font:15px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif}}main{{max-width:900px;margin:auto;padding:24px 20px 48px}}h1{{font-size:28px;line-height:1.25;margin:0 0 6px}}h2{{font-size:19px;margin:0 0 14px}}h3{{font-size:16px;margin:0 0 10px}}h4{{font-size:13px;margin:0 0 8px;color:var(--muted)}}.subtitle,.muted{{color:var(--muted);font-size:13px}}.subtitle{{margin:0 0 20px}}.panel{{background:var(--paper);border:1px solid var(--line);border-radius:9px;padding:18px;margin:0 0 14px}}.facts{{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:0}}.facts div{{min-width:0}}.facts dt{{font-size:12px;color:var(--muted);margin-bottom:3px}}.facts dd{{margin:0;overflow-wrap:anywhere}}.option-summaries{{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:14px 0 0}}.option-summary{{min-width:0;padding:12px;border:1px solid var(--line);border-radius:8px}}.option-summary h3{{margin-bottom:6px}}.option-summary p{{margin:0}}.chosen{{border-left:4px solid var(--green);background:var(--mint);padding:10px 12px;margin:0 0 12px}}.content{{white-space:pre-wrap;overflow-wrap:anywhere;margin:0}}.dimension-list{{display:grid;gap:12px}}.dimension{{border:1px solid var(--line);border-radius:8px;overflow:hidden;break-inside:avoid;page-break-inside:avoid}}.dimension h3{{background:#f5f8f6;padding:10px 12px;margin:0;border-bottom:1px solid var(--line)}}.dimension-values{{display:grid;grid-template-columns:1fr 1fr}}.dimension-values section{{min-width:0;padding:12px}}.dimension-values section+section{{border-left:1px solid var(--line)}}.dimension-values p{{white-space:pre-wrap;overflow-wrap:anywhere;margin:0}}.navigation a{{color:var(--green)}}.navigation{{margin:0 auto;max-width:900px;padding:18px 20px 0}}.actions{{display:flex;gap:10px;margin:0 0 18px}}.actions a,.actions button{{font:inherit;font-size:14px;background:var(--green);color:white;border:1px solid var(--green);border-radius:6px;padding:8px 12px;text-decoration:none;cursor:pointer}}.actions a{{background:#fff;color:var(--green)}}
+@media(max-width:600px){{main{{padding:18px 14px 32px}}.facts,.option-summaries,.dimension-values{{grid-template-columns:1fr}}.dimension-values section+section{{border-left:0;border-top:1px solid var(--line)}}}}
+@media print{{@page{{margin:16mm}}body{{background:#fff;color:#000;font-size:11pt}}main{{max-width:none;padding:0}}.panel{{border:0;border-bottom:1px solid #bbb;border-radius:0;padding:10px 0;margin-bottom:12px}}nav,.navigation,.actions,.screen-only{{display:none!important}}h1{{font-size:22pt}}h2{{font-size:15pt}}h3{{font-size:12pt}}.option-summaries{{gap:8mm}}.option-summary{{break-inside:avoid;page-break-inside:avoid}}.dimension{{border-color:#aaa}}.dimension h3{{background:#eee}}.dimension-values section+section{{border-color:#bbb}}}}
+</style>
+<nav class="navigation screen-only" aria-label="页面导航"><a href="/architecture-decisions/{record_id}">← 返回决策详情</a></nav>
+<main>
+  <div class="actions screen-only"><button type="button" onclick="window.print()">打印或另存为 PDF</button><a href="/architecture-decisions/{record_id}">返回决策详情</a></div>
+  <h1>架构决策记录</h1>
+  <p class="subtitle">方案比较与决策依据 · 记录时间：{created_at}</p>
+  <section class="panel" aria-labelledby="decision-heading">
+    <h2 id="decision-heading">决策结论</h2>
+    <p class="chosen">选定方案：{selected_label}</p>
+    <dl class="facts"><div><dt>方案一</dt><dd>{first_label}</dd></div><div><dt>方案二</dt><dd>{second_label}</dd></div></dl>
+    <div class="option-summaries"><section class="option-summary"><h3>{escape(str(first['name']))}：方案简介</h3><p class="content">{_decision_print_text(first.get('summary'))}</p></section><section class="option-summary"><h3>{escape(str(second['name']))}：方案简介</h3><p class="content">{_decision_print_text(second.get('summary'))}</p></section></div>
+    <h3>结论说明</h3><p class="content">{_decision_print_text(decision['conclusion'])}</p>
+  </section>
+  <section class="panel" aria-labelledby="rationale-heading">
+    <h2 id="rationale-heading">补充理由</h2>
+    <p class="content">{_decision_print_text(decision['rationale'])}</p>
+  </section>
+  <section class="panel" aria-labelledby="dimensions-heading">
+    <h2 id="dimensions-heading">比较维度</h2>
+    <div class="dimension-list">{''.join(dimensions)}</div>
+  </section>
+</main>
+</html>"""
 
 
 def _canvas_form_inputs(workflow):
@@ -749,6 +817,15 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                 r"/architecture-decisions/[a-f0-9]{32}", route.path
             ):
                 self._send(200, "text/html; charset=utf-8", _DECISIONS_HTML.read_bytes())
+            elif print_match := re.fullmatch(
+                r"/architecture-decisions/([a-f0-9]{32})/print", route.path
+            ):
+                decision = architecture_decisions.get(print_match.group(1))
+                if decision is None:
+                    self._json(404, {"error": "未找到架构决策记录"})
+                else:
+                    page = _architecture_decision_print_page(decision)
+                    self._send(200, "text/html; charset=utf-8", page.encode("utf-8"))
             elif share_match := re.fullmatch(
                 r"/architecture-decisions/share/([a-f0-9]{32})", route.path
             ):

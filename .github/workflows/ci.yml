@@ -85,6 +85,10 @@ jobs:
         run: python scripts/smoke_decision_share.py
         env:
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/playwright-browsers
+      - name: 验证架构决策打印友好视图
+        run: python scripts/smoke_decision_print_view.py
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/playwright-browsers
       - name: 验证运行记录星标和备注浏览器流程
         run: python scripts/smoke_run_notes_browser.py
         env:

@@ -27,10 +27,14 @@ jobs:
           node-version: '22'
       - name: Install Workflow Studio YAML dependency
         run: python -m pip install -r workflow_studio/requirements.txt
+      - name: 安装 pytest 测试依赖
+        run: python -m pip install pytest
       - name: Smoke test offline demo recovery
         run: python scripts/smoke_offline_demos_recovery.py --output-dir "${{ runner.temp }}/offline-demos-recovery"
       - name: Run all prototype unit tests and offline demos
         run: python run_checks.py
+      - name: 在仓库根目录运行 pytest 全量测试
+        run: python -m pytest -q
       - name: Smoke test workflow run exports
         run: python -m workflow_studio.run_export_smoke
       - name: Smoke test isolated workflow steps
@@ -79,6 +83,10 @@ jobs:
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/playwright-browsers
       - name: Smoke test architecture decision records in Workflow Studio
         run: python scripts/smoke_architecture_decisions.py
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/playwright-browsers
+      - name: 验证架构决策跟进事项浏览器流程
+        run: python scripts/smoke_decision_followups.py
         env:
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/playwright-browsers
       - name: Smoke test architecture decision sharing

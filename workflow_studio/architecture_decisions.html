@@ -5,7 +5,7 @@
 <title>架构决策记录</title>
 <style>
 :root{color-scheme:light;--ink:#172521;--muted:#61716b;--line:#d7e1dc;--paper:#fff;--canvas:#f3f6f4;--green:#166b54;--mint:#e2f3ec;--red:#a33e43}
-*{box-sizing:border-box}body{margin:0;background:var(--canvas);color:var(--ink);font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}a{color:var(--green)}a:focus-visible{outline:3px solid #8dcab2;outline-offset:3px}header{background:#132c25;color:#fff;padding:18px clamp(16px,4vw,48px);display:flex;align-items:center;justify-content:space-between;gap:16px}header h1{font-size:22px;margin:0;font-weight:650;letter-spacing:-.02em}header p{color:#bdcec6;margin:3px 0 0;font-size:13px}header a{color:#d2f0e1;text-decoration:none;border-bottom:1px solid #769d8c;font-size:13px;white-space:nowrap}main{max-width:1050px;margin:auto;padding:22px clamp(14px,3vw,32px) 48px}.panel{background:var(--paper);border:1px solid var(--line);border-radius:11px;padding:18px;margin-bottom:14px}.panel h2{font-size:17px;margin:0 0 5px}.muted{font-size:13px;color:var(--muted)}.status{min-height:22px;color:var(--muted);margin:0 0 12px;font-size:13px}.status.error{color:var(--red)}.decision-list{display:grid;gap:11px}.decision-card{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:15px}.decision-card h3{font-size:16px;margin:0 0 12px;overflow-wrap:anywhere}.decision-card h3 a{text-decoration:none}.decision-card h3 a:hover{text-decoration:underline}.facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0}.facts div{min-width:0}.facts dt{color:var(--muted);font-size:12px;margin-bottom:3px}.facts dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}.empty{border:1px dashed #bdcbc3;border-radius:8px;padding:24px;color:var(--muted);text-align:center}.back-link{display:inline-block;margin:0 0 13px;text-decoration:none}.back-link:hover{text-decoration:underline}.detail-title{margin:0 0 14px;font-size:21px;overflow-wrap:anywhere}.detail-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.detail-block{min-width:0}.detail-block h3{font-size:14px;margin:0 0 7px}.detail-value{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}.chosen{border-left:4px solid var(--green);background:#f2faf6;padding:12px 14px;border-radius:4px}.dimension-list{display:grid;gap:11px}.dimension{border:1px solid var(--line);border-radius:9px;overflow:hidden}.dimension h3{font-size:14px;background:#f5f8f6;padding:10px 12px;margin:0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.dimension-values{display:grid;grid-template-columns:1fr 1fr}.dimension-value{padding:12px;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere}.dimension-value+.dimension-value{border-left:1px solid var(--line)}.dimension-value h4{font-size:12px;color:var(--muted);margin:0 0 6px}.dimension-value p{margin:0}.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}.button-link{display:inline-block;background:var(--green);color:white;text-decoration:none;padding:9px 13px;border:1px solid var(--green);border-radius:7px;font-weight:600}.button-link.secondary{background:#fff;color:var(--green)}.button-link:hover{filter:brightness(.94)}.hidden{display:none!important}@media(max-width:650px){header{align-items:flex-start;flex-direction:column;gap:8px}.facts,.detail-grid,.dimension-values{grid-template-columns:1fr}.dimension-value+.dimension-value{border-left:0;border-top:1px solid var(--line)}.panel{padding:15px}}
+*{box-sizing:border-box}body{margin:0;background:var(--canvas);color:var(--ink);font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}a{color:var(--green)}a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid #8dcab2;outline-offset:3px}header{background:#132c25;color:#fff;padding:18px clamp(16px,4vw,48px);display:flex;align-items:center;justify-content:space-between;gap:16px}header h1{font-size:22px;margin:0;font-weight:650;letter-spacing:-.02em}header p{color:#bdcec6;margin:3px 0 0;font-size:13px}header a{color:#d2f0e1;text-decoration:none;border-bottom:1px solid #769d8c;font-size:13px;white-space:nowrap}main{max-width:1050px;margin:auto;padding:22px clamp(14px,3vw,32px) 48px}.panel{background:var(--paper);border:1px solid var(--line);border-radius:11px;padding:18px;margin-bottom:14px}.panel h2{font-size:17px;margin:0 0 5px}.muted{font-size:13px;color:var(--muted)}.status{min-height:22px;color:var(--muted);margin:0 0 12px;font-size:13px}.status.error{color:var(--red)}.decision-filters{display:flex;align-items:center;gap:9px;margin:0 0 12px}.decision-filters label,.follow-up-form label{font-weight:600}.decision-filters select,.follow-up-form input,.follow-up-form textarea{font:inherit;border:1px solid #aebdb5;border-radius:6px;padding:8px;background:#fff;color:var(--ink)}.decision-list{display:grid;gap:11px}.decision-card{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:15px}.decision-card h3{font-size:16px;margin:0 0 12px;overflow-wrap:anywhere}.decision-card h3 a{text-decoration:none}.decision-card h3 a:hover{text-decoration:underline}.facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0}.facts div{min-width:0}.facts dt{color:var(--muted);font-size:12px;margin-bottom:3px}.facts dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}.empty{border:1px dashed #bdcbc3;border-radius:8px;padding:24px;color:var(--muted);text-align:center}.back-link{display:inline-block;margin:0 0 13px;text-decoration:none}.back-link:hover{text-decoration:underline}.detail-title{margin:0 0 14px;font-size:21px;overflow-wrap:anywhere}.detail-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.detail-block{min-width:0}.detail-block h3{font-size:14px;margin:0 0 7px}.detail-value{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}.chosen{border-left:4px solid var(--green);background:#f2faf6;padding:12px 14px;border-radius:4px}.dimension-list{display:grid;gap:11px}.dimension{border:1px solid var(--line);border-radius:9px;overflow:hidden}.dimension h3{font-size:14px;background:#f5f8f6;padding:10px 12px;margin:0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.dimension-values{display:grid;grid-template-columns:1fr 1fr}.dimension-value{padding:12px;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere}.dimension-value+.dimension-value{border-left:1px solid var(--line)}.dimension-value h4{font-size:12px;color:var(--muted);margin:0 0 6px}.dimension-value p{margin:0}.follow-up-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0}.follow-up-facts div{min-width:0}.follow-up-facts dt{color:var(--muted);font-size:12px}.follow-up-facts dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}.follow-up-form{display:grid;gap:12px;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}.follow-up-field{display:grid;gap:5px}.follow-up-form textarea{min-height:75px;resize:vertical}.follow-up-check{display:flex;align-items:center;gap:8px}.follow-up-check input{width:18px;height:18px}.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}.button-link{display:inline-block;background:var(--green);color:white;text-decoration:none;padding:9px 13px;border:1px solid var(--green);border-radius:7px;font-weight:600}.button-link.secondary{background:#fff;color:var(--green)}.button-link:hover{filter:brightness(.94)}.button-link:disabled{opacity:.6;cursor:wait}.hidden{display:none!important}@media(max-width:650px){header{align-items:flex-start;flex-direction:column;gap:8px}.facts,.detail-grid,.dimension-values,.follow-up-facts{grid-template-columns:1fr}.dimension-value+.dimension-value{border-left:0;border-top:1px solid var(--line)}.decision-filters{align-items:flex-start;flex-direction:column}.panel{padding:15px}}
 button.button-link{font:inherit;cursor:pointer}
 </style>
 <header>
@@ -16,6 +16,7 @@ button.button-link{font:inherit;cursor:pointer}
   <p id="status" class="status" role="status" aria-live="polite"></p>
   <section id="list-view" aria-labelledby="list-heading">
     <div class="panel"><h2 id="list-heading">决策记录</h2><p class="muted">记录方案选择及其比较依据。</p></div>
+    <div class="decision-filters"><label for="follow-up-filter">评审跟进筛选</label><select id="follow-up-filter"><option value="all">全部</option><option value="pending">待跟进</option><option value="completed">已完成</option><option value="overdue">已逾期</option></select></div>
     <div id="decision-list" class="decision-list"><div class="empty">正在载入决策记录…</div></div>
   </section>
   <section id="detail-view" class="hidden" aria-labelledby="detail-heading">
@@ -27,6 +28,7 @@ button.button-link{font:inherit;cursor:pointer}
 "use strict";
 const byId = id => document.getElementById(id);
 const basePath = "/architecture-decisions";
+let allDecisions = [];
 
 function setStatus(message, isError = false) {
   const status = byId("status");
@@ -34,15 +36,21 @@ function setStatus(message, isError = false) {
   status.className = "status" + (isError ? " error" : "");
 }
 
-async function requestJson(url) {
-  const response = await fetch(url, {headers: {Accept: "application/json"}});
-  let value;
-  try {
-    value = await response.json();
-  } catch {
-    throw new Error("服务器返回了无法识别的数据。");
+async function requestJson(url, options = {}) {
+  const response = await fetch(url, {
+    ...options,
+    headers: {Accept: "application/json", ...(options.headers || {})},
+  });
+  const responseText = await response.text();
+  let value = {};
+  if (responseText) {
+    try {
+      value = JSON.parse(responseText);
+    } catch {
+      throw new Error("服务器返回了无法识别的数据。");
+    }
   }
-  if (!response.ok) throw new Error(value.error || value.message || "请求失败，请稍后重试。");
+  if (!response.ok) throw new Error((value && (value.error || value.message)) || "请求失败，请稍后重试。");
   return value;
 }
 
@@ -123,6 +131,29 @@ function formatTime(record) {
   return Number.isNaN(date.getTime()) ? String(value) : new Intl.DateTimeFormat("zh-CN", {dateStyle: "medium", timeStyle: "short"}).format(date);
 }
 
+function followUpOf(record) {
+  const followUp = record && record.follow_up;
+  return followUp && typeof followUp === "object" && !Array.isArray(followUp) ? followUp : {};
+}
+
+function localDateString() {
+  const today = new Date();
+  const month = String(today.getMonth() + 1).padStart(2, "0");
+  const day = String(today.getDate()).padStart(2, "0");
+  return `${today.getFullYear()}-${month}-${day}`;
+}
+
+function followUpState(followUp) {
+  if (followUp.completed === true) return "completed";
+  const dueDate = followUp.due_date;
+  if (typeof dueDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(dueDate) && dueDate < localDateString()) return "overdue";
+  return "pending";
+}
+
+function followUpStateLabel(state) {
+  return ({pending: "待跟进", completed: "已完成", overdue: "已逾期"})[state] || "待跟进";
+}
+
 function appendText(parent, tagName, text, className = "") {
   const node = document.createElement(tagName);
   if (className) node.className = className;
@@ -134,14 +165,16 @@ function appendText(parent, tagName, text, className = "") {
 function renderList(decisions) {
   const list = byId("decision-list");
   list.replaceChildren();
-  if (!decisions.length) {
+  const filter = byId("follow-up-filter").value;
+  const visibleDecisions = filter === "all" ? decisions : decisions.filter(decision => followUpState(followUpOf(decision)) === filter);
+  if (!visibleDecisions.length) {
     const empty = document.createElement("div");
     empty.className = "empty";
-    empty.textContent = "目前没有架构决策记录。";
+    empty.textContent = decisions.length ? "没有符合此跟进状态的决策记录。" : "目前没有架构决策记录。";
     list.append(empty);
     return;
   }
-  for (const decision of decisions) {
+  for (const decision of visibleDecisions) {
     const card = document.createElement("article");
     card.className = "decision-card";
     const title = document.createElement("h3");
@@ -157,7 +190,9 @@ function renderList(decisions) {
     }
     const facts = document.createElement("dl");
     facts.className = "facts";
-    for (const [label, value] of [["方案对比", `${names[0]} ↔ ${names[1]}`], ["结论", displayText(conclusion(decision))], ["时间", formatTime(decision)]]) {
+    const followUp = followUpOf(decision);
+    const stateLabel = followUpStateLabel(followUpState(followUp));
+    for (const [label, value] of [["方案对比", `${names[0]} ↔ ${names[1]}`], ["结论", displayText(conclusion(decision))], ["时间", formatTime(decision)], ["跟进状态", stateLabel]]) {
       const item = document.createElement("div");
       appendText(item, "dt", label);
       appendText(item, "dd", value);
@@ -246,6 +281,149 @@ function appendDimensionValue(parent, label, value) {
   parent.append(cell);
 }
 
+function appendFollowUpField(parent, id, labelText, elementName, type = "") {
+  const field = document.createElement("div");
+  field.className = "follow-up-field";
+  const label = document.createElement("label");
+  label.htmlFor = id;
+  label.textContent = labelText;
+  const control = document.createElement(elementName);
+  control.id = id;
+  if (type) control.type = type;
+  field.append(label, control);
+  parent.append(field);
+  return control;
+}
+
+function renderFollowUp(record, container) {
+  const followUp = followUpOf(record);
+  const hasFollowUp = record.follow_up && typeof record.follow_up === "object" && !Array.isArray(record.follow_up);
+  const panel = document.createElement("section");
+  panel.className = "panel";
+  appendText(panel, "h2", "评审跟进");
+  appendText(panel, "p", hasFollowUp ? "维护评审人员、风险、负责人和跟进期限。" : "此决策尚无评审跟进记录。", "muted");
+
+  const facts = document.createElement("dl");
+  facts.className = "follow-up-facts";
+  const state = followUpState(followUp);
+  const entries = [
+    ["评审人", displayText(followUp.reviewers)],
+    ["风险", displayText(followUp.risk)],
+    ["负责人", displayText(followUp.owner)],
+    ["截止日期", displayText(followUp.due_date)],
+    ["状态", followUpStateLabel(state)],
+  ];
+  for (const [label, value] of entries) {
+    const item = document.createElement("div");
+    appendText(item, "dt", label);
+    appendText(item, "dd", value);
+    facts.append(item);
+  }
+  panel.append(facts);
+
+  const edit = document.createElement("button");
+  edit.type = "button";
+  edit.className = "button-link secondary";
+  edit.textContent = hasFollowUp ? "编辑评审跟进" : "新增评审跟进";
+  panel.append(edit);
+
+  const form = document.createElement("form");
+  form.className = "follow-up-form hidden";
+  const prefix = `follow-up-${String(recordId(record) || "record").replace(/[^a-zA-Z0-9_-]/g, "-")}`;
+  const reviewers = appendFollowUpField(form, `${prefix}-reviewers`, "评审人（每行一位）", "textarea");
+  reviewers.rows = 3;
+  reviewers.maxLength = 1000;
+  const risk = appendFollowUpField(form, `${prefix}-risk`, "风险", "textarea");
+  risk.rows = 3;
+  risk.maxLength = 5000;
+  const owner = appendFollowUpField(form, `${prefix}-owner`, "负责人", "input", "text");
+  owner.maxLength = 200;
+  const dueDate = appendFollowUpField(form, `${prefix}-due-date`, "截止日期", "input", "date");
+
+  const completedLabel = document.createElement("label");
+  completedLabel.className = "follow-up-check";
+  const completed = document.createElement("input");
+  completed.type = "checkbox";
+  completed.id = `${prefix}-completed`;
+  completedLabel.htmlFor = completed.id;
+  completedLabel.append(completed, document.createTextNode("已完成"));
+  form.append(completedLabel);
+
+  const formActions = document.createElement("div");
+  formActions.className = "actions";
+  const save = document.createElement("button");
+  save.type = "submit";
+  save.className = "button-link";
+  save.textContent = "保存跟进";
+  const cancel = document.createElement("button");
+  cancel.type = "button";
+  cancel.className = "button-link secondary";
+  cancel.textContent = "取消";
+  formActions.append(save, cancel);
+  form.append(formActions);
+  panel.append(form);
+
+  function resetFields() {
+    reviewers.value = followUp.reviewers || "";
+    risk.value = followUp.risk || "";
+    owner.value = followUp.owner || "";
+    dueDate.value = followUp.due_date || "";
+    completed.checked = followUp.completed === true;
+  }
+
+  resetFields();
+  edit.addEventListener("click", () => {
+    resetFields();
+    form.classList.remove("hidden");
+    edit.classList.add("hidden");
+    reviewers.focus();
+  });
+  cancel.addEventListener("click", () => {
+    resetFields();
+    form.classList.add("hidden");
+    edit.classList.remove("hidden");
+  });
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    const identifier = recordId(record);
+    if (identifier === undefined) {
+      setStatus("无法保存：决策记录缺少编号。", true);
+      return;
+    }
+    const followUpPayload = {
+      reviewers: reviewers.value.trim(),
+      risk: risk.value.trim(),
+      owner: owner.value.trim(),
+      due_date: dueDate.value || "",
+      completed: completed.checked,
+    };
+    save.disabled = true;
+    cancel.disabled = true;
+    setStatus("正在保存评审跟进…");
+    try {
+      const response = await requestJson(`/api/architecture-decisions/${encodeURIComponent(String(identifier))}/follow-up`, {
+        method: "PUT",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify(followUpPayload),
+      });
+      const updatedDecision = response.decision;
+      if (!updatedDecision || typeof updatedDecision !== "object" || Array.isArray(updatedDecision)) throw new Error("决策详情数据格式不正确。");
+      const decisionIndex = allDecisions.findIndex(decision => String(recordId(decision)) === String(identifier));
+      if (decisionIndex === -1) allDecisions.unshift(updatedDecision);
+      else allDecisions[decisionIndex] = updatedDecision;
+      renderList(allDecisions);
+      renderDetails(updatedDecision);
+      setStatus("评审跟进已保存并刷新。");
+    } catch (error) {
+      setStatus(error.message || "无法保存评审跟进。", true);
+    } finally {
+      save.disabled = false;
+      cancel.disabled = false;
+    }
+  });
+  container.append(panel);
+}
+
 function renderDetails(record) {
   const container = byId("decision-detail");
   container.replaceChildren();
@@ -279,6 +457,8 @@ function renderDetails(record) {
   appendText(reasonPanel, "h2", "补充理由");
   appendText(reasonPanel, "p", displayText(reason), "detail-value");
   container.append(reasonPanel);
+
+  renderFollowUp(record, container);
 
   const dimensionPanel = document.createElement("section");
   dimensionPanel.className = "panel";
@@ -345,9 +525,11 @@ async function loadList() {
   try {
     const response = await requestJson("/api/architecture-decisions");
     if (!Array.isArray(response.decisions)) throw new Error("决策记录数据格式不正确。");
-    renderList(response.decisions);
+    allDecisions = response.decisions;
+    renderList(allDecisions);
     setStatus("");
   } catch (error) {
+    allDecisions = [];
     byId("decision-list").replaceChildren();
     setStatus(error.message || "无法载入决策记录。", true);
   }
@@ -362,13 +544,16 @@ async function loadDetail(id) {
     if (!response.decision || typeof response.decision !== "object") throw new Error("决策详情数据格式不正确。");
     renderDetails(response.decision);
     setStatus("");
+    return true;
   } catch (error) {
     byId("decision-detail").replaceChildren();
     setStatus(error.message || "无法载入决策详情。", true);
+    return false;
   }
 }
 
 function initialize() {
+  byId("follow-up-filter").addEventListener("change", () => renderList(allDecisions));
   const path = window.location.pathname.replace(/\/+$/, "") || "/";
   if (path === basePath) {
     loadList();

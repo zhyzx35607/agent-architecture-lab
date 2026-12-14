@@ -118,7 +118,11 @@ def make_server(directory, port=8765, workspace=None):
                 self._send(403, "text/plain", b"Invalid Host")
                 return
             route = urlsplit(self.path).path
-            if route not in {"/api/comparison/run", "/api/comparison/export/markdown"}:
+            if route not in {
+                "/api/comparison/run",
+                "/api/comparison/export/markdown",
+                "/api/comparison/export/mermaid",
+            }:
                 self._json(404, {"error": "Route not found"})
                 return
             try:
@@ -149,17 +153,26 @@ def make_server(directory, port=8765, workspace=None):
                     self._json(200, report)
             else:
                 try:
-                    from agent_architecture_lab.agent_comparison.core import export_markdown, write_report
+                    from agent_architecture_lab.agent_comparison.core import (
+                        export_markdown,
+                        export_mermaid,
+                        write_report,
+                    )
 
                     report = payload.get("report")
                     if not isinstance(report, dict):
                         raise ValueError("Expected a comparison report")
-                    markdown = export_markdown(report)
+                    if route.endswith("/markdown"):
+                        rendered = export_markdown(report)
+                        content_type = "text/markdown; charset=utf-8"
+                    else:
+                        rendered = export_mermaid(report)
+                        content_type = "text/plain; charset=utf-8"
                     write_report(report, directory / "comparisons")
                 except (ImportError, ValueError, TypeError) as exc:
                     self._json(400, {"error": str(exc)})
                 else:
-                    self._send(200, "text/markdown; charset=utf-8", markdown.encode("utf-8"))
+                    self._send(200, content_type, rendered.encode("utf-8"))
 
         def _json(self, status, payload):
             self._send(status, "application/json", json.dumps(payload).encode("ascii"))

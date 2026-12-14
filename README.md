@@ -92,10 +92,11 @@ python -m agent_architecture_lab.agent_comparison run \
   --task "检查仓库入口并总结各自职责。" \
   --personas architecture_mapper code_scout \
   --context "请给出维护者可核对的证据。" \
-  --workspace . --timeout 30 --max-tool-calls 10 --output-dir comparisons
+  --workspace . --timeout 30 --max-tool-calls 10 --output-dir comparisons \
+  --mermaid-output comparisons/module-map.mmd
 ```
 
-报告保存在 `comparisons/<id>.json` 与 `comparisons/<id>.md`，人设生成文件位于 `comparisons/<id>/<persona>/`。添加 `--json` 可将完整报告输出到标准输出。若要打开浏览器工作区，可单独启动回放服务器：
+报告保存在 `comparisons/<id>.json` 与 `comparisons/<id>.md`，人设生成文件位于 `comparisons/<id>/<persona>/`。添加 `--json` 可将完整报告输出到标准输出，`--mermaid-output` 会将 Python 模块关系图保存为 Mermaid 文件。浏览器工作区的“导出 Mermaid”按钮也可下载该图。若要打开浏览器工作区，可单独启动回放服务器：
 
 ```console
 mkdir -p traces

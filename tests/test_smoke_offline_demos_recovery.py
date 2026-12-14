@@ -97,12 +97,11 @@ class OfflineDemoRecoverySmokeTests(unittest.TestCase):
             self.assertEqual(run.call_count, 8)
             for call in run.call_args_list:
                 child_environment = call.kwargs["env"]
-                self.assertFalse(
-                    {"OPENAI_API_KEY", "OPENAI_BASE_URL"} & {key.upper() for key in child_environment},
-                )
-                self.assertEqual(child_environment["offline_smoke_sentinel"], "preserved")
-                self.assertEqual(child_environment["PYTHONUTF8"], "1")
-                self.assertEqual(child_environment["PYTHONIOENCODING"], "utf-8")
+                normalized_environment = {key.upper(): value for key, value in child_environment.items()}
+                self.assertFalse({"OPENAI_API_KEY", "OPENAI_BASE_URL"} & normalized_environment.keys())
+                self.assertEqual(normalized_environment["OFFLINE_SMOKE_SENTINEL"], "preserved")
+                self.assertEqual(normalized_environment["PYTHONUTF8"], "1")
+                self.assertEqual(normalized_environment["PYTHONIOENCODING"], "utf-8")
 
     def test_cp1252_process_retains_artifacts_under_unicode_output_path(self):
         temporary_root = os.environ.get("TMPDIR") or os.environ.get("TEMP") or os.environ.get("TMP")

@@ -216,6 +216,10 @@ def _verify_comparison(url: str) -> dict[str, object]:
     if not any(row.get("first") != row.get("second") for row in rows.values()):
         raise RuntimeError("Architecture comparison did not expose any actual differences")
 
+    print(
+        "HTTP API 已核验两个方案的组件、流程、记忆和工具数据与各自 README 一致："
+        f"{ARCHITECTURE_IDS[0]}、{ARCHITECTURE_IDS[1]}。"
+    )
     return result
 
 
@@ -361,17 +365,23 @@ def _verify_browser(url: str, expected_comparison: dict[str, object]) -> None:
     if browser_errors:
         raise RuntimeError("Browser reported errors: " + "; ".join(browser_errors))
 
+    print(
+        "Chromium 已反向切换后选择两个方案并比较；页面四类数据与 HTTP API 一致："
+        f"{ARCHITECTURE_IDS[0]}、{ARCHITECTURE_IDS[1]}。"
+    )
+
 
 def main() -> None:
     with TemporaryDirectory(prefix="workflow-architecture-comparison-smoke-") as temporary:
         process, url = _start_server(Path(temporary))
+        print(f"真实 Workflow Studio 服务已启动：{url}")
         try:
             comparison = _verify_comparison(url)
             _verify_browser(url, comparison)
         finally:
             _stop_server(process)
 
-    print("Architecture comparison API and Chromium UI smoke passed through Workflow Studio.")
+    print("架构方案并排比较 API 与 Chromium UI 冒烟检查通过。")
 
 
 if __name__ == "__main__":

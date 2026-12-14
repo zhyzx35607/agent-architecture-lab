@@ -312,6 +312,12 @@ function renderDetails(record) {
   actions.className = "actions";
   const id = recordId(record);
   if (id !== undefined) {
+    const print = document.createElement("a");
+    print.className = "button-link";
+    print.href = `${basePath}/${encodeURIComponent(String(id))}/print`;
+    print.textContent = "打印友好视图";
+    actions.append(print);
+
     const share = document.createElement("button");
     share.type = "button";
     share.className = "button-link";

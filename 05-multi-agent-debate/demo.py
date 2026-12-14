@@ -8,6 +8,7 @@ from mock import make_debate
 
 
 def main() -> None:
+    sys.stdout.reconfigure(errors="backslashreplace")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--trace", type=Path)
     args = parser.parse_args()

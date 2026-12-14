@@ -16,7 +16,7 @@ def main() -> None:
     args = parser.parse_args()
     search = Search(RouteProblem(), "garden").run(48)
     print(search.to_ascii())
-    print("Best route:", " → ".join(node.state for node in search.best_path()))
+    print("Best route:", " -> ".join(node.state for node in search.best_path()))
     if args.json:
         args.json.write_text(search.to_json(), encoding="utf-8")
     if args.svg:

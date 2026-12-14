@@ -1,4 +1,4 @@
-"""Safe patch demo. Everything is confined to a temporary subdirectory under this project."""
+"""Safe patch demo. Everything is confined to a temporary sandbox directory."""
 from difflib import unified_diff
 from pathlib import Path
 import sys
@@ -10,8 +10,7 @@ import tempfile
 from safe_coding_agent import Rejected, SafeCodingAgent
 
 def main():
-    root=Path(__file__).resolve().parent
-    with tempfile.TemporaryDirectory(prefix="safe-coding-demo-",dir=root) as directory:
+    with tempfile.TemporaryDirectory(prefix="safe-coding-demo-") as directory:
         file=Path(directory)/"sample.py";file.write_text("def total(items):\n    return sum(items)\n",encoding="utf-8")
         agent=SafeCodingAgent(directory);print("Indexed:",agent.search("sum"))
         proposal=agent.propose_patch("sample.py","return sum(items)","return sum(items, 0)")

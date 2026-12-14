@@ -18,6 +18,7 @@ def sample_browser():
     return browser
 
 def main():
+    sys.stdout.reconfigure(errors="backslashreplace")
     result=BrowserResearchAgent(sample_browser(),max_pages=5,max_depth=2).research(BASE,"AI 推荐")
     print("Summary:",result.summary)
     print(f"Pages visited: {len(result.pages_visited)}")

@@ -4,7 +4,11 @@
 ![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![核心实验无需依赖](https://img.shields.io/badge/核心实验-无需第三方依赖-10B981)
 
-这是一个 Python 3.12 Agent 架构实验仓库，包含状态图、Agent 交接、浏览器研究、安全代码、辩论、蒙特卡洛树搜索、分层记忆、事件驱动协作，以及本地工作流编辑器。各实验提供离线示例和测试；可选的 OpenAI 兼容客户端仅在配置密钥并运行模型步骤时使用。
+这是一个用于学习和验证 Agent 控制流的 Python 3.12 实验仓库，包含八个可独立运行的架构原型、离线轨迹回放器和本地工作流编辑器 Workflow Studio。可以通过内置样例观察状态迁移、角色交接、工具执行、搜索与协作过程，再查看源码、测试和事件轨迹。
+
+八个原型的演示使用本地数据或模拟数据，只依赖 Python 标准库，可在没有模型密钥的环境中离线运行。Workflow Studio 另需安装 YAML 依赖。配置 OpenAI 兼容服务后可执行模型步骤，模型调用需要网络并可能产生服务费用。
+
+本文中的离线示例和本地冒烟检查不会连接真实的 OpenAI 兼容服务，因此不能验证外部模型服务的连通性、响应或实际费用。需要网络的模型调用和外部服务行为，应在相应服务环境中单独验证。
 
 ## 功能一览
 
@@ -20,11 +24,43 @@
 | [08 事件驱动协作总线](08-event-driven-swarm-bus/) | 异步订阅、租约与因果追踪 | 背压、租约过期与循环限制 |
 | [Workflow Studio](workflow_studio/) | 本地可视化编辑与运行 | 项目文件工作流、连线画布、历史输入完整重跑与结果对比、失败步骤重试、运行记录星标与备注、人工编辑与确认、模型用量与费用估算 |
 
-每个实验都可以单独运行。在实验目录执行 `python demo.py` 可运行离线示例；添加 `--trace path.json` 可保存事件轨迹。
+每个实验都可以单独运行。在实验目录执行 `python demo.py` 可运行离线示例；添加 `--trace path.json` 可保存事件轨迹。浏览器研究原型中的 URL 对应 `MockBrowser` 内存页面，演示使用本地模拟数据。
 
-## 安装与一键运行
+## 安装与离线快速体验
 
-核心实验仅需 Python 3.12。Workflow Studio 使用 PyYAML 读取 YAML 工作流；从仓库根目录安装依赖并启动本地编辑器：
+### 准备 Python 3.12
+
+获取仓库后进入仓库根目录，以下命令均从这里执行。下文的 `python` 应指向 Python 3.12，可按本机安装替换为 `python3.12` 或 Windows 的 `py -3.12`。
+
+```console
+git clone https://github.com/zhyzx35607/agent-architecture-lab.git
+cd agent-architecture-lab
+python --version
+```
+
+### 运行八个离线原型
+
+安装好 Python 3.12 后即可运行统一的离线冒烟检查，无需安装第三方包或配置 API 密钥。
+
+```console
+python scripts/smoke_offline_demos_recovery.py --output-dir results/offline-demos
+```
+
+命令会逐个运行八个原型，核对预期输出与轨迹内容，无需安装第三方包或配置 API 密钥。预期终端逐项显示 `PASS`，最后显示 `Offline demos passed: 8/8`，进程退出码为 `0`。本例将结果保存在仓库根目录下的 `results/offline-demos/`：每个原型的 `stdout.txt`、`stderr.txt` 和 `trace.json` 位于对应架构子目录，汇总文件为 `results/offline-demos/summary.json`。终端中的 `Artifacts saved to` 行也会显示本次结果目录的绝对路径。省略 `--output-dir` 时，结果会保留在系统临时目录下新建的 `offline-demos-recovery-*` 子目录中。
+
+还可通过 `--timeout SECONDS` 设置每个演示的运行超时，默认值为 60 秒。
+
+也可单独体验状态图的暂停与恢复，并保存一份可回放轨迹。
+
+```console
+python 01-stategraph-agent/demo.py --trace stategraph-trace.json
+```
+
+终端会先显示 `First pass: paused`，随后显示 `Resume: completed` 和 `result=approved`。轨迹保存在仓库根目录的 `stategraph-trace.json`。启动本地回放器的方法见[检查与回放](#检查与回放)。
+
+### 安装并启动 Workflow Studio
+
+Workflow Studio 使用 PyYAML 读取 YAML 工作流，依赖安装可能访问包源。安装后可运行本地步骤和离线示例。从仓库根目录安装依赖并启动本地编辑器。
 
 ```console
 python -m pip install -r workflow_studio/requirements.txt
@@ -32,6 +68,19 @@ python -m workflow_studio serve
 ```
 
 打开终端输出的本地地址（默认 `http://127.0.0.1:8766/`）。默认项目目录是启动命令时的当前目录。需要操作其他目录时，使用 `python -m workflow_studio serve --directory /path/to/project`。编辑器支持本地文件工作流、运行结果查看、CSV 批量运行、工作流比较和 API 发布；画布支持人工编辑和人工确认节点。
+
+## 示例索引
+
+以下示例使用本地数据，可在无模型密钥的环境中体验。Workflow Studio 示例需先安装其依赖。
+
+| 示例 | 入口 | 预期结果 |
+| --- | --- | --- |
+| 八个架构原型 | [离线快速体验](#运行八个离线原型) | 各原型的输出、事件轨迹和汇总结果 |
+| 同一任务比较两种架构 | [文件整理示例](#同一任务比较两种架构) | 两套真实架构的整理产物、正确性与调用统计 |
+| 离线工单批处理 | [工作流](workflows/offline-ticket-triage.yaml)、[样例 CSV](workflow_studio/support-tickets.csv) | 每行工单的分类结果，运行方式见[CSV 批量运行](#已发布工作流与-csv-批量运行) |
+| 人工编辑通知 | [运行说明](examples/human_edit_step/README.md) | 暂停等待修改维护日期，继续后写出通知文件 |
+| 订单条件分流 | [运行说明](examples/conditional_branches/README.md) | 根据订单金额选择命中或默认路线 |
+| 名单列表循环 | [运行说明](examples/list_iteration/README.md) | 按输入顺序生成逐项回执并汇总结果 |
 
 ## Agent 人设比较
 
@@ -354,13 +403,15 @@ python scripts/smoke-workflow-compare.py
 
 ## 检查与回放
 
-运行与 Windows、Linux CI 相同的完整检查：
+运行原型、共享组件和轨迹回放的离线检查：
 
 ```console
 python run_checks.py
 ```
 
-该命令会发现并运行标准库测试、离线示例、轨迹校验、回放 HTTP 检查及源代码覆盖统计，并更新[架构矩阵](docs/architecture-matrix.md)。测试总数必须不少于 200。使用 `python run_checks.py --traces ./traces` 可保存生成的轨迹。
+该命令会运行各原型的标准库测试和离线示例，校验轨迹，运行共享 SDK、回放器、画布序列化及工具计划测试，统计源代码覆盖。测试总数必须不少于 200。使用 `python run_checks.py --traces ./traces` 可保存生成的轨迹。该命令还会更新[架构矩阵](docs/architecture-matrix.md)。
+
+GitHub Actions 还会另外执行服务端、浏览器及示例检查，其中包括 Workflow Studio 检查和八个离线原型的冒烟检查。
 
 启动本地回放服务器以查看一组 JSON 轨迹：
 
@@ -370,7 +421,7 @@ python -m replay_viewer --traces ./traces
 
 打开终端输出的本地地址，或在浏览器中选择轨迹文件。查看器提供事件导航、搜索树布局、Agent 泳道和沙箱补丁差异。启动 Workflow Studio 后，也可从查看器中的入口打开编辑器。
 
-CI 还会运行隔离工作流步骤检查：
+Workflow Studio 的隔离工作流步骤检查也可单独运行：
 
 ```console
 python -m workflow_studio.step_playground_smoke

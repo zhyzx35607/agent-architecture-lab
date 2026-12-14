@@ -6,11 +6,12 @@ from __future__ import annotations
 from http.client import HTTPConnection
 import json
 from pathlib import Path
+from queue import Empty, Queue
 import re
-import select
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+from threading import Thread
 from time import monotonic
 from urllib.parse import parse_qs, urlencode, urlsplit
 
@@ -48,18 +49,27 @@ def _start_server(directory: Path) -> tuple[subprocess.Popen[str], str]:
         bufsize=1,
     )
     assert process.stdout is not None
+    startup_output: Queue[str | None] = Queue()
+
+    def read_startup_output() -> None:
+        assert process.stdout is not None
+        for line in process.stdout:
+            startup_output.put(line)
+        startup_output.put(None)
+
+    Thread(target=read_startup_output, daemon=True).start()
     deadline = monotonic() + 10
-    output = []
+    output: list[str] = []
     try:
         while monotonic() < deadline:
-            if process.poll() is not None:
-                raise RuntimeError("Workflow Studio exited before announcing its address: " + "".join(output))
-            ready, _, _ = select.select([process.stdout], [], [], min(0.1, deadline - monotonic()))
-            if not ready:
+            try:
+                line = startup_output.get(timeout=min(0.1, deadline - monotonic()))
+            except Empty:
+                if process.poll() is not None:
+                    raise RuntimeError("Workflow Studio exited before announcing its address: " + "".join(output))
                 continue
-            line = process.stdout.readline()
-            if not line:
-                continue
+            if line is None:
+                break
             output.append(line)
             match = re.search(r"https?://[^\s]+", line)
             if match:

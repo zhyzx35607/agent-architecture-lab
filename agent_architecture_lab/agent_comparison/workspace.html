@@ -56,6 +56,7 @@
             <button id="rerun" class="secondary" type="button" title="按上次的设置重新比较并刷新模块关系图">重新分析</button>
             <button id="export-json" class="secondary" type="button">导出 JSON</button>
             <button id="export-md" class="secondary" type="button">导出 Markdown</button>
+            <button id="export-mermaid" class="secondary" type="button">导出 Mermaid</button>
           </div>
         </div>
         <div class="panel notes">
@@ -443,6 +444,24 @@ el("export-md").addEventListener("click", async () => {
     setStatus("已导出 Markdown 报告。", "ok");
   } catch (error) {
     setStatus(`导出 Markdown 报告失败：${error.message}`, "error");
+  }
+});
+
+el("export-mermaid").addEventListener("click", async () => {
+  if (!report) return;
+  try {
+    const response = await fetch("/api/comparison/export/mermaid", {
+      method: "POST", headers: {"Content-Type":"application/json"},
+      body: JSON.stringify({report: reportForExport()})
+    });
+    if (!response.ok) {
+      const payload = await response.json();
+      throw new Error(payload.error || `请求失败（${response.status}）`);
+    }
+    download("agent-comparison.mmd", "text/plain;charset=utf-8", await response.text());
+    setStatus("已导出 Mermaid 模块关系图。", "ok");
+  } catch (error) {
+    setStatus(`导出 Mermaid 模块关系图失败：${error.message}`, "error");
   }
 });
 

@@ -1,0 +1,43 @@
+{
+  "architecture": "01-stategraph-agent",
+  "display_name": "状态图 Agent",
+  "task": "local-file-sort",
+  "started_at_utc": "2026-12-14T00:39:13.207480+00:00",
+  "completion_status": "已完成",
+  "output_correctness": "正确",
+  "tool_calls": 1,
+  "execution_steps": 1,
+  "event_count": 3,
+  "elapsed_ms": 104.63,
+  "model_calls": 0,
+  "model_usage": "未调用模型；任务仅使用本地确定性代码。",
+  "input_files": [
+    {
+      "path": "inventory.csv",
+      "sha256": "f0f09ab9194b95427309f5c4daa968e29ff05a17ebbd39af5ed1ed1c32d73033"
+    },
+    {
+      "path": "meeting-notes.md",
+      "sha256": "b26c0c9040ee040cdfe5fc6dcc2a146119f40e5497ffda79ab9046da14960eaf"
+    },
+    {
+      "path": "readme.txt",
+      "sha256": "2e7a3cfc2188ba60ead6616410f178a626a1cc892227e4ceef56febb3977feed"
+    }
+  ],
+  "output_files": [
+    {
+      "path": "markdown/meeting-notes.md",
+      "sha256": "b26c0c9040ee040cdfe5fc6dcc2a146119f40e5497ffda79ab9046da14960eaf"
+    },
+    {
+      "path": "table/inventory.csv",
+      "sha256": "f0f09ab9194b95427309f5c4daa968e29ff05a17ebbd39af5ed1ed1c32d73033"
+    },
+    {
+      "path": "text/readme.txt",
+      "sha256": "2e7a3cfc2188ba60ead6616410f178a626a1cc892227e4ceef56febb3977feed"
+    }
+  ],
+  "error_type": null
+}

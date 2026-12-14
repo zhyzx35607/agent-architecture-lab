@@ -55,6 +55,26 @@ python -m replay_viewer --traces ./traces --workspace ./my-local-project
 
 将 `./my-local-project` 替换为要分析的本地项目目录。打开 `http://127.0.0.1:8765/` 查看比较工作区，或打开 `/replay` 查看轨迹。每次比较都会扫描配置工作区中的 Python 本地模块导入关系；报告及 JSON、Markdown 导出均包含关系数据。点击关系图节点可查看对应文件源码；在同一工作区重新运行比较会刷新关系图，没有边时页面会显示明确提示。浏览器报告和生成文件保存在 `traces/comparisons/`。确定性适配器和仓库检查示例见 [人设比较说明](agent_architecture_lab/agent_comparison/WALKTHROUGH.md)。
 
+## 同一任务比较两种架构
+
+人设比较针对同一架构里的不同适配器；下面的命令则直接运行仓库现有的状态图和 Agent 交接入口，让它们处理同一批本地文件：
+
+```console
+python3 scripts/compare_architectures.py \
+  --task local-file-sort \
+  --architectures 01-stategraph-agent 02-agent-handoff-runtime \
+  --input-dir examples/architecture_comparison/input \
+  --output-dir results/architecture-comparison/my-run
+```
+
+任务会把文件按扩展名归入 `markdown`、`table`、`text` 或 `other` 目录。比较器分别保存每个方案实际收到的输入副本、整理产物和 `stats.json`，并在 `comparison.json` 中记录两份输入摘要是否一致。终端以并列表格展示两方案的产物清单、完成状态、正确性、文件操作调用次数和实测耗时；完成与正确性是不同指标，耗时只供参考，不会自动选出胜者。该任务完全离线，不调用模型或付费服务；`model_calls` 明确记录为 `0`。脱敏样例的实际运行结果保存在 `examples/architecture_comparison/sample-run/`。
+
+运行端到端冒烟检查会调用这两个真实架构入口，在 `$TMPDIR` 中生成并清理本次结果，同时核对输入摘要、文件内容、工具调用次数及非零实测耗时：
+
+```console
+bash scripts/smoke_architecture_comparison.sh
+```
+
 ## Workflow Studio
 
 从仓库根目录启动编辑器后，打开 `http://127.0.0.1:8766/`。Workflow Studio 默认以当前目录作为工作流可读写的项目目录。文件到简报示例见 `workflow_studio/example.yaml`；如果其中包含 `prompt_model` 步骤，需要设置 `OPENAI_API_KEY`。本地步骤和下面的人工确认示例无需外部密钥。

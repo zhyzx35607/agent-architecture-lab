@@ -5,11 +5,11 @@
 <title>架构方案并排比较</title>
 <style>
 :root{color-scheme:light;--ink:#172521;--muted:#61716b;--line:#d7e1dc;--paper:#fff;--canvas:#f3f6f4;--green:#166b54;--mint:#e2f3ec;--red:#a33e43;--gold:#8a5b13}
-*{box-sizing:border-box}body{margin:0;background:var(--canvas);color:var(--ink);font:15px/1.5 "DM Sans",system-ui,sans-serif}button,select{font:inherit;color:inherit}button{border:1px solid var(--line);background:var(--paper);border-radius:7px;padding:8px 12px;cursor:pointer}button:hover{border-color:#9ab6a9}button:disabled{opacity:.55;cursor:wait}button:focus-visible,select:focus-visible{outline:3px solid #8dcab2;outline-offset:1px}header{background:#132c25;color:white;padding:18px clamp(18px,4vw,50px);display:flex;align-items:center;justify-content:space-between;gap:20px}header h1{font-size:22px;margin:0;font-weight:650;letter-spacing:-.02em}header p{color:#bdcec6;margin:3px 0 0;font-size:13px}header a{color:#d2f0e1;text-decoration:none;border-bottom:1px solid #769d8c;font-size:13px;white-space:nowrap}main{max-width:1440px;margin:auto;padding:22px clamp(14px,3vw,38px) 44px}.panel{background:var(--paper);border:1px solid var(--line);border-radius:11px;padding:17px;margin-bottom:15px}.panel-head{display:flex;align-items:end;justify-content:space-between;gap:15px;margin-bottom:14px}.panel h2{font-size:17px;margin:0}.muted{color:var(--muted);font-size:13px}.panel-head p{margin:4px 0 0;font-size:13px;color:var(--muted)}.toolbar{display:grid;grid-template-columns:minmax(220px,1fr) minmax(220px,1fr) auto;gap:12px;align-items:end}.toolbar label{display:grid;gap:5px;font-size:12px;color:var(--muted);font-weight:650}.toolbar select{width:100%;min-width:0;border:1px solid var(--line);background:#fff;border-radius:6px;padding:9px 10px}.primary{background:var(--green);color:white;border-color:var(--green);font-weight:650;padding:9px 18px}.status{min-height:20px;color:var(--muted);font-size:13px;margin:10px 0 0}.status.error{color:var(--red)}.architecture-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(235px,1fr));gap:10px}.architecture-card{display:flex;flex-direction:column;gap:9px;border:1px solid var(--line);border-radius:9px;padding:13px;background:#fcfdfc}.architecture-card h3{font-size:14px;margin:0}.architecture-card p{font-size:13px;color:var(--muted);margin:0;flex:1}.architecture-card code{font:11px "IBM Plex Mono",ui-monospace,monospace;color:var(--muted);overflow-wrap:anywhere}.architecture-actions{display:flex;gap:7px}.architecture-actions button{font-size:12px;padding:6px 9px}.results{display:grid;gap:13px}.pair-head{display:grid;grid-template-columns:1fr 1fr;gap:12px}.architecture-summary{background:#fff;border:1px solid var(--line);border-top:3px solid var(--green);border-radius:9px;padding:14px}.architecture-summary h2{font-size:16px;margin:0 0 5px}.architecture-summary code{font:11px "IBM Plex Mono",ui-monospace,monospace;color:var(--muted)}.architecture-summary p{margin:8px 0 0;color:#40534a;white-space:pre-wrap}.source-files{margin:10px 0 0;padding:9px 10px;background:#f5f8f6;border-radius:7px;font-size:12px}.source-files summary{cursor:pointer;font-weight:650}.source-files ul{margin:8px 0 0;padding-left:19px}.source-files li{margin:3px 0;overflow-wrap:anywhere}.group{border:1px solid var(--line);border-radius:9px;overflow:hidden}.group h3{font-size:13px;background:#f5f8f6;padding:9px 12px;margin:0;border-bottom:1px solid var(--line)}.group-values{display:grid;grid-template-columns:1fr 1fr}.group-value{min-width:0;padding:12px;white-space:pre-wrap;overflow-wrap:anywhere}.group-value+ .group-value{border-left:1px solid var(--line)}.group-value.changed{background:#fffaf0}.group-value ul{margin:0;padding-left:19px}.group-value li+li{margin-top:5px}.group-value pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.55 "IBM Plex Mono",ui-monospace,monospace}.empty{border:1px dashed #bdcbc3;border-radius:8px;padding:22px;color:var(--muted);text-align:center}.hidden{display:none!important}@media(max-width:700px){header{align-items:flex-start;flex-direction:column;gap:8px}.toolbar{grid-template-columns:1fr}.pair-head,.group-values{grid-template-columns:1fr}.group-value+.group-value{border-left:0;border-top:1px solid var(--line)}.panel-head{align-items:flex-start;flex-direction:column}}
+*{box-sizing:border-box}body{margin:0;background:var(--canvas);color:var(--ink);font:15px/1.5 "DM Sans",system-ui,sans-serif}button,select,input,textarea{font:inherit;color:inherit}button{border:1px solid var(--line);background:var(--paper);border-radius:7px;padding:8px 12px;cursor:pointer}button:hover{border-color:#9ab6a9}button:disabled{opacity:.55;cursor:wait}button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #8dcab2;outline-offset:1px}header{background:#132c25;color:white;padding:18px clamp(18px,4vw,50px);display:flex;align-items:center;justify-content:space-between;gap:20px}header h1{font-size:22px;margin:0;font-weight:650;letter-spacing:-.02em}header p{color:#bdcec6;margin:3px 0 0;font-size:13px}header nav{display:flex;align-items:center;gap:16px;flex-wrap:wrap}header a{color:#d2f0e1;text-decoration:none;border-bottom:1px solid #769d8c;font-size:13px;white-space:nowrap}main{max-width:1440px;margin:auto;padding:22px clamp(14px,3vw,38px) 44px}.panel{background:var(--paper);border:1px solid var(--line);border-radius:11px;padding:17px;margin-bottom:15px}.panel-head{display:flex;align-items:end;justify-content:space-between;gap:15px;margin-bottom:14px}.panel h2{font-size:17px;margin:0}.muted{color:var(--muted);font-size:13px}.panel-head p{margin:4px 0 0;font-size:13px;color:var(--muted)}.toolbar{display:grid;grid-template-columns:minmax(220px,1fr) minmax(220px,1fr) auto;gap:12px;align-items:end}.toolbar label{display:grid;gap:5px;font-size:12px;color:var(--muted);font-weight:650}.toolbar select{width:100%;min-width:0;border:1px solid var(--line);background:#fff;border-radius:6px;padding:9px 10px}.primary{background:var(--green);color:white;border-color:var(--green);font-weight:650;padding:9px 18px}.status{min-height:20px;color:var(--muted);font-size:13px;margin:10px 0 0}.status.error{color:var(--red)}.architecture-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(235px,1fr));gap:10px}.architecture-card{display:flex;flex-direction:column;gap:9px;border:1px solid var(--line);border-radius:9px;padding:13px;background:#fcfdfc}.architecture-card h3{font-size:14px;margin:0}.architecture-card p{font-size:13px;color:var(--muted);margin:0;flex:1}.architecture-card code{font:11px "IBM Plex Mono",ui-monospace,monospace;color:var(--muted);overflow-wrap:anywhere}.architecture-actions{display:flex;gap:7px}.architecture-actions button{font-size:12px;padding:6px 9px}.results{display:grid;gap:13px}.pair-head{display:grid;grid-template-columns:1fr 1fr;gap:12px}.architecture-summary{background:#fff;border:1px solid var(--line);border-top:3px solid var(--green);border-radius:9px;padding:14px}.architecture-summary h2{font-size:16px;margin:0 0 5px}.architecture-summary code{font:11px "IBM Plex Mono",ui-monospace,monospace;color:var(--muted)}.architecture-summary p{margin:8px 0 0;color:#40534a;white-space:pre-wrap}.source-files{margin:10px 0 0;padding:9px 10px;background:#f5f8f6;border-radius:7px;font-size:12px}.source-files summary{cursor:pointer;font-weight:650}.source-files ul{margin:8px 0 0;padding-left:19px}.source-files li{margin:3px 0;overflow-wrap:anywhere}.group{border:1px solid var(--line);border-radius:9px;overflow:hidden}.group-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#f5f8f6;padding:9px 12px;border-bottom:1px solid var(--line)}.group-heading h3{font-size:13px;margin:0}.dimension-choice{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px;white-space:nowrap}.dimension-choice input{accent-color:var(--green)}.group-values{display:grid;grid-template-columns:1fr 1fr}.group-value{min-width:0;padding:12px;white-space:pre-wrap;overflow-wrap:anywhere}.group-value+ .group-value{border-left:1px solid var(--line)}.group-value.changed{background:#fffaf0}.group-value ul{margin:0;padding-left:19px}.group-value li+li{margin-top:5px}.group-value pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.55 "IBM Plex Mono",ui-monospace,monospace}.decision-form{display:grid;grid-template-columns:minmax(200px,.8fr) minmax(250px,1.2fr);gap:12px}.decision-field{display:grid;align-content:start;gap:5px;color:var(--muted);font-size:12px;font-weight:650}.decision-field select,.decision-field input,.decision-field textarea{width:100%;min-width:0;border:1px solid var(--line);border-radius:6px;background:#fff;padding:9px 10px;color:var(--ink);font-size:14px;font-weight:400}.decision-field textarea{resize:vertical}.decision-field.wide,.decision-actions{grid-column:1/-1}.decision-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.decision-actions .status{margin:0}.decision-actions a{color:var(--green);font-weight:650}.empty{border:1px dashed #bdcbc3;border-radius:8px;padding:22px;color:var(--muted);text-align:center}.hidden{display:none!important}@media(max-width:700px){header{align-items:flex-start;flex-direction:column;gap:8px}.toolbar,.decision-form{grid-template-columns:1fr}.pair-head,.group-values{grid-template-columns:1fr}.group-value+.group-value{border-left:0;border-top:1px solid var(--line)}.panel-head{align-items:flex-start;flex-direction:column}.decision-field.wide,.decision-actions{grid-column:auto}}
 </style>
 <header>
   <div><h1>架构方案并排比较</h1><p>查看仓库中的组件、控制流、记忆、工具和来源文件。</p></div>
-  <a href="/">返回工作流工作台</a>
+  <nav aria-label="页面导航"><a href="/architecture-decisions">决策记录</a><a href="/">返回工作流工作台</a></nav>
 </header>
 <main>
   <section class="panel" aria-labelledby="compare-heading">
@@ -28,6 +28,15 @@
   <section id="results-section" class="results" aria-label="架构方案比较结果" hidden>
     <div id="pair-head" class="pair-head"></div>
     <div id="differences"></div>
+    <section id="decision-panel" class="panel" aria-labelledby="decision-heading">
+      <div class="panel-head"><div><h2 id="decision-heading">记录比较决策</h2><p>勾选需要纳入记录的比较维度，并说明最终选择。</p></div></div>
+      <form id="decision-form" class="decision-form">
+        <label class="decision-field">选定方案<select id="selected-architecture" required></select></label>
+        <label class="decision-field">决策结论<input id="decision-conclusion" type="text" maxlength="500" required></label>
+        <label class="decision-field wide">补充理由（可选）<textarea id="decision-rationale" rows="3"></textarea></label>
+        <div class="decision-actions"><button id="save-decision" type="submit" class="primary">保存决策记录</button><p id="decision-status" class="status" role="status" aria-live="polite"></p></div>
+      </form>
+    </section>
   </section>
 </main>
 <script>
@@ -35,6 +44,7 @@
 const byId = id => document.getElementById(id);
 let architectures = [];
 let activeRequest = 0;
+let activeComparison = null;
 
 function status(message, kind = "") {
   const node = byId("status");
@@ -42,11 +52,18 @@ function status(message, kind = "") {
   node.className = "status" + (kind ? " " + kind : "");
 }
 
-async function requestJson(url) {
-  const response = await fetch(url);
+async function requestJson(url, options = {}) {
+  const response = await fetch(url, options);
   const value = await response.json();
   if (!response.ok) throw new Error(value.error || "请求失败");
   return value;
+}
+
+function emptyState(message) {
+  const node = document.createElement("div");
+  node.className = "empty";
+  node.textContent = message;
+  return node;
 }
 
 function fillSelectors() {
@@ -65,7 +82,7 @@ function renderArchitectureList() {
   const list = byId("architecture-list");
   list.replaceChildren();
   if (!architectures.length) {
-    list.innerHTML = '<div class="empty">仓库中没有可比较的架构方案。</div>';
+    list.append(emptyState("仓库中没有可比较的架构方案。"));
     return;
   }
   for (const architecture of architectures) {
@@ -135,12 +152,16 @@ function sourceList(architecture) {
 }
 
 function renderComparison(comparison) {
+  activeComparison = comparison;
   const section = byId("results-section");
   const head = byId("pair-head");
   const differences = byId("differences");
   head.replaceChildren();
   differences.replaceChildren();
+  const selectedArchitecture = byId("selected-architecture");
+  selectedArchitecture.replaceChildren(new Option("请选择最终选定方案", ""));
   for (const architecture of [comparison.first, comparison.second]) {
+    selectedArchitecture.add(new Option(architecture.name, architecture.id));
     const card = document.createElement("article");
     card.className = "architecture-summary";
     const title = document.createElement("h2");
@@ -155,8 +176,24 @@ function renderComparison(comparison) {
   for (const group of comparison.differences || []) {
     const panel = document.createElement("section");
     panel.className = "group";
+    const heading = document.createElement("div");
+    heading.className = "group-heading";
     const title = document.createElement("h3");
     title.textContent = group.label || group.key;
+    heading.append(title);
+    if (["components", "flow", "memory", "tools"].includes(group.key)) {
+      const choiceLabel = document.createElement("label");
+      choiceLabel.className = "dimension-choice";
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.className = "decision-dimension";
+      checkbox.value = group.key;
+      checkbox.checked = true;
+      const choiceText = document.createElement("span");
+      choiceText.textContent = "纳入决策记录";
+      choiceLabel.append(checkbox, choiceText);
+      heading.append(choiceLabel);
+    }
     const values = document.createElement("div");
     values.className = "group-values";
     const firstText = JSON.stringify(group.first ?? null);
@@ -170,10 +207,73 @@ function renderComparison(comparison) {
       else cell.textContent = content;
       values.append(cell);
     }
-    panel.append(title, values);
+    panel.append(heading, values);
     differences.append(panel);
   }
+  byId("decision-conclusion").value = "";
+  byId("decision-rationale").value = "";
+  byId("decision-status").replaceChildren();
+  byId("decision-status").className = "status";
+  byId("save-decision").disabled = false;
   section.hidden = false;
+}
+
+async function saveDecision(event) {
+  event.preventDefault();
+  if (!activeComparison) return;
+  const selected = byId("selected-architecture").value;
+  const conclusion = byId("decision-conclusion").value.trim();
+  const rationale = byId("decision-rationale").value.trim();
+  const dimensions = Array.from(document.querySelectorAll(".decision-dimension:checked"), checkbox => checkbox.value);
+  const feedback = byId("decision-status");
+  feedback.replaceChildren();
+  feedback.className = "status";
+  if (!selected) {
+    feedback.textContent = "请选择最终选定方案。";
+    feedback.className = "status error";
+    byId("selected-architecture").focus();
+    return;
+  }
+  if (!conclusion) {
+    feedback.textContent = "请填写非空的决策结论。";
+    feedback.className = "status error";
+    byId("decision-conclusion").focus();
+    return;
+  }
+  if (!dimensions.length) {
+    feedback.textContent = "请至少选择一个决策维度。";
+    feedback.className = "status error";
+    return;
+  }
+  byId("save-decision").disabled = true;
+  feedback.textContent = "正在保存决策记录…";
+  try {
+    const result = await requestJson("/api/architecture-decisions", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({
+        first: activeComparison.first.id,
+        second: activeComparison.second.id,
+        selected,
+        dimensions,
+        conclusion,
+        rationale,
+      }),
+    });
+    const identifier = result.decision && result.decision.id;
+    if (!identifier) throw new Error("保存成功，但未收到决策记录编号。");
+    feedback.replaceChildren();
+    feedback.append(document.createTextNode("决策记录已保存。 "));
+    const link = document.createElement("a");
+    link.href = "/architecture-decisions/" + encodeURIComponent(identifier);
+    link.textContent = "查看决策详情";
+    feedback.append(link);
+  } catch (error) {
+    feedback.textContent = error.message;
+    feedback.className = "status error";
+  } finally {
+    byId("save-decision").disabled = false;
+  }
 }
 
 async function compareArchitectures() {
@@ -210,6 +310,7 @@ async function initialize() {
     fillSelectors();
     renderArchitectureList();
     byId("compare").addEventListener("click", compareArchitectures);
+    byId("decision-form").addEventListener("submit", saveDecision);
     byId("first").addEventListener("change", () => {
       if (byId("first").value && byId("second").value && byId("first").value !== byId("second").value) compareArchitectures();
     });
@@ -219,7 +320,8 @@ async function initialize() {
     if (architectures.length > 1) await compareArchitectures();
     else status("至少需要两个架构方案才能进行比较。", "error");
   } catch (error) {
-    byId("architecture-list").innerHTML = '<div class="empty">无法载入架构方案。</div>';
+    const list = byId("architecture-list");
+    list.replaceChildren(emptyState("无法载入架构方案。"));
     status(error.message, "error");
   }
 }

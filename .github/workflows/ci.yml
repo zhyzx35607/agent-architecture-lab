@@ -77,6 +77,10 @@ jobs:
         run: python scripts/smoke_architecture_comparison.py
         env:
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/playwright-browsers
+      - name: Smoke test architecture decision records in Workflow Studio
+        run: python scripts/smoke_architecture_decisions.py
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/playwright-browsers
       - name: 验证运行记录星标和备注浏览器流程
         run: python scripts/smoke_run_notes_browser.py
         env:

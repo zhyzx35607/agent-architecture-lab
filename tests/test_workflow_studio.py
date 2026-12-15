@@ -138,6 +138,27 @@ class WorkflowStudioHttpTests(TestCase):
         finally:
             connection.close()
 
+    def test_architecture_comparison_page_displays_separate_local_sample_metrics(self):
+        status, _, page = self.request("GET", "/architecture-compare")
+        self.assertEqual(status, 200)
+        self.assertIn("本地样例实测".encode(), page)
+        self.assertIn(b"/api/architecture-sample-run", page)
+        self.assertIn("统一口径的成本和延迟指标".encode(), page)
+        self.assertIn("未记录不代表零成本或性能相同".encode(), page)
+        self.assertIn("与当前选择无关".encode(), page)
+        self.assertIn("估算费用".encode(), page)
+        self.assertIn("未采集".encode(), page)
+
+        status, _, body = self.request("GET", "/api/architecture-sample-run")
+        self.assertEqual(status, 200)
+        sample = json.loads(body)
+        self.assertEqual(sample["architectures"], [
+            "01-stategraph-agent", "02-agent-handoff-runtime",
+        ])
+        self.assertEqual(sample["results"]["01-stategraph-agent"]["elapsed_ms"], 104.63)
+        self.assertEqual(sample["results"]["02-agent-handoff-runtime"]["tool_calls"], 1)
+        self.assertTrue(all("estimated_cost" not in result for result in sample["results"].values()))
+
     def test_edit_save_reload_run_and_inspect_markdown(self):
         status, _, page = self.request("GET", "/")
         self.assertEqual(status, 200)

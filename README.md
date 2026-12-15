@@ -75,6 +75,25 @@ python -m workflow_studio serve
 
 打开终端输出的本地地址（默认 `http://127.0.0.1:8766/`）。默认项目目录是启动命令时的当前目录。需要操作其他目录时，使用 `python -m workflow_studio serve --directory /path/to/project`。编辑器支持本地文件工作流、运行结果查看、CSV 批量运行、工作流比较和 API 发布；画布支持人工编辑和人工确认节点。
 
+#### Windows PowerShell 首次启动
+
+在仓库根目录打开 PowerShell，使用 Python Launcher 安装依赖并启动服务：
+
+```powershell
+Set-Location "C:\path\to\agent-architecture-lab"
+py -3.12 --version
+py -3.12 -m pip install -r .\workflow_studio\requirements.txt
+py -3.12 -m workflow_studio serve
+```
+
+浏览器打开服务输出的地址，默认是 `http://127.0.0.1:8766/`。需要把其他目录作为项目目录时，在启动命令中传入完整路径：
+
+```powershell
+py -3.12 -m workflow_studio serve --directory "C:\path\to\my-project"
+```
+
+服务会持续占用当前 PowerShell 窗口，按 `Ctrl+C` 停止；再次启动时使用相同的项目目录即可继续读取已保存的工作流和运行记录。
+
 ## 示例索引
 
 以下示例使用本地数据，可在无模型密钥的环境中体验。Workflow Studio 示例需先安装其依赖。
@@ -332,6 +351,8 @@ python scripts/smoke_run_notes_browser.py
 回到工作台首页的“首页收藏”区域，每个收藏项都提供“打开配置”和“直接运行”入口。打开配置后可继续编辑；直接运行会使用已保存的定义，并沿用现有执行、运行详情和结果查看流程。普通工作流与画布工作流都可以从首页启动。
 
 收藏保存在启动 Workflow Studio 时所选项目目录的 `.workflow-studio/workflow-favorites.json`，仅记录工作流类型和名称，并关联该项目中已有的定义；普通工作流文件仍位于 `workflows/`，画布工作流文件位于 `.workflow-studio/canvas-workflows/`。默认项目目录是启动命令时的当前目录，也可用 `--directory` 选择其他项目目录。刷新页面或重启服务后，收藏状态仍会保留。
+
+Windows 下验证刷新后的恢复时，回到首页后按 `Ctrl+R`，等待“首页收藏”重新载入；收藏项应再次显示“打开配置”和“直接运行”。关闭服务窗口后，从同一个项目目录重新执行上面的 `py -3.12 -m workflow_studio serve` 命令，收藏仍从 `.workflow-studio\workflow-favorites.json` 读取。若启动时使用过 `--directory`，刷新或重启都要继续使用同一个路径。
 
 以下服务端/API 冒烟检查会通过真实服务验证收藏与取消收藏、读取配置、执行工作流、检查结果及重启后的收藏持久化：
 

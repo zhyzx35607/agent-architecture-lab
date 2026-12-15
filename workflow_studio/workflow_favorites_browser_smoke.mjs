@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
-import { access, mkdir, mkdtemp, readFile, readdir, rm } from "node:fs/promises";
-import { resolve, join } from "node:path";
+import { access, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { dirname, resolve, join } from "node:path";
 import { tmpdir } from "node:os";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 const workspace = fileURLToPath(new URL("..", import.meta.url));
 const baseUrl = process.argv[2];
 if (!baseUrl) throw new Error("用法：node workflow_favorites_browser_smoke.mjs http://127.0.0.1:端口");
+const screenshotPath = process.argv[3] ? resolve(process.argv[3]) : "";
 
 async function findBrowser() {
   const browserCache = process.env.PLAYWRIGHT_BROWSERS_PATH || join(tmpdir(), "ms-playwright");
@@ -199,6 +200,11 @@ try {
   if (recovered.options.length !== 1 || recovered.options[0] !== "daily-triage" ||
       !recovered.label.includes("取消所选收藏") || recovered.pressed !== "true") {
     throw new Error(`刷新后的收藏状态不正确：${JSON.stringify(recovered)}`);
+  }
+  if (screenshotPath) {
+    const screenshot = await command("Page.captureScreenshot", {format: "png", fromSurface: true});
+    await mkdir(dirname(screenshotPath), {recursive: true});
+    await writeFile(screenshotPath, Buffer.from(screenshot.data, "base64"));
   }
   await evaluate(`(() => [...document.querySelectorAll("#workflow-favorites a")]
     .find(link => link.textContent === "打开配置").click())()`);

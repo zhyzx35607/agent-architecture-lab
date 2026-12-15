@@ -104,17 +104,46 @@ class ArchitectureDecisionHttpTests(unittest.TestCase):
         self.assertEqual(200, status, body.decode("utf-8"))
         self.assertEqual(decision, json.loads(body)["decision"])
 
+        status, _, body = self.request(
+            "GET", f"/architecture-decisions/{decision['id']}"
+        )
+        page = body.decode("utf-8")
+        self.assertEqual(200, status, page)
+        self.assertIn('download.textContent = "下载 Markdown 记录";', page)
+        self.assertIn(
+            'download.href = `/api/architecture-decisions/${encodeURIComponent(String(id))}/markdown`;',
+            page,
+        )
+
         status, headers, body = self.request(
             "GET", f"/api/architecture-decisions/{decision['id']}/markdown"
         )
         markdown = body.decode("utf-8")
         self.assertEqual(200, status, markdown)
-        self.assertIn("text/markdown", headers.get("Content-Type", ""))
-        self.assertIn("attachment", headers.get("Content-Disposition", ""))
+        self.assertEqual("text/markdown; charset=utf-8", headers["Content-Type"])
+        self.assertEqual(
+            f'attachment; filename="architecture-decision-{decision["id"]}.md"',
+            headers["Content-Disposition"],
+        )
+        self.assertIn(
+            f"- 方案一：{decision['first']['name']}（`{decision['first']['id']}`）",
+            markdown,
+        )
+        self.assertIn(
+            f"- 方案二：{decision['second']['name']}（`{decision['second']['id']}`）",
+            markdown,
+        )
+        selected = decision["second"]
+        self.assertIn(
+            f"- 所选方案：{selected['name']}（`{selected['id']}`）",
+            markdown,
+        )
+        self.assertIn(f"- 日期：{decision['created_at']}", markdown)
         self.assertIn("## 维度比较", markdown)
-        self.assertIn(expected_dimensions[0]["label"], markdown)
-        self.assertIn(comparison["first"]["name"], markdown)
-        self.assertIn(comparison["second"]["name"], markdown)
+        for dimension in decision["dimensions"]:
+            self.assertIn(f"### {dimension['label']}", markdown)
+            for value in dimension["first"] + dimension["second"]:
+                self.assertIn(value, markdown)
         self.assertIn(payload["conclusion"], markdown)
         self.assertIn(payload["rationale"], markdown)
 
@@ -129,6 +158,21 @@ class ArchitectureDecisionHttpTests(unittest.TestCase):
         status, _, body = self.request("GET", "/api/architecture-decisions")
         self.assertEqual(200, status, body.decode("utf-8"))
         self.assertEqual([decision], json.loads(body)["decisions"])
+
+    def test_markdown_export_rejects_invalid_decision_id(self):
+        status, _, body = self.request(
+            "GET", "/api/architecture-decisions/not-a-decision-id/markdown"
+        )
+
+        self.assertEqual(400, status, body.decode("utf-8"))
+
+    def test_markdown_export_returns_404_for_unknown_decision(self):
+        status, _, body = self.request(
+            "GET",
+            "/api/architecture-decisions/00000000000000000000000000000000/markdown",
+        )
+
+        self.assertEqual(404, status, body.decode("utf-8"))
 
     def test_create_rejects_invalid_selection_dimension_and_missing_field(self):
         payload = self.decision_payload()

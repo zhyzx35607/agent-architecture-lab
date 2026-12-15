@@ -73,3 +73,95 @@ class WorkflowFormTests(TestCase):
                    "default": 1.5}]
         with self.assertRaisesRegex(ValueError, "默认值必须是整数"):
             WorkflowFormStore(self.project).save("brief", workflow, ["count"], fields)
+
+    def test_presets_persist_values_and_schema_across_store_restart(self):
+        fields = [
+            {"input": "title", "type": "text", "label": "整理标题", "required": True},
+            {"input": "method", "type": "select", "label": "方式", "required": True,
+             "options": ["要点整理", "段落整理"]},
+        ]
+        values = {"title": "周报", "method": "要点整理"}
+        store = WorkflowFormStore(self.project)
+
+        saved = store.save_preset("brief", "  常用配置  ", fields, values)
+        reloaded = WorkflowFormStore(self.project).list_presets("brief")
+
+        self.assertEqual(len(reloaded), 1)
+        self.assertEqual(reloaded[0], saved)
+        self.assertEqual(reloaded[0]["name"], "常用配置")
+        self.assertEqual(reloaded[0]["values"], values)
+        self.assertEqual(reloaded[0]["schema"][0]["name"], "title")
+        self.assertEqual(reloaded[0]["schema"][1]["options"], ["要点整理", "段落整理"])
+
+    def test_presets_can_be_renamed_and_deleted(self):
+        store = WorkflowFormStore(self.project)
+        fields = [{"name": "title", "type": "text", "label": "标题"}]
+        first = store.save_preset("brief", "常用", fields, {"title": "周报"})
+        store.save_preset("brief", "备用", fields, {"title": "纪要"})
+
+        renamed = store.rename_preset("brief", "常用", "团队常用")
+
+        self.assertEqual(renamed["id"], first["id"])
+        self.assertEqual([item["name"] for item in store.list_presets("brief")], ["团队常用", "备用"])
+        with self.assertRaisesRegex(ValueError, "已存在"):
+            store.rename_preset("brief", "团队常用", "备用")
+        self.assertTrue(store.delete_preset("brief", "团队常用"))
+        self.assertFalse(store.delete_preset("brief", "团队常用"))
+        self.assertEqual([item["name"] for item in store.list_presets("brief")], ["备用"])
+
+    def test_presets_keep_their_schema_snapshot_after_form_changes(self):
+        store = WorkflowFormStore(self.project)
+        original_fields = [{"input": "method", "type": "select", "label": "方式",
+                            "required": True, "options": ["要点整理", "段落整理"]}]
+        original = store.save_preset("brief", "初始", original_fields,
+                                     {"method": "要点整理"})
+        updated_fields = [
+            {"input": "method", "type": "select", "label": "新版方式",
+             "required": True, "options": ["表格", "段落"]},
+            {"input": "audience", "type": "text", "label": "受众"},
+        ]
+        store.save_preset("brief", "新版", updated_fields,
+                          {"method": "表格", "audience": "团队"})
+
+        presets = WorkflowFormStore(self.project).list_presets("brief")
+
+        self.assertEqual(presets[0], original)
+        self.assertEqual(presets[0]["schema"][0]["options"], ["要点整理", "段落整理"])
+        self.assertEqual([field["name"] for field in presets[1]["schema"]], ["method", "audience"])
+
+    def test_sensitive_preset_values_are_excluded_from_results_and_storage(self):
+        store = WorkflowFormStore(self.project)
+        fields = [
+            {"name": "topic", "type": "text", "label": "主题"},
+            {"name": "api_key", "type": "text", "label": "API key"},
+            {"name": "accessToken", "type": "text", "label": "访问令牌"},
+            {"name": "password", "type": "text", "label": "密码"},
+        ]
+        secrets = {"api_key": "api-secret-value", "accessToken": "token-secret-value",
+                   "password": "password-secret-value"}
+
+        saved = store.save_preset("brief", "普通配置", fields,
+                                  {"topic": "周报", **secrets})
+        path = self.project / ".agent-lab" / "workflow_forms" / "presets" / "brief.json"
+        disk_data = path.read_text(encoding="utf-8")
+
+        self.assertEqual(saved["values"], {"topic": "周报"})
+        self.assertEqual(WorkflowFormStore(self.project).list_presets("brief")[0]["values"],
+                         {"topic": "周报"})
+        for secret in secrets.values():
+            self.assertNotIn(secret, disk_data)
+
+    def test_presets_reject_duplicate_names_unknown_fields_and_invalid_values(self):
+        store = WorkflowFormStore(self.project)
+        fields = [{"name": "method", "type": "select", "label": "方式",
+                   "options": ["要点整理", "段落整理"]}]
+        store.save_preset("brief", "常用", fields, {"method": "要点整理"})
+
+        with self.assertRaisesRegex(ValueError, "已存在"):
+            store.save_preset("brief", "常用", fields, {"method": "段落整理"})
+        with self.assertRaises(ValueError):
+            store.save_preset("brief", "../逃逸", fields, {"method": "要点整理"})
+        with self.assertRaisesRegex(ValueError, "未知字段"):
+            store.save_preset("brief", "未知", fields, {"missing": "值"})
+        with self.assertRaisesRegex(ValueError, "值无效"):
+            store.save_preset("brief", "无效选项", fields, {"method": "内部名称"})

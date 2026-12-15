@@ -11,6 +11,7 @@ from uuid import uuid4
 import yaml
 
 _NAME = re.compile(r"^[\w][\w-]{0,63}$")
+_PRESET_NAME_MAX_LENGTH = 64
 _FIELD_TYPES = {"text", "textarea", "number", "select"}
 _PARAMETER_TYPES = {
     "text": {"string"}, "textarea": {"string"},
@@ -106,6 +107,103 @@ def _validate_value(kind, value, label, options=None):
         raise ValueError(f"请为“{label}”选择列表中的选项")
 
 
+def _preset_name(name):
+    if not isinstance(name, str):
+        raise ValueError("预设名称无效")
+    normalized = name.strip()
+    if (not normalized or len(normalized) > _PRESET_NAME_MAX_LENGTH or
+            "/" in normalized or "\\" in normalized or
+            any(ord(character) < 32 or ord(character) == 127 for character in normalized)):
+        raise ValueError("预设名称无效")
+    return normalized
+
+
+def _sensitive_field(name, label):
+    text = f"{name} {label}"
+    text = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", text).casefold()
+    words = set(re.findall(r"[a-z]+|[\u3400-\u9fff]+", text))
+    if words & {"key", "token", "secret", "password", "credential", "credentials", "auth"}:
+        return True
+    compact = re.sub(r"[^a-z0-9\u3400-\u9fff]", "", text)
+    if any(term in compact for term in (
+        "apikey", "accesstoken", "refreshtoken", "privatetoken", "secretkey",
+        "privatekey", "publickey", "clientkey", "sshkey", "encryptionkey",
+        "signingkey", "密钥", "秘钥", "令牌", "密码", "密碼", "口令", "凭据", "憑據",
+        "认证", "認證", "授权", "授權",
+    )):
+        return True
+    return False
+
+
+def _normalize_preset_schema(fields):
+    if not isinstance(fields, list):
+        raise ValueError("预设字段配置必须是列表")
+    normalized = []
+    seen = set()
+    for field in fields:
+        if not isinstance(field, dict):
+            raise ValueError("预设字段配置无效")
+        name = field.get("name", field.get("input"))
+        label = field.get("label")
+        kind = field.get("type")
+        required = field.get("required", False)
+        options = field.get("options", [])
+        if not isinstance(name, str) or not name.strip() or name in seen:
+            raise ValueError("预设字段名称无效或重复")
+        if not isinstance(label, str) or not label.strip():
+            raise ValueError("预设字段标签无效")
+        if not isinstance(kind, str) or kind not in _FIELD_TYPES:
+            raise ValueError("预设字段类型无效")
+        if not isinstance(required, bool):
+            raise ValueError("预设字段必填设置无效")
+        if not isinstance(options, list):
+            raise ValueError("预设字段选项无效")
+        if kind == "select":
+            if (not options or any(not isinstance(option, str) or not option for option in options)
+                    or len(options) != len(set(options))):
+                raise ValueError("预设单选字段选项无效")
+        elif options:
+            raise ValueError("非单选字段不能配置选项")
+        seen.add(name)
+        normalized.append({
+            "name": name,
+            "label": label,
+            "type": kind,
+            "required": required,
+            "options": list(options),
+        })
+    return normalized
+
+
+def _normalize_preset_values(values, schema, *, strict=False):
+    if not isinstance(values, dict):
+        raise ValueError("预设值必须是对象")
+    fields_by_name = {field["name"]: field for field in schema}
+    normalized = {}
+    for name, value in values.items():
+        if not isinstance(name, str):
+            raise ValueError("预设字段名称无效")
+        field = fields_by_name.get(name)
+        if field is None:
+            if strict:
+                raise ValueError("预设包含未知字段")
+            raise ValueError("预设包含未知字段")
+        if _sensitive_field(field["name"], field["label"]):
+            if strict:
+                raise ValueError("预设记录包含敏感字段值")
+            continue
+        if field["type"] == "select" and isinstance(value, bool) and set(field["options"]) <= {"true", "false"}:
+            value = str(value).lower()
+        try:
+            _validate_value(field["type"], value, field["label"], field["options"])
+        except ValueError:
+            raise ValueError(f"预设字段“{field['label']}”的值无效") from None
+        if field["required"] and field["type"] in {"text", "textarea"} and value == "":
+            raise ValueError(f"预设字段“{field['label']}”的值无效")
+        normalized[name] = value
+    return normalized
+
+
 class WorkflowFormStore:
     """在项目目录 .agent-lab/workflow_forms 中保存表单侧车配置。"""
 
@@ -114,7 +212,8 @@ class WorkflowFormStore:
         self.root = self.project / ".agent-lab" / "workflow_forms"
         if not self.project.is_dir():
             raise ValueError("项目目录无效")
-        for directory in (self.project / ".agent-lab", self.root, self.root / "forms"):
+        for directory in (self.project / ".agent-lab", self.root,
+                          self.root / "forms", self.root / "presets"):
             if directory.is_symlink():
                 raise ValueError("表单配置不能使用符号链接")
             directory.mkdir(exist_ok=True)
@@ -123,6 +222,91 @@ class WorkflowFormStore:
             except ValueError:
                 raise ValueError("表单配置必须保存在项目目录中") from None
         self.forms = self.root / "forms"
+        self.presets = self.root / "presets"
+
+    def _preset_path(self, workflow_name):
+        if not isinstance(workflow_name, str) or not _NAME.fullmatch(workflow_name):
+            raise ValueError("工作流名称无效")
+        if self.presets.is_symlink():
+            raise ValueError("预设配置不能使用符号链接")
+        path = self.presets / f"{workflow_name}.json"
+        if path.is_symlink():
+            raise ValueError("预设配置不能使用符号链接")
+        return path
+
+    def _read_presets(self, workflow_name):
+        path = self._preset_path(workflow_name)
+        if not path.exists():
+            return []
+        if not path.is_file():
+            raise ValueError("此工作流的预设记录格式无效")
+        try:
+            records = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            raise ValueError("无法读取此工作流的预设记录") from None
+        if not isinstance(records, list):
+            raise ValueError("此工作流的预设记录格式无效")
+        normalized = []
+        ids = set()
+        names = set()
+        for record in records:
+            if not isinstance(record, dict) or set(record) != {"id", "name", "values", "schema"}:
+                raise ValueError("此工作流的预设记录格式无效")
+            preset_id = record.get("id")
+            if not isinstance(preset_id, str) or not re.fullmatch(r"[0-9a-f]{32}", preset_id):
+                raise ValueError("此工作流的预设记录格式无效")
+            name = _preset_name(record.get("name"))
+            schema = _normalize_preset_schema(record.get("schema"))
+            values = _normalize_preset_values(record.get("values"), schema, strict=True)
+            if preset_id in ids or name.casefold() in names:
+                raise ValueError("此工作流的预设记录格式无效")
+            ids.add(preset_id)
+            names.add(name.casefold())
+            normalized.append({"id": preset_id, "name": name, "values": values, "schema": schema})
+        return normalized
+
+    def _write_presets(self, workflow_name, records):
+        path = self._preset_path(workflow_name)
+        temporary = path.with_suffix(f".json.{uuid4().hex}.tmp")
+        temporary.write_text(json.dumps(records, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        temporary.replace(path)
+
+    def list_presets(self, workflow_name):
+        return self._read_presets(workflow_name)
+
+    def save_preset(self, workflow_name, preset_name, fields, values):
+        name = _preset_name(preset_name)
+        schema = _normalize_preset_schema(fields)
+        normalized_values = _normalize_preset_values(values, schema)
+        records = self._read_presets(workflow_name)
+        if any(record["name"].casefold() == name.casefold() for record in records):
+            raise ValueError("预设名称已存在")
+        record = {"id": uuid4().hex, "name": name, "values": normalized_values, "schema": schema}
+        records.append(record)
+        self._write_presets(workflow_name, records)
+        return record
+
+    def rename_preset(self, workflow_name, old_name, new_name):
+        old_name = _preset_name(old_name)
+        new_name = _preset_name(new_name)
+        records = self._read_presets(workflow_name)
+        record = next((item for item in records if item["name"].casefold() == old_name.casefold()), None)
+        if record is None:
+            raise ValueError("预设不存在")
+        if any(item is not record and item["name"].casefold() == new_name.casefold() for item in records):
+            raise ValueError("预设名称已存在")
+        record["name"] = new_name
+        self._write_presets(workflow_name, records)
+        return record
+
+    def delete_preset(self, workflow_name, preset_name):
+        name = _preset_name(preset_name)
+        records = self._read_presets(workflow_name)
+        remaining = [record for record in records if record["name"].casefold() != name.casefold()]
+        if len(remaining) == len(records):
+            return False
+        self._write_presets(workflow_name, remaining)
+        return True
 
     def get(self, name):
         if not isinstance(name, str) or not _NAME.fullmatch(name):

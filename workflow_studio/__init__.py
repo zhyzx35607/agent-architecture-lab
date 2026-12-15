@@ -903,7 +903,13 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
             elif route.path == "/api/workflow-forms/example":
                 self._json(200, forms.install_example())
             elif route.path.startswith("/api/workflow-forms/"):
-                self._get_workflow_form(unquote(route.path.removeprefix("/api/workflow-forms/")))
+                preset_match = re.fullmatch(r"/api/workflow-forms/([^/]+)/presets", route.path)
+                if preset_match is not None:
+                    self._list_workflow_form_presets(unquote(preset_match.group(1)))
+                else:
+                    self._get_workflow_form(
+                        unquote(route.path.removeprefix("/api/workflow-forms/"))
+                    )
             elif route.path == "/api/canvas/example":
                 self._json(200, load_canvas_workflow(
                     Path(__file__).parents[1] / "agent_architecture_lab" / "workflow_canvas" / "example.yaml"
@@ -1171,6 +1177,9 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                 elif route.path.startswith("/api/canvas/templates/") and route.path.endswith("/workflows"):
                     name = unquote(route.path.removeprefix("/api/canvas/templates/").removesuffix("/workflows").rstrip("/"))
                     self._create_workflow_from_template(name, payload)
+                elif re.fullmatch(r"/api/workflow-forms/[^/]+/presets", route.path):
+                    match = re.fullmatch(r"/api/workflow-forms/([^/]+)/presets", route.path)
+                    self._save_workflow_form_preset(unquote(match.group(1)), payload)
                 elif route.path.startswith("/api/workflow-forms/"):
                     self._save_workflow_form(unquote(route.path.removeprefix("/api/workflow-forms/")), payload)
                 elif route.path == "/api/run":
@@ -1236,6 +1245,44 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                 self._json(404, {"error": "未找到架构决策记录"})
             else:
                 self._json(200, {"decision": decision})
+
+        def do_PATCH(self):
+            if self.headers.get("Host") not in {
+                f"{host}:{self.server.server_port}", f"localhost:{self.server.server_port}"
+            }:
+                self._send(403, "text/plain; charset=utf-8", "主机地址无效".encode("utf-8"))
+                return
+            route = urlsplit(self.path)
+            match = re.fullmatch(
+                r"/api/workflow-forms/([^/]+)/presets/([^/]+)", route.path
+            )
+            if match is None:
+                self._json(404, {"error": "未找到请求的接口"})
+                return
+            try:
+                payload = _read_json(self)
+                self._rename_workflow_form_preset(
+                    unquote(match.group(1)), unquote(match.group(2)), payload
+                )
+            except (ValueError, TypeError, UnicodeDecodeError) as exc:
+                self._json(400, {"error": str(exc)})
+
+        def do_DELETE(self):
+            if self.headers.get("Host") not in {
+                f"{host}:{self.server.server_port}", f"localhost:{self.server.server_port}"
+            }:
+                self._send(403, "text/plain; charset=utf-8", "主机地址无效".encode("utf-8"))
+                return
+            route = urlsplit(self.path)
+            match = re.fullmatch(
+                r"/api/workflow-forms/([^/]+)/presets/([^/]+)", route.path
+            )
+            if match is None:
+                self._json(404, {"error": "未找到请求的接口"})
+                return
+            self._delete_workflow_form_preset(
+                unquote(match.group(1)), unquote(match.group(2))
+            )
 
         def _create_architecture_decision(self, payload):
             fields = ("first", "second", "selected", "dimensions", "conclusion")
@@ -1396,6 +1443,14 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                     return
                 input_names = _canvas_form_inputs(workflow)
                 config = forms.get(name)
+                try:
+                    preset_schema = self._workflow_form_preset_schema(
+                        workflow, input_names, config["fields"], canvas=True
+                    )
+                    presets = self._public_workflow_form_presets(name)
+                except ValueError as exc:
+                    self._json(422, {"error": str(exc)})
+                    return
                 parameters = workflow.get("parameters", {})
                 if not isinstance(parameters, dict):
                     parameters = {}
@@ -1427,7 +1482,8 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                     fields.append(field)
                 run_url = f"/api/canvas/workflows/{quote(canvas_name, safe='')}/runs"
                 self._json(200, {"name": name, "workflow": workflow, "inputs": inputs,
-                                 "fields": fields, "run_url": run_url})
+                                 "fields": fields, "run_url": run_url,
+                                 "preset_schema": preset_schema, "presets": presets})
                 return
             if not self._saved_workflow_or_missing(name):
                 self._json(404, {"error": "未找到已保存的工作流"})
@@ -1435,6 +1491,14 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
             workflow = self._saved_workflow(name)
             config = forms.get(name)
             parameters = workflow.get("parameters", {})
+            try:
+                preset_schema = self._workflow_form_preset_schema(
+                    workflow, workflow_inputs(workflow), config["fields"]
+                )
+                presets = self._public_workflow_form_presets(name)
+            except ValueError as exc:
+                self._json(422, {"error": str(exc)})
+                return
             inputs = []
             for input_name in workflow_inputs(workflow):
                 parameter = parameters.get(input_name, {})
@@ -1446,7 +1510,127 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                     item["default"] = parameter["default"]
                 inputs.append(item)
             self._json(200, {"name": name, "workflow": workflow, "inputs": inputs,
-                             "fields": config["fields"]})
+                             "fields": config["fields"], "preset_schema": preset_schema,
+                             "presets": presets})
+
+        def _workflow_form_preset_schema(self, workflow, input_names, fields, *, canvas=False):
+            parameters = workflow.get("parameters", {})
+            if not isinstance(parameters, dict):
+                parameters = {}
+            saved_fields = {
+                field.get("input"): field
+                for field in fields
+                if isinstance(field, dict) and isinstance(field.get("input"), str)
+            }
+            schema = []
+            for input_name in input_names:
+                field = saved_fields.get(input_name)
+                if field is None:
+                    continue
+                parameter = parameters.get(input_name, {})
+                if not isinstance(parameter, dict):
+                    parameter = {}
+                schema.append({
+                    "name": input_name,
+                    "label": field.get("label"),
+                    "type": field.get("type"),
+                    "required": False if canvas else parameter.get(
+                        "required", "default" not in parameter
+                    ),
+                    "options": field.get("options", []),
+                })
+            return schema
+
+        def _public_workflow_form_presets(self, name):
+            return [
+                {key: record[key] for key in ("id", "name", "schema", "values")}
+                for record in forms.list_presets(name)
+            ]
+
+        def _workflow_form_preset_context(self, name):
+            if name.startswith(_CANVAS_FORM_PREFIX):
+                canvas_name = name.removeprefix(_CANVAS_FORM_PREFIX)
+                try:
+                    workflow = canvas_workflows.load(canvas_name)
+                except (FileNotFoundError, ValueError):
+                    self._json(404, {"error": "未找到已保存的画布工作流"})
+                    return None
+                input_names = _canvas_form_inputs(workflow)
+                canvas = True
+            else:
+                if not _WORKFLOW_NAME.fullmatch(name):
+                    self._json(400, {"error": "工作流名称无效"})
+                    return None
+                if not self._saved_workflow_or_missing(name):
+                    self._json(404, {"error": "未找到已保存的工作流"})
+                    return None
+                try:
+                    workflow = self._saved_workflow(name)
+                    input_names = workflow_inputs(workflow)
+                except (OSError, TypeError, ValueError, yaml.YAMLError, RecursionError):
+                    self._json(422, {"error": "工作流 YAML 无效"})
+                    return None
+                canvas = False
+            try:
+                fields = forms.get(name)["fields"]
+                schema = self._workflow_form_preset_schema(
+                    workflow, input_names, fields, canvas=canvas
+                )
+            except ValueError as exc:
+                self._json(422, {"error": str(exc)})
+                return None
+            return {"workflow": workflow, "input_names": input_names,
+                    "fields": fields, "schema": schema, "canvas": canvas}
+
+        def _list_workflow_form_presets(self, name):
+            if self._workflow_form_preset_context(name) is None:
+                return
+            try:
+                presets = self._public_workflow_form_presets(name)
+            except ValueError as exc:
+                self._json(422, {"error": str(exc)})
+                return
+            self._json(200, {"presets": presets})
+
+        def _save_workflow_form_preset(self, name, payload):
+            if not isinstance(payload, dict) or "name" not in payload or "values" not in payload:
+                raise ValueError("请提供预设名称和值")
+            context = self._workflow_form_preset_context(name)
+            if context is None:
+                return
+            preset = forms.save_preset(
+                name, payload["name"], context["schema"], payload["values"]
+            )
+            self._json(201, {"preset": {key: preset[key] for key in
+                                         ("id", "name", "schema", "values")}})
+
+        def _rename_workflow_form_preset(self, name, old_name, payload):
+            if not isinstance(payload, dict) or "name" not in payload:
+                raise ValueError("请提供新的预设名称")
+            context = self._workflow_form_preset_context(name)
+            if context is None:
+                return
+            try:
+                preset = forms.rename_preset(name, old_name, payload["name"])
+            except ValueError as exc:
+                status = 404 if str(exc) == "预设不存在" else 400
+                self._json(status, {"error": str(exc)})
+                return
+            self._json(200, {"preset": {key: preset[key] for key in
+                                         ("id", "name", "schema", "values")}})
+
+        def _delete_workflow_form_preset(self, name, preset_name):
+            if self._workflow_form_preset_context(name) is None:
+                return
+            try:
+                deleted = forms.delete_preset(name, preset_name)
+            except ValueError as exc:
+                self._json(400, {"error": str(exc)})
+                return
+            if not deleted:
+                self._json(404, {"error": "预设不存在"})
+                return
+            self._json(200, {"deleted": True})
 
         def _save_workflow_form(self, name, payload):
             if not isinstance(payload, dict) or not isinstance(payload.get("fields"), list):

@@ -8,6 +8,7 @@ from http.client import HTTPConnection
 from pathlib import Path
 from threading import Barrier, Thread
 from time import monotonic, sleep
+from urllib.parse import quote
 from unittest import TestCase
 
 import yaml
@@ -137,6 +138,80 @@ class WorkflowStudioHttpTests(TestCase):
             return response.status, response.headers, response.read()
         finally:
             connection.close()
+
+    def test_workflow_form_presets_follow_current_schema_and_support_crud(self):
+        workflow = {
+            "name": "参数预设工作流",
+            "parameters": {
+                "topic": {"type": "string", "required": True},
+                "format": {"type": "string", "required": True},
+                "api_key": {"type": "string", "required": False},
+            },
+            "steps": [{"id": "write_briefing", "type": "write_markdown",
+                       "path": "briefing.md", "content": "{{input.topic}}"}],
+        }
+        status, _, body = self.request(
+            "POST", "/api/workflows", {"name": "preset-flow", "workflow": workflow},
+        )
+        self.assertEqual(status, 200, body.decode())
+
+        fields = [
+            {"input": "topic", "type": "text", "label": "主题", "description": "主题说明"},
+            {"input": "format", "type": "select", "label": "格式", "description": "",
+             "options": ["简要", "详细"]},
+            {"input": "api_key", "type": "text", "label": "API key", "description": ""},
+        ]
+        status, _, body = self.request(
+            "POST", "/api/workflow-forms/preset-flow", {"fields": fields},
+        )
+        self.assertEqual(status, 200, body.decode())
+
+        status, _, page = self.request("GET", "/forms/preset-flow")
+        self.assertEqual(status, 200)
+        for control in ("参数预设".encode(), "选择预设".encode(), "保存预设".encode(),
+                        "重命名".encode(), "删除".encode()):
+            self.assertIn(control, page)
+
+        preset_route = "/api/workflow-forms/preset-flow/presets"
+        status, _, body = self.request("POST", preset_route, {
+            "name": "  团队常用  ",
+            "values": {"topic": "季度回顾", "format": "详细", "api_key": "secret-value"},
+        })
+        self.assertEqual(status, 200, body.decode())
+
+        status, _, body = self.request("GET", preset_route)
+        self.assertEqual(status, 200, body.decode())
+        presets = json.loads(body)
+        self.assertEqual(len(presets), 1)
+        preset = presets[0]
+        self.assertEqual(preset["name"], "团队常用")
+        self.assertEqual(preset["values"], {"topic": "季度回顾", "format": "详细"})
+        schema = {field["name"]: field for field in preset["schema"]}
+        self.assertEqual(schema["topic"]["label"], "主题")
+        self.assertEqual(schema["topic"]["type"], "text")
+        self.assertTrue(schema["topic"]["required"])
+        self.assertEqual(schema["format"]["options"], ["简要", "详细"])
+        self.assertFalse(schema["api_key"]["required"])
+
+        encoded_name = quote(preset["name"], safe="")
+        status, _, body = self.request(
+            "PATCH", f"{preset_route}/{encoded_name}", {"name": "项目常用"},
+        )
+        self.assertEqual(status, 200, body.decode())
+        status, _, body = self.request("GET", preset_route)
+        self.assertEqual(status, 200)
+        renamed = json.loads(body)
+        self.assertEqual(len(renamed), 1)
+        self.assertEqual(renamed[0]["id"], preset["id"])
+        self.assertEqual(renamed[0]["name"], "项目常用")
+
+        status, _, body = self.request(
+            "DELETE", f"{preset_route}/{quote('项目常用', safe='')}",
+        )
+        self.assertEqual(status, 200, body.decode())
+        status, _, body = self.request("GET", preset_route)
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body), [])
 
     def test_architecture_comparison_page_displays_separate_local_sample_metrics(self):
         status, _, page = self.request("GET", "/architecture-compare")

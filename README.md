@@ -66,7 +66,7 @@ python 01-stategraph-agent/demo.py --trace stategraph-trace.json
 
 ### 安装并启动 Workflow Studio
 
-Workflow Studio 使用 PyYAML 读取 YAML 工作流，依赖安装可能访问包源。安装后可运行本地步骤和离线示例。从仓库根目录安装依赖并启动本地编辑器。
+Workflow Studio 使用 PyYAML 读取 YAML 工作流，依赖安装可能访问包源。八个离线原型和命令行架构比较只使用 Python 标准库。只有启动 Workflow Studio 时才需要安装下面的依赖。从仓库根目录安装依赖并启动本地编辑器。
 
 ```console
 python -m pip install -r workflow_studio/requirements.txt
@@ -201,7 +201,26 @@ python -m pip install -r workflow_studio/requirements.txt
 python -m workflow_studio serve
 ```
 
-启动后访问 `http://127.0.0.1:8766/architecture-compare`，选择两个架构方案和要纳入记录的比较维度，再选定方案并填写决策结论与可选的补充理由，点击“保存决策记录”创建架构决策记录。保存成功后点击“查看决策详情”即可进入详情页；也可访问 `http://127.0.0.1:8766/architecture-decisions`，从记录列表打开。比如比较“01 状态图 Agent”和“02 Agent 交接运行时”时，可选择控制流程、工具能力两个维度，记录当前任务更适合哪种控制方式，并说明角色交接或工具调用方面的取舍。
+启动后按以下步骤操作：
+
+1. 访问 `http://127.0.0.1:8766/architecture-compare`。
+2. 在“方案一”和“方案二”中选择两个不同架构，或在“方案目录”中分别点击“设为方案一”和“设为方案二”。
+3. 点击“比较方案”，查看主要组件、控制流程、记忆机制和工具能力。有差异的内容会高亮显示，来源文件可展开查看。
+4. 勾选要纳入记录的比较维度，选择最终方案，填写决策结论和可选的补充理由，然后点击“保存决策记录”。
+5. 保存成功后点击“查看决策详情”查看记录，也可访问 `http://127.0.0.1:8766/architecture-decisions` 从列表打开。
+
+例如比较“01 状态图 Agent”和“02 Agent 交接运行时”时，可选择控制流程、工具能力两个维度，记录当前任务更适合哪种控制方式，并说明角色交接或工具调用方面的取舍。
+
+### 一键验证比较页
+
+完成依赖安装后，可运行下面的一键冒烟检查。脚本会临时启动 Workflow Studio，检查比较页入口、方案目录、四类比较数据、差异高亮和本地样例指标，结束后自动停止服务。检查过程不会调用模型或付费服务。
+
+```console
+python -m pip install playwright
+python scripts/smoke_architecture_comparison.py
+```
+
+脚本需要 Python Playwright 和已准备好的 Playwright Chromium。它不会下载或更新浏览器；运行前应确保 Playwright 能在默认缓存目录或 `PLAYWRIGHT_BROWSERS_PATH` 指定的缓存目录中找到 Chromium。Windows PowerShell 使用 `py -3.12` 替换上面命令中的 `python` 即可。若只想验证离线 CLI 比较，不需要 Playwright，可运行上文的 `bash scripts/smoke_architecture_comparison.sh`。
 
 详情页可下载 Markdown；文件会保留所选方案的实际资料、比较维度及结论和补充理由，方便在浏览器外继续审阅并追溯比较依据。
 

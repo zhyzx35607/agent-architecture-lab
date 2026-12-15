@@ -165,6 +165,18 @@ class ArchitectureDecisionStore:
         first = record["first"]
         second = record["second"]
         selected = first if record["selected_id"] == first["id"] else second
+        follow_ups = self._follow_up_items(record.get("follow_up"))
+        first_follow_up = follow_ups[0] if follow_ups else {}
+        pending_follow_ups = [
+            follow_up for follow_up in follow_ups if not follow_up.get("completed")
+        ]
+        title = record.get("title") or f"{first['name']} 与 {second['name']} 的架构决策"
+        background = record.get("background") or record.get("rationale") or "（未填写背景）"
+        rationale = record.get("rationale") or "（未填写补充理由）"
+        risk = first_follow_up.get("risk") or "（未填写风险）"
+        owner = first_follow_up.get("owner") or "（未指定负责人）"
+        reviewers = first_follow_up.get("reviewers") or "（未指定评审人）"
+        due_date = first_follow_up.get("due_date") or "（未设置截止日期）"
         lines = [
             "# 架构决策记录",
             "",
@@ -173,8 +185,42 @@ class ArchitectureDecisionStore:
             f"- 所选方案：{selected['name']}（`{selected['id']}`）",
             f"- 日期：{record['created_at']}",
             "",
-            "## 维度比较",
+            "## 评审清单",
+            "",
+            f"- 标题：{title}",
+            f"- 背景：{background}",
+            f"- 风险：{risk}",
+            f"- 负责人：{owner}",
+            f"- 评审人：{reviewers}",
+            f"- 截止日期：{due_date}",
+            f"- 评审状态：{'已完成' if follow_ups and not pending_follow_ups else '待跟进'}",
+            "",
+            "### 未完成跟进事项",
+            "",
         ]
+        if not pending_follow_ups:
+            lines.append("- （暂无未完成跟进事项）")
+        else:
+            for follow_up in pending_follow_ups:
+                pending_risk = follow_up.get("risk") or "（未填写风险）"
+                pending_owner = follow_up.get("owner") or "（未指定负责人）"
+                pending_reviewers = follow_up.get("reviewers") or "（未指定评审人）"
+                pending_due_date = follow_up.get("due_date") or "（未设置截止日期）"
+                lines.extend(
+                    [
+                        "- [ ] 完成评审跟进",
+                        f"  - 风险：{pending_risk}",
+                        f"  - 负责人：{pending_owner}",
+                        f"  - 评审人：{pending_reviewers}",
+                        f"  - 截止日期：{pending_due_date}",
+                    ]
+                )
+        lines.extend(
+            [
+                "",
+                "## 维度比较",
+            ]
+        )
         for row in record["dimensions"]:
             lines.extend(
                 [
@@ -186,8 +232,16 @@ class ArchitectureDecisionStore:
                     self._markdown_content(row["second"]),
                 ]
             )
-        lines.extend(["", "## 结论", "", record["conclusion"], "", "## 补充理由", "", record["rationale"], ""])
+        lines.extend(["", "## 结论", "", record["conclusion"], "", "## 补充理由", "", rationale, ""])
         return "\n".join(lines)
+
+    @staticmethod
+    def _follow_up_items(value: Any) -> list[dict[str, Any]]:
+        if isinstance(value, dict):
+            return [value]
+        if isinstance(value, list):
+            return [item for item in value if isinstance(item, dict)]
+        return []
 
     @staticmethod
     def _markdown_content(value: Any) -> str:

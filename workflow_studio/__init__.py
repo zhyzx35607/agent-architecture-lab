@@ -155,6 +155,28 @@ def _architecture_decision_print_page(decision):
 </html>"""
 
 
+def _architecture_decision_markdown_page(identifier, markdown):
+    record_id = escape(str(identifier), quote=True)
+    escaped_markdown = escape(str(markdown))
+    return f"""<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>架构决策 Markdown 预览</title>
+<style>
+:root{{color-scheme:light;--ink:#172521;--muted:#61716b;--line:#d7e1dc;--paper:#fff;--green:#166b54}}
+*{{box-sizing:border-box}}body{{margin:0;background:#f3f6f4;color:var(--ink);font:15px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif}}main{{max-width:1000px;margin:auto;padding:24px 20px 48px}}h1{{font-size:28px;line-height:1.25;margin:0 0 6px}}.subtitle{{color:var(--muted);font-size:13px;margin:0 0 20px}}.actions{{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 18px}}.actions a{{font:inherit;font-size:14px;background:var(--green);color:#fff;border:1px solid var(--green);border-radius:6px;padding:8px 12px;text-decoration:none;cursor:pointer}}.actions a.secondary{{background:#fff;color:var(--green)}}.markdown-preview{{margin:0;background:var(--paper);border:1px solid var(--line);border-radius:9px;padding:18px;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:4}}
+@media(max-width:600px){{main{{padding:18px 14px 32px}}}}
+</style>
+<main>
+  <div class="actions"><a class="secondary" href="/architecture-decisions/{record_id}">返回决策详情</a><a href="/api/architecture-decisions/{record_id}/markdown" download="architecture-decision-{record_id}.md">下载 Markdown</a></div>
+  <h1>Markdown 预览</h1>
+  <p class="subtitle">此页面显示架构决策记录的 Markdown 原文。</p>
+  <pre class="markdown-preview">{escaped_markdown}</pre>
+</main>
+</html>"""
+
+
 def _canvas_form_inputs(workflow):
     """Find root input names used as list sources in a canvas workflow."""
     node_ids = {node["id"] for node in workflow.get("nodes", [])}
@@ -817,6 +839,19 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                 r"/architecture-decisions/[a-f0-9]{32}", route.path
             ):
                 self._send(200, "text/html; charset=utf-8", _DECISIONS_HTML.read_bytes())
+            elif markdown_match := re.fullmatch(
+                r"/architecture-decisions/([a-f0-9]{32})/markdown", route.path
+            ):
+                decision_id = markdown_match.group(1)
+                try:
+                    markdown = architecture_decisions.markdown(decision_id)
+                except FileNotFoundError:
+                    markdown = None
+                if markdown is None:
+                    self._json(404, {"error": "未找到架构决策记录"})
+                else:
+                    page = _architecture_decision_markdown_page(decision_id, markdown)
+                    self._send(200, "text/html; charset=utf-8", page.encode("utf-8"))
             elif print_match := re.fullmatch(
                 r"/architecture-decisions/([a-f0-9]{32})/print", route.path
             ):

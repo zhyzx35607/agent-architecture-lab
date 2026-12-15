@@ -508,8 +508,15 @@ function renderDetails(record) {
     const download = document.createElement("a");
     download.className = "button-link";
     download.href = `/api/architecture-decisions/${encodeURIComponent(String(id))}/markdown`;
+    download.download = `architecture-decision-${String(id)}.md`;
     download.textContent = "下载 Markdown 记录";
     actions.append(download);
+
+    const preview = document.createElement("a");
+    preview.className = "button-link secondary";
+    preview.href = `${basePath}/${encodeURIComponent(String(id))}/markdown`;
+    preview.textContent = "预览 Markdown";
+    actions.append(preview);
   }
   const back = document.createElement("a");
   back.className = "button-link secondary";

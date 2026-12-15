@@ -66,7 +66,7 @@ python 01-stategraph-agent/demo.py --trace stategraph-trace.json
 
 ### 安装并启动 Workflow Studio
 
-Workflow Studio 使用 PyYAML 读取 YAML 工作流，依赖安装可能访问包源。安装后可运行本地步骤和离线示例。从仓库根目录安装依赖并启动本地编辑器。
+Workflow Studio 使用 PyYAML 读取 YAML 工作流，依赖安装可能访问包源。八个离线原型和命令行架构比较只使用 Python 标准库。只有启动 Workflow Studio 时才需要安装下面的依赖。从仓库根目录安装依赖并启动本地编辑器。
 
 ```console
 python -m pip install -r workflow_studio/requirements.txt
@@ -190,7 +190,9 @@ bash scripts/smoke_architecture_comparison.sh
 
 ## 并排比较架构方案
 
-Workflow Studio 提供架构方案浏览器比较页，可从工作台导航中的“架构方案比较”打开，也可直接访问 `http://127.0.0.1:8766/architecture-compare`。此页面读取仓库记录的八个方案，选择两个不同方案后，可并排查看主要组件、控制流程、记忆机制和工具能力，并展开查看对应的来源文件。方案名称和概要来自根目录 README，详细说明及 Python 源文件来自各架构目录；修改这些资料后，比较页会读取更新后的内容。
+Workflow Studio 提供架构方案并排比较页，可从工作台导航中的“架构方案比较”打开，也可直接访问 `http://127.0.0.1:8766/architecture-compare`。页面从本地仓库读取方案目录；在“方案一”和“方案二”中选择两个不同方案后，点击“比较方案”，即可开始比较。也可在“方案目录”中分别点击“设为方案一”和“设为方案二”；两栏都有方案后，页面会自动比较。
+
+结果会并排显示两个方案的名称、标识、概要和可展开的来源文件，并按主要组件、控制流程、记忆机制、工具能力四个维度对照资料；有差异的维度会高亮显示。某个维度没有可显示的资料时，页面显示“暂无资料。”，不会推测或补造数值。当前方案目录未提供统一口径的成本和延迟指标，比较结果会明确提示暂时无法进行数值比较；未记录不代表零成本或性能相同。页面另附“本地样例实测”卡片，展示仓库中固定文件整理任务的一次已记录运行，包括完成状态、正确性、耗时和调用统计；该固定样例与当前选择无关，不代表其他任务，也不按耗时判胜。样例未记录费用，卡片会明确显示“估算费用：未采集”，不会将未记录费用当作零。如需重新运行同一任务并查看新结果，请使用上文的[同一任务比较两种架构](#同一任务比较两种架构)示例。方案目录名称和概要来自根目录 README，详细说明及 Python 源文件来自各架构目录；修改这些资料后，比较页会读取更新后的内容。
 
 从仓库根目录安装 Workflow Studio 依赖并启动本地服务：
 
@@ -199,7 +201,26 @@ python -m pip install -r workflow_studio/requirements.txt
 python -m workflow_studio serve
 ```
 
-启动后访问 `http://127.0.0.1:8766/architecture-compare`，选择两个架构方案和要纳入记录的比较维度，再选定方案并填写决策结论与可选的补充理由，点击“保存决策记录”创建架构决策记录。保存成功后点击“查看决策详情”即可进入详情页；也可访问 `http://127.0.0.1:8766/architecture-decisions`，从记录列表打开。比如比较“01 状态图 Agent”和“02 Agent 交接运行时”时，可选择控制流程、工具能力两个维度，记录当前任务更适合哪种控制方式，并说明角色交接或工具调用方面的取舍。
+启动后按以下步骤操作：
+
+1. 访问 `http://127.0.0.1:8766/architecture-compare`。
+2. 在“方案一”和“方案二”中选择两个不同架构，或在“方案目录”中分别点击“设为方案一”和“设为方案二”。
+3. 点击“比较方案”，查看主要组件、控制流程、记忆机制和工具能力。有差异的内容会高亮显示，来源文件可展开查看。
+4. 勾选要纳入记录的比较维度，选择最终方案，填写决策结论和可选的补充理由，然后点击“保存决策记录”。
+5. 保存成功后点击“查看决策详情”查看记录，也可访问 `http://127.0.0.1:8766/architecture-decisions` 从列表打开。
+
+例如比较“01 状态图 Agent”和“02 Agent 交接运行时”时，可选择控制流程、工具能力两个维度，记录当前任务更适合哪种控制方式，并说明角色交接或工具调用方面的取舍。
+
+### 一键验证比较页
+
+完成依赖安装后，可运行下面的一键冒烟检查。脚本会临时启动 Workflow Studio，检查比较页入口、方案目录、四类比较数据、差异高亮和本地样例指标，结束后自动停止服务。检查过程不会调用模型或付费服务。
+
+```console
+python -m pip install playwright
+python scripts/smoke_architecture_comparison.py
+```
+
+脚本需要 Python Playwright 和已准备好的 Playwright Chromium。它不会下载或更新浏览器；运行前应确保 Playwright 能在默认缓存目录或 `PLAYWRIGHT_BROWSERS_PATH` 指定的缓存目录中找到 Chromium。Windows PowerShell 使用 `py -3.12` 替换上面命令中的 `python` 即可。若只想验证离线 CLI 比较，不需要 Playwright，可运行上文的 `bash scripts/smoke_architecture_comparison.sh`。
 
 详情页可下载 Markdown；文件会保留所选方案的实际资料、比较维度及结论和补充理由，方便在浏览器外继续审阅并追溯比较依据。
 

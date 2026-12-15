@@ -71,6 +71,9 @@ _CANVAS_HTML = Path(__file__).parents[1] / "agent_architecture_lab" / "workflow_
 _COMPARE_HTML = Path(__file__).parents[1] / "agent_architecture_lab" / "workflow_compare" / "index.html"
 _RUN_COMPARE_HTML = Path(__file__).parents[1] / "agent_architecture_lab" / "run_compare" / "index.html"
 _ARCHITECTURE_COMPARE_HTML = Path(__file__).with_name("architecture_compare.html")
+_ARCHITECTURE_SAMPLE_RUN = (
+    Path(__file__).parents[1] / "examples" / "architecture_comparison" / "sample-run" / "comparison.json"
+)
 _DECISIONS_HTML = Path(__file__).with_name("architecture_decisions.html")
 _DECISION_SHARE_HTML = Path(__file__).with_name("architecture_decision_share.html")
 _FORM_HTML = Path(__file__).parents[1] / "agent_architecture_lab" / "workflow_forms" / "index.html"
@@ -1043,6 +1046,13 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                 self._get_run_comparison(route.query)
             elif route.path == "/api/architectures":
                 self._json(200, list_architectures())
+            elif route.path == "/api/architecture-sample-run":
+                try:
+                    sample_run = json.loads(_ARCHITECTURE_SAMPLE_RUN.read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError):
+                    self._json(503, {"error": "本地实测样例暂不可用"})
+                else:
+                    self._json(200, sample_run)
             elif route.path == "/api/architecture-decisions":
                 self._json(200, {"decisions": architecture_decisions.list()})
             elif route.path.startswith("/api/architecture-decisions/"):

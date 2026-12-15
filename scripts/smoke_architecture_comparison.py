@@ -22,6 +22,16 @@ ROOT = Path(__file__).resolve().parents[1]
 ARCHITECTURE_IDS = ("01-stategraph-agent", "02-agent-handoff-runtime")
 CATEGORY_KEYS = {"components", "flow", "memory", "tools"}
 UNDOCUMENTED_MARKER = "README 未说明"
+SAMPLE_METRIC_LABELS = {
+    "completion_status": "完成状态",
+    "output_correctness": "产物正确性",
+    "elapsed_ms": "实测耗时",
+    "tool_calls": "工具调用",
+    "execution_steps": "执行步骤",
+    "event_count": "事件数",
+    "model_calls": "模型调用",
+    "estimated_cost": "估算费用",
+}
 
 
 def _request(url: str, method: str = "GET", path: str = "/") -> tuple[int, bytes]:
@@ -233,6 +243,34 @@ def _verify_comparison(url: str) -> dict[str, object]:
     return result
 
 
+def _verify_sample_run(url: str) -> dict[str, object]:
+    sample = _json_request(url, "/api/architecture-sample-run")
+    if not isinstance(sample, dict) or sample.get("architectures") != list(ARCHITECTURE_IDS):
+        raise RuntimeError("Local sample run did not contain the expected architecture pair")
+    if sample.get("task") != "local-file-sort" or sample.get("winner") is not None:
+        raise RuntimeError("Local sample run did not preserve its task and non-ranking result")
+
+    results = sample.get("results")
+    if not isinstance(results, dict):
+        raise RuntimeError("Local sample run did not contain per-architecture results")
+    for architecture_id in ARCHITECTURE_IDS:
+        result = results.get(architecture_id)
+        if not isinstance(result, dict):
+            raise RuntimeError(f"Local sample run omitted {architecture_id}")
+        if result.get("completion_status") != "已完成" or result.get("output_correctness") != "正确":
+            raise RuntimeError(f"Local sample run has unexpected completion or correctness for {architecture_id}")
+        if not isinstance(result.get("elapsed_ms"), (int, float)) or result["elapsed_ms"] <= 0:
+            raise RuntimeError(f"Local sample run omitted measured latency for {architecture_id}")
+        if "estimated_cost" in result:
+            raise RuntimeError(f"Local sample run must not invent an estimated cost for {architecture_id}")
+
+    print(
+        "HTTP API 已核验本地样例的两份实测结果及费用缺失语义："
+        f"{ARCHITECTURE_IDS[0]}、{ARCHITECTURE_IDS[1]}。"
+    )
+    return sample
+
+
 def _browser_value(value: object) -> object:
     if value is None or value == "" or value == []:
         return "暂无资料。"
@@ -246,7 +284,11 @@ def _browser_value(value: object) -> object:
     return str(value)
 
 
-def _verify_browser(url: str, expected_comparison: dict[str, object]) -> None:
+def _verify_browser(
+    url: str,
+    expected_comparison: dict[str, object],
+    expected_sample: dict[str, object],
+) -> None:
     browser_errors: list[str] = []
 
     def record_console_error(message: ConsoleMessage) -> None:
@@ -274,6 +316,41 @@ def _verify_browser(url: str, expected_comparison: dict[str, object]) -> None:
             if response is None or response.status != 200:
                 status = "no response" if response is None else str(response.status)
                 raise RuntimeError(f"Browser navigation to the comparison page returned {status}")
+
+            page.wait_for_function(
+                "() => document.querySelectorAll('#sample-metrics .sample-card').length === 2"
+            )
+            sample_cards = page.locator("#sample-metrics .sample-card").evaluate_all(
+                "cards => Object.fromEntries(cards.map(card => ["
+                "card.querySelector('code').textContent.trim(), "
+                "Object.fromEntries([...card.querySelectorAll('.sample-metric')].map(metric => ["
+                "metric.querySelector('dt').textContent.trim(), "
+                "metric.querySelector('dd').textContent.trim()]))]))"
+            )
+            sample_results = expected_sample.get("results")
+            if not isinstance(sample_results, dict):
+                raise RuntimeError("Expected sample API response omitted per-architecture results")
+            for architecture_id in ARCHITECTURE_IDS:
+                displayed = sample_cards.get(architecture_id)
+                result = sample_results.get(architecture_id)
+                if not isinstance(displayed, dict) or not isinstance(result, dict):
+                    raise RuntimeError(f"Browser did not display local sample metrics for {architecture_id}")
+                for key, label in SAMPLE_METRIC_LABELS.items():
+                    value = displayed.get(label)
+                    raw = result.get(key)
+                    if key == "estimated_cost":
+                        expected_value = "未采集"
+                    elif raw is None:
+                        expected_value = "未提供"
+                    elif key == "elapsed_ms":
+                        expected_value = f"{raw:,.2f} ms"
+                    else:
+                        expected_value = str(raw)
+                    if value != expected_value:
+                        raise RuntimeError(
+                            f"Browser sample metric {label} for {architecture_id} was {value!r}, "
+                            f"expected {expected_value!r}"
+                        )
 
             first_select = page.locator("#first")
             second_select = page.locator("#second")
@@ -339,10 +416,18 @@ def _verify_browser(url: str, expected_comparison: dict[str, object]) -> None:
 
             if not page.locator("#results-section").is_visible():
                 raise RuntimeError("Browser comparison results were not displayed")
+            metric_notice = page.locator("#metric-availability-note")
+            if not metric_notice.is_visible():
+                raise RuntimeError("Browser did not display the missing cost and latency notice")
+            notice_text = metric_notice.inner_text()
+            for phrase in ("成本", "延迟", "零成本", "当前选择"):
+                if phrase not in notice_text:
+                    raise RuntimeError(f"Missing-metric notice omitted {phrase!r}")
 
             displayed_groups = page.locator("#differences .group").evaluate_all(
                 "groups => groups.map(group => ({"
                 "label: group.querySelector('h3').textContent.trim(), "
+                "changed: [...group.querySelectorAll('.group-value')].map(cell => cell.classList.contains('changed')), "
                 "values: [...group.querySelectorAll('.group-value')].map(cell => {"
                 "const list = cell.querySelector('ul'); "
                 "return list ? [...list.querySelectorAll('li')].map(item => item.textContent) "
@@ -362,6 +447,12 @@ def _verify_browser(url: str, expected_comparison: dict[str, object]) -> None:
                 ]
                 if displayed_by_label.get(label) != expected_values:
                     raise RuntimeError(f"Browser comparison values did not match API category {label!r}")
+                expected_highlight = bool(difference.get("changed"))
+                displayed_highlights = next(
+                    group["changed"] for group in displayed_groups if group["label"] == label
+                )
+                if displayed_highlights != [expected_highlight, expected_highlight]:
+                    raise RuntimeError(f"Browser difference highlighting did not match API category {label!r}")
 
             if browser_errors:
                 raise RuntimeError("Browser reported errors: " + "; ".join(browser_errors))
@@ -379,6 +470,7 @@ def _verify_browser(url: str, expected_comparison: dict[str, object]) -> None:
         "Chromium 已反向切换后选择两个方案并比较；页面四类数据与 HTTP API 一致："
         f"{ARCHITECTURE_IDS[0]}、{ARCHITECTURE_IDS[1]}。"
     )
+    print("Chromium 已核验两份本地样例指标、未采集费用提示及差异高亮。")
 
 
 def main() -> None:
@@ -387,7 +479,8 @@ def main() -> None:
         print(f"真实 Workflow Studio 服务已启动：{url}")
         try:
             comparison = _verify_comparison(url)
-            _verify_browser(url, comparison)
+            sample = _verify_sample_run(url)
+            _verify_browser(url, comparison, sample)
         finally:
             _stop_server(process)
 

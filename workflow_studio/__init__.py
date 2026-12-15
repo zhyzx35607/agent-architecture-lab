@@ -1590,7 +1590,7 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
             except ValueError as exc:
                 self._json(422, {"error": str(exc)})
                 return
-            self._json(200, {"presets": presets})
+            self._json(200, presets)
 
         def _save_workflow_form_preset(self, name, payload):
             if not isinstance(payload, dict) or "name" not in payload or "values" not in payload:
@@ -1601,7 +1601,7 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
             preset = forms.save_preset(
                 name, payload["name"], context["schema"], payload["values"]
             )
-            self._json(201, {"preset": {key: preset[key] for key in
+            self._json(200, {"preset": {key: preset[key] for key in
                                          ("id", "name", "schema", "values")}})
 
         def _rename_workflow_form_preset(self, name, old_name, payload):

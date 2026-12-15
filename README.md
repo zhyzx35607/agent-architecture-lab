@@ -75,6 +75,17 @@ python -m workflow_studio serve
 
 打开终端输出的本地地址（默认 `http://127.0.0.1:8766/`）。默认项目目录是启动命令时的当前目录。需要操作其他目录时，使用 `python -m workflow_studio serve --directory /path/to/project`。编辑器支持本地文件工作流、运行结果查看、CSV 批量运行、工作流比较和 API 发布；画布支持人工编辑和人工确认节点。
 
+#### 第一次启动的最短路径
+
+第一次使用时，按下面的顺序即可打开中文界面并完成一次架构比较：
+
+1. 在仓库根目录执行上面的安装和启动命令。
+2. 浏览器打开 `http://127.0.0.1:8766/`，从首页进入“架构方案比较”；也可以直接打开 `http://127.0.0.1:8766/architecture-compare`。
+3. 选择两个不同方案，点击“比较方案”，查看主要组件、控制流程、记忆机制和工具能力。
+4. 勾选需要保留的比较维度，选择最终方案并填写结论，点击“保存决策记录”。
+
+比较页用于查看资料和填写结论；要下载可分享的报告，需要在保存后进入“决策详情”。详情页的“下载 Markdown 记录”会下载 `architecture-decision-<记录编号>.md`；“打印友好视图”可在浏览器打印对话框中选择“另存为 PDF”。
+
 #### Windows PowerShell 首次启动
 
 在仓库根目录打开 PowerShell，使用 Python Launcher 安装依赖并启动服务：
@@ -130,6 +141,16 @@ python -m replay_viewer --traces ./traces --workspace ./my-local-project
 ```
 
 将 `./my-local-project` 替换为要分析的本地项目目录。打开 `http://127.0.0.1:8765/` 查看比较工作区，或打开 `/replay` 查看轨迹。每次比较都会扫描配置工作区中的 Python 本地模块导入关系；报告及 JSON、Markdown 导出均包含关系数据。点击关系图节点可查看对应文件源码；在同一工作区重新运行比较会刷新关系图，没有边时页面会显示明确提示。浏览器报告和生成文件保存在 `traces/comparisons/`。确定性适配器和仓库检查示例见 [人设比较说明](agent_architecture_lab/agent_comparison/WALKTHROUGH.md)。
+
+#### 在浏览器中下载人设比较报告
+
+如果需要的是同一任务下多个 Agent 人设的实际运行报告，而不是上面的架构资料对照，请按以下步骤操作：
+
+1. 运行 `python -m replay_viewer --traces ./traces --workspace ./my-local-project`，其中 `./my-local-project` 换成要分析的本地项目目录。
+2. 打开 `http://127.0.0.1:8765/comparison`，填写任务和上下文，至少勾选两个人设，然后点击“运行比较”。
+3. 比较完成后，在报告区域点击“导出 JSON”“导出 Markdown”或“导出 Mermaid”。浏览器分别下载 `agent-comparison.json`、`agent-comparison.md` 和 `agent-comparison.mmd`。
+
+`/architecture-compare` 是架构方案资料比较页；`/comparison` 是 Agent 人设实际运行比较页。前者保存决策后从“决策详情”下载 Markdown 或打印 PDF，后者在比较报告区域直接导出三个文件，二者不要混用。
 
 ### 导出 Python 模块关系图为 Mermaid
 

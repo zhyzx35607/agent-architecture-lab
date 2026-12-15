@@ -60,6 +60,8 @@ from agent_architecture_lab.workflow_forms import WorkflowFormStore, map_inputs 
 from agent_architecture_lab.workflow_favorites import WorkflowFavoritesStore
 from architecture_backend.comparison import (
     compare_architectures,
+    comparison_report_json,
+    comparison_report_markdown,
     get_architecture,
     list_architectures,
 )
@@ -1065,6 +1067,44 @@ def make_server(directory=".", port=8766, *, initial_full_runs=None):
                     self._get_architecture_decision(unquote(remainder))
                 else:
                     self._json(404, {"error": "未找到请求的接口"})
+            elif route.path == "/api/architectures/compare/export":
+                parameters = parse_qs(route.query, keep_blank_values=True)
+                first_values = parameters.get("first", [])
+                second_values = parameters.get("second", [])
+                format_values = parameters.get("format", [])
+                if (len(first_values) != 1 or not first_values[0]
+                        or len(second_values) != 1 or not second_values[0]):
+                    self._json(400, {"error": "请提供两个架构方案编号"})
+                elif len(format_values) != 1 or format_values[0] not in {"json", "markdown"}:
+                    self._json(400, {"error": "导出格式必须为 json 或 markdown"})
+                elif first_values[0] == second_values[0]:
+                    self._json(400, {"error": "请选择两个不同的架构方案"})
+                else:
+                    first, second = first_values[0], second_values[0]
+                    try:
+                        comparison = compare_architectures(first, second)
+                    except ValueError as exc:
+                        self._json(404, {"error": str(exc)})
+                    else:
+                        if format_values[0] == "json":
+                            body = comparison_report_json(comparison).encode("utf-8")
+                            content_type = "application/json; charset=utf-8"
+                            extension = "json"
+                        else:
+                            body = comparison_report_markdown(comparison).encode("utf-8")
+                            content_type = "text/markdown; charset=utf-8"
+                            extension = "md"
+                        filename_id = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
+                        if not filename_id.fullmatch(first) or not filename_id.fullmatch(second):
+                            self._json(400, {"error": "架构方案编号无效"})
+                        else:
+                            filename = f"architecture-comparison-{first}-vs-{second}.{extension}"
+                            self._send(
+                                200,
+                                content_type,
+                                body,
+                                extra={"Content-Disposition": f'attachment; filename="{filename}"'},
+                            )
             elif route.path == "/api/architectures/compare":
                 parameters = parse_qs(route.query)
                 first = parameters.get("first", [""])[0]

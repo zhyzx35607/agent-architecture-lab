@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
@@ -239,4 +240,64 @@ def compare_architectures(first_id: str, second_id: str) -> dict[str, object]:
             "changed": first_value != second_value,
         })
     return {"first": first, "second": second, "differences": differences}
+
+
+_METRIC_AVAILABILITY_NOTE = (
+    "本次架构资料对照未提供统一口径的成本、延迟、吞吐量或成功率指标；"
+    "未提供/未记录不代表零成本或性能相同。页面中的固定样例实测是独立数据，"
+    "不代表当前选择的两个方案。"
+)
+
+
+def comparison_report_json(comparison: dict[str, object]) -> str:
+    """Serialize a comparison and clearly identify unavailable measurements."""
+    report = {
+        **comparison,
+        "metric_availability": {
+            "cost": "未提供/未记录",
+            "latency": "未提供/未记录",
+            "throughput": "未提供/未记录",
+            "success_rate": "未提供/未记录",
+            "note": _METRIC_AVAILABILITY_NOTE,
+        },
+    }
+    return json.dumps(report, ensure_ascii=False, indent=2) + "\n"
+
+
+def comparison_report_markdown(comparison: dict[str, object]) -> str:
+    """Render a shareable Markdown report from README-derived comparison data."""
+    first = comparison["first"]
+    second = comparison["second"]
+    lines = [
+        f"# 架构方案比较：{first['name']} vs {second['name']}",
+        "",
+        "## 方案摘要",
+        "",
+        f"- **{first['name']}** (`{first['id']}`)：{first.get('summary') or '未提供摘要'}",
+        f"- **{second['name']}** (`{second['id']}`)：{second.get('summary') or '未提供摘要'}",
+        "",
+    ]
+
+    for difference in comparison.get("differences", []):
+        lines.extend((f"## {difference['label']}", ""))
+        for architecture, value in ((first, difference.get("first")), (second, difference.get("second"))):
+            lines.extend((f"### {architecture['name']} (`{architecture['id']}`)", ""))
+            if not value:
+                lines.extend(("- 未提供相关资料。", ""))
+            else:
+                lines.extend(f"- {item}" for item in value)
+                lines.append("")
+
+    lines.extend(("## 来源文件", ""))
+    for architecture in (first, second):
+        lines.extend((f"### {architecture['name']} (`{architecture['id']}`)", ""))
+        sources = architecture.get("source_files") or []
+        if sources:
+            lines.extend(f"- `{source}`" for source in sources)
+        else:
+            lines.append("- 未提供来源文件。")
+        lines.append("")
+
+    lines.extend(("## 指标可用性", "", _METRIC_AVAILABILITY_NOTE, ""))
+    return "\n".join(lines)
 

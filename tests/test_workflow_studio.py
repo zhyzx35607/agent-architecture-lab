@@ -141,6 +141,9 @@ class WorkflowStudioHttpTests(TestCase):
     def test_architecture_comparison_page_displays_separate_local_sample_metrics(self):
         status, _, page = self.request("GET", "/architecture-compare")
         self.assertEqual(status, 200)
+        self.assertIn(b'id="export-markdown"', page)
+        self.assertIn(b'id="export-json"', page)
+        self.assertIn(b"/api/architectures/compare/export?", page)
         self.assertIn("本地样例实测".encode(), page)
         self.assertIn(b"/api/architecture-sample-run", page)
         self.assertIn("统一口径的成本和延迟指标".encode(), page)
@@ -158,6 +161,56 @@ class WorkflowStudioHttpTests(TestCase):
         self.assertEqual(sample["results"]["01-stategraph-agent"]["elapsed_ms"], 104.63)
         self.assertEqual(sample["results"]["02-agent-handoff-runtime"]["tool_calls"], 1)
         self.assertTrue(all("estimated_cost" not in result for result in sample["results"].values()))
+
+    def test_architecture_comparison_exports_json_and_markdown_reports(self):
+        first = "01-stategraph-agent"
+        second = "02-agent-handoff-runtime"
+        base = f"/api/architectures/compare/export?first={first}&second={second}"
+
+        status, headers, body = self.request("GET", base + "&format=json")
+        self.assertEqual(status, 200)
+        self.assertEqual(headers["Content-Type"], "application/json; charset=utf-8")
+        self.assertEqual(headers["Cache-Control"], "no-store")
+        self.assertEqual(
+            headers["Content-Disposition"],
+            f'attachment; filename="architecture-comparison-{first}-vs-{second}.json"',
+        )
+        report = json.loads(body)
+        self.assertEqual(report["first"]["id"], first)
+        self.assertEqual(report["second"]["id"], second)
+        self.assertTrue(report["first"]["summary"])
+        self.assertEqual([item["label"] for item in report["differences"]],
+                         ["主要组件", "控制流程", "记忆机制", "工具能力"])
+        self.assertIn("README.md", " ".join(report["first"]["source_files"]))
+        self.assertEqual(report["metric_availability"]["cost"], "未提供/未记录")
+        self.assertIn("不代表零成本或性能相同", report["metric_availability"]["note"])
+
+        status, headers, markdown = self.request("GET", base + "&format=markdown")
+        self.assertEqual(status, 200)
+        self.assertEqual(headers["Content-Type"], "text/markdown; charset=utf-8")
+        self.assertEqual(
+            headers["Content-Disposition"],
+            f'attachment; filename="architecture-comparison-{first}-vs-{second}.md"',
+        )
+        text = markdown.decode("utf-8")
+        self.assertIn("# 架构方案比较：", text)
+        self.assertIn(f"`{first}`", text)
+        self.assertIn("## 记忆机制", text)
+        self.assertIn("## 来源文件", text)
+        self.assertIn("未提供/未记录不代表零成本或性能相同", text)
+
+    def test_architecture_comparison_export_rejects_invalid_parameters(self):
+        routes = (
+            ("/api/architectures/compare/export?first=01-stategraph-agent&format=json", 400),
+            ("/api/architectures/compare/export?first=01-stategraph-agent&second=01-stategraph-agent&format=json", 400),
+            ("/api/architectures/compare/export?first=unknown&second=02-agent-handoff-runtime&format=json", 404),
+            ("/api/architectures/compare/export?first=01-stategraph-agent&second=02-agent-handoff-runtime&format=csv", 400),
+        )
+        for route, expected_status in routes:
+            with self.subTest(route=route):
+                status, _, body = self.request("GET", route)
+                self.assertEqual(status, expected_status, body.decode("utf-8"))
+                self.assertIn("error", json.loads(body))
 
     def test_edit_save_reload_run_and_inspect_markdown(self):
         status, _, page = self.request("GET", "/")

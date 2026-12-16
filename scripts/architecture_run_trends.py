@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import sys
 from pathlib import Path
 from typing import Any
@@ -21,6 +22,21 @@ METRIC_LABELS = {
     "elapsed_ms": "实测耗时（毫秒）",
     "model_calls": "模型调用",
 }
+CSV_COLUMNS = (
+    "architecture_id",
+    "run_id",
+    "comparison_file",
+    "recorded_at_utc",
+    "started_at_utc",
+    "task",
+    "completion_status",
+    "output_correctness",
+    "tool_calls",
+    "execution_steps",
+    "event_count",
+    "model_calls",
+    "elapsed_ms",
+)
 
 
 class ChineseArgumentParser(argparse.ArgumentParser):
@@ -55,6 +71,12 @@ def _parser() -> argparse.ArgumentParser:
         default=DEFAULT_HISTORY_DIRECTORY,
         metavar="目录",
         help="包含带时间戳比较结果目录的历史根目录（默认：results/architecture-comparison）",
+    )
+    parser.add_argument(
+        "--export-csv",
+        type=Path,
+        metavar="文件",
+        help="将每次运行及其指标导出为 CSV，同时保留终端趋势展示",
     )
     return parser
 
@@ -123,11 +145,40 @@ def _print_architecture_trend(architecture: dict[str, Any]) -> None:
         print("  " + " | ".join(str(value) for value in values))
 
 
+def _export_csv(path: Path, architectures: list[dict[str, Any]]) -> int:
+    row_count = 0
+    with path.open("w", encoding="utf-8-sig", newline="") as destination:
+        writer = csv.DictWriter(destination, fieldnames=CSV_COLUMNS)
+        writer.writeheader()
+        for architecture in architectures:
+            for run in architecture.get("runs", []):
+                writer.writerow({
+                    "architecture_id": architecture["architecture_id"],
+                    **run,
+                })
+                row_count += 1
+    return row_count
+
+
+def _print_csv_export(path: Path, row_count: int) -> None:
+    print(f"CSV 已导出到：{path}（{row_count} 条运行记录）。")
+    if not row_count:
+        print("没有可导出的架构运行记录，CSV 仅包含字段标题。")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = _parser()
     args = parser.parse_args(argv)
     history_directory = args.history_dir.expanduser().resolve()
+    export_path = args.export_csv.expanduser().resolve() if args.export_csv else None
     if not history_directory.exists():
+        if export_path is not None:
+            try:
+                _export_csv(export_path, [])
+            except (OSError, csv.Error) as error:
+                print(f"导出架构运行趋势 CSV 失败：{error}", file=sys.stderr)
+                return 2
+            _print_csv_export(export_path, 0)
         print(f"在 {history_directory} 中未找到架构运行记录。")
         print("请先运行 `python scripts/compare_architectures.py` 保存架构比较结果。")
         return 0
@@ -144,6 +195,13 @@ def main(argv: list[str] | None = None) -> int:
 
     architectures = summary.get("architectures", [])
     if not architectures:
+        if export_path is not None:
+            try:
+                _export_csv(export_path, [])
+            except (OSError, csv.Error) as error:
+                print(f"导出架构运行趋势 CSV 失败：{error}", file=sys.stderr)
+                return 2
+            _print_csv_export(export_path, 0)
         print(f"在 {history_directory} 中未找到架构运行记录。")
         print("请先运行 `python scripts/compare_architectures.py` 保存架构比较结果。")
         return 0
@@ -153,6 +211,13 @@ def main(argv: list[str] | None = None) -> int:
         _print_architecture_trend(architecture)
     if all(not item.get("run_count", 0) for item in architectures):
         print("请先运行 `python scripts/compare_architectures.py` 保存架构比较结果。")
+    if export_path is not None:
+        try:
+            row_count = _export_csv(export_path, architectures)
+        except (OSError, csv.Error) as error:
+            print(f"导出架构运行趋势 CSV 失败：{error}", file=sys.stderr)
+            return 2
+        _print_csv_export(export_path, row_count)
     return 0
 
 

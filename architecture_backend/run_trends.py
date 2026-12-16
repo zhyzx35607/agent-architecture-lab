@@ -119,6 +119,11 @@ def summarize_architecture_trends(
 
             run: dict[str, Any] = {
                 "recorded_at_utc": recorded_at,
+                "run_id": (
+                    path.parent.relative_to(root).as_posix()
+                    if path.parent != root
+                    else path.relative_to(root).as_posix()
+                ),
                 "started_at_utc": (
                     result.get("started_at_utc")
                     if isinstance(result.get("started_at_utc"), str)

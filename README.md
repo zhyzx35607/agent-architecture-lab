@@ -279,7 +279,14 @@ python scripts/architecture_run_trends.py 01-stategraph-agent
 python scripts/architecture_run_trends.py --history-dir ./my-architecture-history
 ```
 
-可筛选的方案标识为 `01-stategraph-agent` 和 `02-agent-handoff-runtime`。输出包含每个方案的历史记录数、完成率、产物正确率，以及文件操作调用、执行步骤、事件数、实测耗时和模型调用的有效记录数、平均值、最小值与最大值；详细记录按 UTC 时间列出任务、完成状态、产物正确性及全部五项指标。指标缺失时会标为无有效数据。若历史目录为空或尚未创建，或筛选的方案没有记录，命令会提示先运行架构比较。
+要同时保留终端趋势表并将运行明细导出为 CSV，可指定输出文件；也可在导出时筛选一个方案：
+
+```console
+python scripts/architecture_run_trends.py --export-csv ./architecture-run-trends.csv
+python scripts/architecture_run_trends.py 01-stategraph-agent --export-csv ./stategraph-agent-trends.csv
+```
+
+可筛选的方案标识为 `01-stategraph-agent` 和 `02-agent-handoff-runtime`。输出包含每个方案的历史记录数、完成率、产物正确率，以及文件操作调用、执行步骤、事件数、实测耗时和模型调用的有效记录数、平均值、最小值与最大值；详细记录按 UTC 时间列出任务、完成状态、产物正确性及全部五项指标。CSV 列包含方案标识、运行标识、比较记录相对路径、记录时间、任务状态和可用指标；运行标识对应历史目录中的运行子目录。指标缺失时会留空，终端汇总会标为无有效数据。若历史目录为空或尚未创建，或筛选的方案没有记录，命令会提示先运行架构比较；CSV 导出不会包含运行记录，这表示当前没有可导出的历史运行，而非导出失败。
 
 运行端到端冒烟检查会调用这两个真实架构入口，在 `$TMPDIR` 中生成并清理本次结果，同时核对输入摘要、文件内容、工具调用次数及非零实测耗时：
 

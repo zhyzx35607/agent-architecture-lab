@@ -1,0 +1,30 @@
+{
+  "result": "passed",
+  "task": "local-file-sort",
+  "architectures": {
+    "01-stategraph-agent": {
+      "trace_events": 3,
+      "completion_status": "已完成",
+      "output_correctness": "正确",
+      "elapsed_ms": 78.29,
+      "model_calls": 1,
+      "output_files": 4
+    },
+    "02-agent-handoff-runtime": {
+      "trace_events": 5,
+      "completion_status": "已完成",
+      "output_correctness": "正确",
+      "elapsed_ms": 7.204,
+      "model_calls": 1,
+      "output_files": 4
+    }
+  },
+  "viewer": {
+    "page": "/replay/compare",
+    "comparison_runs": 2,
+    "independent_step_controls": 2
+  },
+  "result_files_unchanged_after_viewer_requests": true,
+  "result_files_unchanged_during_browser_interaction": true,
+  "browser_acceptance_file": "browser-acceptance.json"
+}

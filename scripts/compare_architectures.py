@@ -7,7 +7,6 @@ import argparse
 from datetime import datetime, timezone
 import hashlib
 import json
-import os
 from pathlib import Path
 import shutil
 import sys
@@ -17,8 +16,6 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
-
-from shared_sdk.trace import write_trace
 
 
 ARCHITECTURES = {
@@ -114,21 +111,56 @@ def _verify_outputs(input_directory: Path, output_directory: Path) -> tuple[bool
     return matched, manifest
 
 
-def _run_stategraph(input_directory: Path, output_directory: Path) -> dict[str, object]:
+def _task_prompt(input_directory: Path) -> str:
+    paths = "\n".join(
+        f"- {path.relative_to(input_directory).as_posix()}"
+        for path in _files(input_directory)
+    )
+    return (
+        "按扩展名将这些本地文件归入 markdown、table、text 或 other 分类，"
+        "并检查整理结果。输入文件相对路径如下：\n"
+        f"{paths}"
+    )
+
+
+def _call_model(
+    model: object,
+    method_name: str,
+    prompt: str,
+    model_outputs: list[dict[str, str]],
+) -> str:
+    call = {"method": method_name, "prompt": prompt}
+    model_outputs.append(call)
+    try:
+        output = getattr(model, method_name)(prompt)
+    except Exception as exc:
+        call["error_type"] = type(exc).__name__
+        raise
+    call["output"] = output
+    return output
+
+
+def _run_stategraph(
+    input_directory: Path,
+    output_directory: Path,
+    prompt: str,
+) -> dict[str, object]:
     sys.path.insert(0, str(ARCHITECTURES["01-stategraph-agent"]["project"]))
     from src.graph import StateGraph
 
     tool_calls = 0
+    model_outputs: list[dict[str, str]] = []
+    graph = StateGraph()
 
     def organize(state: dict[str, str]) -> dict[str, object]:
         nonlocal tool_calls
+        _call_model(graph.model, "generate", prompt, model_outputs)
         tool_calls += 1
         return {
             **state,
             "result": _organize_files(Path(state["input_directory"]), Path(state["output_directory"])),
         }
 
-    graph = StateGraph()
     graph.add_node("整理文件", organize)
     try:
         result = graph.invoke({
@@ -140,6 +172,7 @@ def _run_stategraph(input_directory: Path, output_directory: Path) -> dict[str, 
         return {
             "completed": False,
             "tool_calls": tool_calls,
+            "model_outputs": model_outputs,
             "execution_steps": sum(event["type"] == "node" for event in events),
             "event_count": len(events),
             "native_events": events,
@@ -150,6 +183,7 @@ def _run_stategraph(input_directory: Path, output_directory: Path) -> dict[str, 
     return {
         "completed": result.status == "completed",
         "tool_calls": tool_calls,
+        "model_outputs": model_outputs,
         "execution_steps": result.steps,
         "event_count": len(events),
         "native_events": events,
@@ -158,7 +192,11 @@ def _run_stategraph(input_directory: Path, output_directory: Path) -> dict[str, 
     }
 
 
-def _run_handoff_runtime(input_directory: Path, output_directory: Path) -> dict[str, object]:
+def _run_handoff_runtime(
+    input_directory: Path,
+    output_directory: Path,
+    prompt: str,
+) -> dict[str, object]:
     sys.path.insert(0, str(ARCHITECTURES["02-agent-handoff-runtime"]["project"]))
     from runtime import Agent, Runtime, Tool
 
@@ -176,7 +214,9 @@ def _run_handoff_runtime(input_directory: Path, output_directory: Path) -> dict[
             Path(input_directory), Path(output_directory),
         ),
     ))
+    model_outputs: list[dict[str, str]] = []
     try:
+        _call_model(runtime.model, "respond", prompt, model_outputs)
         results = runtime.run_plan("organizer", [
             {
                 "kind": "tool",
@@ -193,6 +233,7 @@ def _run_handoff_runtime(input_directory: Path, output_directory: Path) -> dict[
         return {
             "completed": False,
             "tool_calls": runtime.calls,
+            "model_outputs": model_outputs,
             "execution_steps": sum(
                 entry["action"] in {"tool_call", "handoff"}
                 for entry in events
@@ -206,6 +247,7 @@ def _run_handoff_runtime(input_directory: Path, output_directory: Path) -> dict[
     return {
         "completed": True,
         "tool_calls": runtime.calls,
+        "model_outputs": model_outputs,
         "execution_steps": sum(
             entry["action"] in {"tool_call", "handoff"}
             for entry in events
@@ -259,6 +301,7 @@ def _run_one(architecture: str, input_directory: Path, run_directory: Path) -> d
     execution = {
         "completed": False,
         "tool_calls": 0,
+        "model_outputs": [],
         "execution_steps": 0,
         "event_count": 0,
         "native_events": [],
@@ -267,16 +310,27 @@ def _run_one(architecture: str, input_directory: Path, run_directory: Path) -> d
     }
     error_type = None
     try:
+        prompt = _task_prompt(input_snapshot)
         if architecture == "01-stategraph-agent":
-            execution = _run_stategraph(input_snapshot, output_directory)
+            execution = _run_stategraph(input_snapshot, output_directory, prompt)
         else:
-            execution = _run_handoff_runtime(input_snapshot, output_directory)
+            execution = _run_handoff_runtime(input_snapshot, output_directory, prompt)
     except Exception as exc:
         error_type = type(exc).__name__
     if error_type is None:
         error_type = execution["error_type"]
     elapsed_ms = (time.perf_counter_ns() - started_ns) / 1_000_000
     correct, output_manifest = _verify_outputs(input_snapshot, output_directory)
+    model_outputs = execution["model_outputs"]
+    model_usage = "未调用模型。"
+    if model_outputs:
+        model_details = "，".join(
+            f"{call['method']} 输出：{call['output']}"
+            if "output" in call
+            else f"{call['method']} 调用失败：{call.get('error_type', '未知错误')}"
+            for call in model_outputs
+        )
+        model_usage = f"调用本地默认模拟模型 {len(model_outputs)} 次，{model_details}"
     stats = {
         "architecture": architecture,
         "display_name": ARCHITECTURES[architecture]["display_name"],
@@ -288,8 +342,9 @@ def _run_one(architecture: str, input_directory: Path, run_directory: Path) -> d
         "execution_steps": execution["execution_steps"],
         "event_count": execution["event_count"],
         "elapsed_ms": round(elapsed_ms, 3),
-        "model_calls": 0,
-        "model_usage": "未调用模型；任务仅使用本地确定性代码。",
+        "model_calls": len(model_outputs),
+        "model_usage": model_usage,
+        "model_outputs": model_outputs,
         "input_files": input_manifest,
         "output_files": output_manifest,
         "error_type": error_type,
@@ -297,10 +352,13 @@ def _run_one(architecture: str, input_directory: Path, run_directory: Path) -> d
     _write_json(run_directory / "stats.json", stats)
     native_events = execution["native_events"]
     if native_events:
+        from shared_sdk.trace import write_trace
+
         trace_events = _trace_events(architecture, native_events)
         trace_events[-1]["data"].update({
             "final_output": execution["final_output"],
             "output_files": output_manifest,
+            "model_outputs": model_outputs,
             "metrics": {
                 key: stats[key]
                 for key in (
@@ -311,6 +369,7 @@ def _run_one(architecture: str, input_directory: Path, run_directory: Path) -> d
                     "event_count",
                     "elapsed_ms",
                     "model_calls",
+                    "model_usage",
                 )
             },
         })
@@ -433,7 +492,11 @@ def main(argv: list[str] | None = None) -> int:
             artifact_directory = artifact_directory.relative_to(ROOT)
         print(f"{ARCHITECTURES[architecture]['display_name']}产物目录：{artifact_directory}")
     print(f"两份输入摘要一致：{'是' if input_digests_equal else '否'}")
-    print("模型调用：0（纯本地任务）；耗时仅供参考，不自动判优。")
+    print(
+        "模型调用："
+        f"{first_stats['model_calls']} / {second_stats['model_calls']} "
+        "（本地默认模拟模型）；耗时仅供参考，不自动判优。"
+    )
     print(f"完整结果：{output_directory}")
 
     return 0 if input_digests_equal and all(

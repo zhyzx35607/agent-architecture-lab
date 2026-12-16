@@ -1,0 +1,32 @@
+{
+  "result": "passed",
+  "trace_source": "freshly_generated_by_compare_architectures.py",
+  "browser": "chromium",
+  "page": "/replay/compare",
+  "lanes": {
+    "01-stategraph-agent": {
+      "selected_trace": "01-stategraph-agent/trace.json",
+      "trace_events": 3,
+      "recorded_metrics": 7,
+      "final_output_rendered": true,
+      "step_control_advanced": true,
+      "playback_advanced_and_paused": true
+    },
+    "02-agent-handoff-runtime": {
+      "selected_trace": "02-agent-handoff-runtime/trace.json",
+      "trace_events": 5,
+      "recorded_metrics": 7,
+      "final_output_rendered": true,
+      "step_control_advanced": true,
+      "playback_advanced_and_paused": true
+    }
+  },
+  "browser_errors": {
+    "console_error_count": 0,
+    "page_error_count": 0,
+    "http_5xx_count": 0
+  },
+  "result_tree_sha256_before_interaction": "fb5e2a279924339821496235e0e723b864ed18f615a4cbbd7b1503387f2243e0",
+  "result_tree_sha256_after_interaction": "fb5e2a279924339821496235e0e723b864ed18f615a4cbbd7b1503387f2243e0",
+  "result_files_unchanged_during_browser_interaction": true
+}

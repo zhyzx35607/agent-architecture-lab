@@ -1,10 +1,15 @@
 import json
 import os
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 from unittest import TestCase
+from unittest.mock import MagicMock, patch
+
+from replay_viewer.__main__ import main as replay_viewer_main
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -13,6 +18,38 @@ ARCHITECTURES = ("01-stategraph-agent", "02-agent-handoff-runtime")
 
 
 class ArchitectureComparisonTests(TestCase):
+    def test_replay_viewer_help_is_in_chinese(self):
+        result = subprocess.run(
+            [sys.executable, "-m", "replay_viewer", "--help"],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=10,
+        )
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("用法：", result.stdout)
+        self.assertIn("选项：", result.stdout)
+        self.assertIn("显示此帮助信息并退出", result.stdout)
+
+    def test_replay_viewer_startup_message_is_chinese_and_keeps_the_url(self):
+        server = MagicMock()
+        server.__enter__.return_value = server
+        server.server_address = ("127.0.0.1", 4567)
+        output = StringIO()
+
+        with patch("replay_viewer.__main__.make_server", return_value=server):
+            with patch("sys.argv", ["replay_viewer", "--port", "0"]):
+                with redirect_stdout(output):
+                    replay_viewer_main()
+
+        self.assertEqual(
+            output.getvalue(),
+            "比较与回放服务已启动 http://127.0.0.1:4567/\n",
+        )
+        server.serve_forever.assert_called_once_with()
+
     def test_cli_runs_both_architectures_against_identical_local_files(self):
         temporary_root = os.environ.get("TMPDIR")
         with tempfile.TemporaryDirectory(dir=temporary_root) as temporary:
@@ -55,13 +92,32 @@ class ArchitectureComparisonTests(TestCase):
                 "markdown/批次一/two-off.md",
                 "other/readme.bin",
             }
+            model_outputs_by_architecture = {}
             for architecture in ARCHITECTURES:
                 run_directory = result_directory / architecture
                 stats = json.loads((run_directory / "stats.json").read_text(encoding="utf-8"))
                 self.assertEqual(stats["completion_status"], "已完成")
                 self.assertEqual(stats["output_correctness"], "正确")
                 self.assertEqual(stats["tool_calls"], 1)
-                self.assertEqual(stats["model_calls"], 0)
+                self.assertEqual(stats["model_calls"], 1)
+                self.assertEqual(len(stats["model_outputs"]), stats["model_calls"])
+                model_output = stats["model_outputs"][0]
+                expected_method = "generate" if architecture == ARCHITECTURES[0] else "respond"
+                self.assertEqual(model_output["method"], expected_method)
+                self.assertIn("one-off.csv", model_output["prompt"])
+                self.assertIn("two-off.md", model_output["prompt"])
+                expected_model_output = (
+                    "offline-stub: model calls are disabled"
+                    if architecture == ARCHITECTURES[0]
+                    else f"offline: {model_output['prompt'].strip()}"
+                )
+                self.assertEqual(model_output["output"], expected_model_output)
+                self.assertIn(model_output["output"], stats["model_usage"])
+                self.assertEqual(
+                    comparison["results"][architecture]["model_outputs"],
+                    stats["model_outputs"],
+                )
+                model_outputs_by_architecture[architecture] = model_output
                 self.assertGreater(stats["elapsed_ms"], 0)
                 trace = json.loads((run_directory / "trace.json").read_text(encoding="utf-8"))
                 self.assertEqual(trace["version"], 1)
@@ -81,12 +137,13 @@ class ArchitectureComparisonTests(TestCase):
                 serialized_events = json.dumps(events, ensure_ascii=False, sort_keys=True)
                 for metric in (
                     "completion_status", "output_correctness", "tool_calls", "execution_steps",
-                    "event_count", "elapsed_ms", "model_calls",
+                    "event_count", "elapsed_ms", "model_calls", "model_usage",
                 ):
                     self.assertIn(f'"{metric}"', serialized_events)
                     self.assertIn(
                         json.dumps(stats[metric], ensure_ascii=False), serialized_events,
                     )
+                self.assertEqual(events[-1]["data"]["model_outputs"], stats["model_outputs"])
                 input_manifest = stats["input_files"]
                 output_manifest = stats["output_files"]
                 self.assertEqual(
@@ -113,6 +170,10 @@ class ArchitectureComparisonTests(TestCase):
                         .read_text(encoding="utf-8")
                     )["input_files"],
                 )
+            self.assertEqual(
+                model_outputs_by_architecture[ARCHITECTURES[0]]["prompt"],
+                model_outputs_by_architecture[ARCHITECTURES[1]]["prompt"],
+            )
 
     def test_cli_rejects_output_directory_inside_input_directory(self):
         temporary_root = os.environ.get("TMPDIR")

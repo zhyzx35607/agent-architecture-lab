@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import argparse
 from http.client import HTTPConnection
 import hashlib
 import json
@@ -17,10 +18,13 @@ from threading import Thread
 from time import monotonic
 from urllib.parse import quote
 
+from playwright.sync_api import Error as PlaywrightError, sync_playwright
+
 
 ROOT = Path(__file__).resolve().parents[1]
 COMPARATOR = ROOT / "scripts" / "compare_architectures.py"
 ARCHITECTURES = ("01-stategraph-agent", "02-agent-handoff-runtime")
+DEFAULT_EVIDENCE_DIRECTORY = ROOT / "docs" / "evidence" / "local-run-comparison"
 METRIC_KEYS = (
     "completion_status",
     "output_correctness",
@@ -29,6 +33,7 @@ METRIC_KEYS = (
     "event_count",
     "elapsed_ms",
     "model_calls",
+    "model_usage",
 )
 
 
@@ -83,7 +88,10 @@ def _start_viewer(directory: Path) -> tuple[subprocess.Popen[str], int]:
             if line is None:
                 break
             output.append(line)
-            match = re.search(r"Replay viewer at http://127\.0\.0\.1:(\d+)/", line)
+            match = re.search(
+                r"比较与回放服务已启动 http://127\.0\.0\.1:(\d+)/",
+                line,
+            )
             if match:
                 return process, int(match.group(1))
         raise RuntimeError("Replay viewer did not announce its address: " + "".join(output))
@@ -119,6 +127,11 @@ def _snapshot(directory: Path) -> dict[str, str]:
         for path in sorted(directory.rglob("*"))
         if path.is_file() and not path.is_symlink()
     }
+
+
+def _snapshot_digest(snapshot: dict[str, str]) -> str:
+    serialized = json.dumps(snapshot, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(serialized).hexdigest()
 
 
 def _trace_names(listing: object) -> list[str]:
@@ -168,6 +181,8 @@ def _verify_trace(architecture: str, trace: object, stats: object) -> int:
     for key in METRIC_KEYS:
         if key not in stats or metrics.get(key) != stats[key]:
             raise RuntimeError(f"Trace metric {key} for {architecture} did not match stats.json")
+    if terminal["data"].get("model_outputs") != stats.get("model_outputs"):
+        raise RuntimeError(f"Trace model outputs for {architecture} did not match stats.json")
 
     final_output = data.get("final_output", data.get("output"))
     output_files = stats.get("output_files")
@@ -233,6 +248,11 @@ def _verify_results(output_directory: Path, source_files: dict[str, bytes]) -> d
         "other/opaque/sample.bin": source_files["opaque/sample.bin"],
     }
     records = {}
+    expected_prompt = (
+        "按扩展名将这些本地文件归入 markdown、table、text 或 other 分类，"
+        "并检查整理结果。输入文件相对路径如下：\n"
+        + "\n".join(f"- {path}" for path in sorted(source_files))
+    )
     for architecture in ARCHITECTURES:
         run_directory = output_directory / architecture
         stats = json.loads((run_directory / "stats.json").read_text(encoding="utf-8"))
@@ -244,6 +264,25 @@ def _verify_results(output_directory: Path, source_files: dict[str, bytes]) -> d
             raise RuntimeError(f"stats.json did not identify {architecture}")
         if stats.get("completion_status") != "已完成" or stats.get("output_correctness") != "正确":
             raise RuntimeError(f"The real local task did not complete correctly for {architecture}")
+        model_outputs = stats.get("model_outputs")
+        expected_method = "generate" if architecture == ARCHITECTURES[0] else "respond"
+        if (stats.get("model_calls") != 1 or not isinstance(model_outputs, list)
+                or len(model_outputs) != 1):
+            raise RuntimeError(f"The default local model was not called exactly once for {architecture}")
+        model_call = model_outputs[0]
+        if not isinstance(model_call, dict) or model_call.get("method") != expected_method:
+            raise RuntimeError(f"The architecture model method was not recorded for {architecture}")
+        if model_call.get("prompt") != expected_prompt:
+            raise RuntimeError(f"The common task prompt was not recorded for {architecture}")
+        expected_model_output = (
+            "offline-stub: model calls are disabled"
+            if architecture == ARCHITECTURES[0]
+            else f"offline: {expected_prompt.strip()}"
+        )
+        if model_call.get("output") != expected_model_output:
+            raise RuntimeError(f"The default local model output was not recorded for {architecture}")
+        if expected_model_output not in stats.get("model_usage", ""):
+            raise RuntimeError(f"The model usage summary omitted the output for {architecture}")
         if not isinstance(stats.get("elapsed_ms"), (int, float)) or stats["elapsed_ms"] <= 0:
             raise RuntimeError(f"Measured elapsed time is missing for {architecture}")
         if {entry.get("path") for entry in stats.get("output_files", [])} != set(expected_outputs):
@@ -257,7 +296,138 @@ def _verify_results(output_directory: Path, source_files: dict[str, bytes]) -> d
     return records
 
 
-def _verify_viewer(output_directory: Path, records: dict[str, dict[str, object]]) -> dict[str, object]:
+def _verify_browser(
+    port: int,
+    output_directory: Path,
+    records: dict[str, dict[str, object]],
+) -> dict[str, object]:
+    browser_errors = {
+        "console_error_count": 0,
+        "page_error_count": 0,
+        "http_5xx_count": 0,
+    }
+    before_interaction = _snapshot(output_directory)
+
+    def inspect_console(message: object) -> None:
+        if getattr(message, "type", None) == "error":
+            browser_errors["console_error_count"] += 1
+
+    def inspect_response(response: object) -> None:
+        if getattr(response, "status", 0) >= 500:
+            browser_errors["http_5xx_count"] += 1
+
+    lanes: dict[str, dict[str, object]] = {}
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(headless=True)
+        try:
+            page = browser.new_page()
+            page.on("console", inspect_console)
+            page.on("pageerror", lambda error: browser_errors.__setitem__(
+                "page_error_count", browser_errors["page_error_count"] + 1
+            ))
+            page.on("response", inspect_response)
+            page.goto(f"http://127.0.0.1:{port}/replay/compare", wait_until="networkidle", timeout=15000)
+            page.wait_for_function(
+                "() => ['stategraph', 'handoff'].every(key => {"
+                "const step = document.getElementById(key + '-step');"
+                "return step && !step.disabled && document.getElementById(key + '-count').textContent;"
+                "})",
+                timeout=10000,
+            )
+            if page.locator("#comparison-title").inner_text() != "架构运行轨迹比较":
+                raise RuntimeError("Browser did not load the architecture comparison page")
+
+            for key, architecture in zip(("stategraph", "handoff"), ARCHITECTURES):
+                expected_trace = f"{architecture}/trace.json"
+                lane = records[architecture]
+                event_count = lane["event_count"]
+                if event_count < 2:
+                    raise RuntimeError(f"Browser smoke requires multiple trace events for {architecture}")
+                selector = page.locator(f"#{key}-run")
+                step = page.locator(f"#{key}-step")
+                if selector.input_value() != expected_trace:
+                    raise RuntimeError(f"Browser did not select the recorded run for {architecture}")
+                if selector.locator("option").count() != 1:
+                    raise RuntimeError(f"Browser run selector did not expose the expected run for {architecture}")
+                if step.get_attribute("max") != str(event_count) or step.input_value() != "1":
+                    raise RuntimeError(f"Browser step control did not initialize the trace for {architecture}")
+                if page.locator(f"#{key}-event-title").inner_text() != lane["trace"]["events"][0]["label"]:
+                    raise RuntimeError(f"Browser did not render the first trace event for {architecture}")
+
+                metric_labels = page.locator(f"#{key}-metrics dt").all_text_contents()
+                if "模型调用" not in metric_labels:
+                    raise RuntimeError(f"Browser omitted the model-call metric for {architecture}")
+                trace = lane["trace"]
+                final_data = trace["events"][-1]["data"]
+                final_output = final_data.get("final_output", final_data.get("output"))
+                rendered_output = page.locator(f"#{key}-output").inner_text()
+                expected_output = (
+                    final_output if isinstance(final_output, str)
+                    else json.dumps(final_output, ensure_ascii=False, indent=2)
+                )
+                if rendered_output != expected_output:
+                    raise RuntimeError(f"Browser did not render the recorded final output for {architecture}")
+                lanes[architecture] = {
+                    "selected_trace": expected_trace,
+                    "trace_events": event_count,
+                    "recorded_metrics": len(metric_labels),
+                    "final_output_rendered": True,
+                }
+
+            stategraph_step = page.locator("#stategraph-step")
+            handoff_step = page.locator("#handoff-step")
+            stategraph_step.focus()
+            stategraph_step.press("ArrowRight")
+            page.wait_for_function("() => document.getElementById('stategraph-count').textContent.startsWith('2 /')")
+            if page.locator("#handoff-count").inner_text() != "1 / " + str(records[ARCHITECTURES[1]]["event_count"]):
+                raise RuntimeError("Changing the stategraph step also changed the handoff step")
+            handoff_step.focus()
+            handoff_step.press("ArrowRight")
+            page.wait_for_function("() => document.getElementById('handoff-count').textContent.startsWith('2 /')")
+            if page.locator("#stategraph-count").inner_text() != "2 / " + str(records[ARCHITECTURES[0]]["event_count"]):
+                raise RuntimeError("Changing the handoff step also changed the stategraph step")
+            for key, architecture in zip(("stategraph", "handoff"), ARCHITECTURES):
+                page.locator(f"#{key}-step").evaluate(
+                    "element => { element.value = '1'; element.dispatchEvent(new Event('input', { bubbles: true })); }"
+                )
+                play = page.locator(f"#{key}-play")
+                play.click()
+                page.wait_for_function(
+                    f"() => document.getElementById('{key}-count').textContent.startsWith('2 /')",
+                    timeout=3000,
+                )
+                play.click()
+                paused_count = page.locator(f"#{key}-count").inner_text()
+                page.wait_for_timeout(750)
+                if page.locator(f"#{key}-count").inner_text() != paused_count:
+                    raise RuntimeError(f"Playback did not pause for {architecture}")
+                lanes[architecture]["step_control_advanced"] = True
+                lanes[architecture]["playback_advanced_and_paused"] = True
+        finally:
+            browser.close()
+
+    after_interaction = _snapshot(output_directory)
+    if after_interaction != before_interaction:
+        raise RuntimeError("Browser interactions changed files in the comparison result directory")
+    if any(browser_errors.values()):
+        raise RuntimeError("Browser acceptance detected a console error, page error, or HTTP 5xx response")
+    return {
+        "result": "passed",
+        "trace_source": "freshly_generated_by_compare_architectures.py",
+        "browser": "chromium",
+        "page": "/replay/compare",
+        "lanes": lanes,
+        "browser_errors": browser_errors,
+        "result_tree_sha256_before_interaction": _snapshot_digest(before_interaction),
+        "result_tree_sha256_after_interaction": _snapshot_digest(after_interaction),
+        "result_files_unchanged_during_browser_interaction": True,
+    }
+
+
+def _verify_viewer(
+    output_directory: Path,
+    records: dict[str, dict[str, object]],
+) -> dict[str, object]:
     process, port = _start_viewer(output_directory)
     try:
         before_requests = _snapshot(output_directory)
@@ -317,17 +487,53 @@ def _verify_viewer(output_directory: Path, records: dict[str, dict[str, object]]
         after_requests = _snapshot(output_directory)
         if after_requests != before_requests:
             raise RuntimeError("Viewer requests changed files in the comparison result directory")
+        browser = _verify_browser(port, output_directory, records)
         return {
             "page": "/replay/compare",
             "trace_names": names,
             "comparison_runs": len(listed_runs),
             "independent_step_controls": len(comparison_control_ids),
+            "browser_acceptance": browser,
         }
     finally:
         _stop_viewer(process)
 
 
+class ChineseArgumentParser(argparse.ArgumentParser):
+    def format_help(self) -> str:
+        return (
+            super().format_help()
+            .replace("usage:", "用法：", 1)
+            .replace("options:", "选项：", 1)
+            .replace("show this help message and exit", "显示此帮助信息并退出")
+        )
+
+
+def _parse_args() -> argparse.Namespace:
+    parser = ChineseArgumentParser(description="运行本地架构比较并通过浏览器验收轨迹比较页")
+    parser.add_argument(
+        "--evidence-dir",
+        type=Path,
+        default=DEFAULT_EVIDENCE_DIRECTORY,
+        help="脱敏验收 JSON 的输出目录（默认：docs/evidence/local-run-comparison）",
+    )
+    return parser.parse_args()
+
+
+def _write_evidence(directory: Path, smoke: dict[str, object], browser: dict[str, object]) -> None:
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / "smoke.json").write_text(
+        json.dumps(smoke, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    (directory / "browser-acceptance.json").write_text(
+        json.dumps(browser, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+
+
 def main() -> int:
+    args = _parse_args()
     with TemporaryDirectory(prefix="local-run-comparison-smoke-") as temporary:
         scratch = Path(temporary)
         input_directory = scratch / "input"
@@ -337,7 +543,8 @@ def main() -> int:
         _run_comparator(input_directory, output_directory, scratch)
         records = _verify_results(output_directory, source_files)
         viewer = _verify_viewer(output_directory, records)
-        evidence = {
+        browser = viewer["browser_acceptance"]
+        smoke_evidence = {
             "result": "passed",
             "task": "local-file-sort",
             "architectures": {
@@ -346,20 +553,28 @@ def main() -> int:
                     "completion_status": records[architecture]["stats"]["completion_status"],
                     "output_correctness": records[architecture]["stats"]["output_correctness"],
                     "elapsed_ms": records[architecture]["stats"]["elapsed_ms"],
+                    "model_calls": records[architecture]["stats"]["model_calls"],
                     "output_files": len(records[architecture]["stats"]["output_files"]),
                 }
                 for architecture in ARCHITECTURES
             },
-            "viewer": viewer,
+            "viewer": {
+                "page": viewer["page"],
+                "comparison_runs": viewer["comparison_runs"],
+                "independent_step_controls": viewer["independent_step_controls"],
+            },
             "result_files_unchanged_after_viewer_requests": True,
+            "result_files_unchanged_during_browser_interaction": True,
+            "browser_acceptance_file": "browser-acceptance.json",
         }
-        print(json.dumps(evidence, ensure_ascii=False, indent=2))
+        _write_evidence(args.evidence_dir, smoke_evidence, browser)
+        print(json.dumps(smoke_evidence, ensure_ascii=False, indent=2))
     return 0
 
 
 if __name__ == "__main__":
     try:
         raise SystemExit(main())
-    except (OSError, RuntimeError, ValueError, json.JSONDecodeError) as error:
+    except (OSError, PlaywrightError, RuntimeError, ValueError, json.JSONDecodeError) as error:
         print(f"Smoke failed: {error}", file=sys.stderr)
         raise SystemExit(1)

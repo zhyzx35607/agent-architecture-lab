@@ -264,7 +264,7 @@ results/architecture-comparison/<运行时间>/
     └── stats.json
 ```
 
-`stats.json` 保存每个方案的输入和产物清单、SHA-256 摘要及运行指标。`comparison.json` 汇总两份输入摘要是否一致和两方案结果。终端以并列表格展示产物清单、完成状态、正确性、文件操作调用次数和实测耗时。完成状态与正确性是不同指标，耗时只供参考，不会自动选出胜者。此比较只在本机读写文件，不联网，也不调用模型或付费服务。原始输入目录不会被修改，但文件内容会复制到结果目录的两个 `input/` 子目录中，请将结果目录视为包含输入副本的数据。样例输入和固定运行结果分别保存在 `examples/architecture_comparison/input/` 与 `examples/architecture_comparison/sample-run/`。
+`stats.json` 保存每个方案的输入和产物清单、SHA-256 摘要及运行指标。`comparison.json` 汇总两份输入摘要是否一致和两方案结果。终端以并列表格展示产物清单、完成状态、正确性、文件操作调用次数和实测耗时。完成状态与正确性是不同指标，耗时只供参考，不会自动选出胜者。比较时，每种架构都会调用一次自己的默认本地模拟模型，`stats.json` 和轨迹最终事件会记录调用方法、提示词与输出；这些模拟器不会连接外部服务，不需要密钥或网络，也不会产生服务费用。原始输入目录不会被修改，但文件内容会复制到结果目录的两个 `input/` 子目录中，请将结果目录视为包含输入副本的数据。样例输入和固定运行结果分别保存在 `examples/architecture_comparison/input/` 与 `examples/architecture_comparison/sample-run/`。
 
 运行端到端冒烟检查会调用这两个真实架构入口，在 `$TMPDIR` 中生成并清理本次结果，同时核对输入摘要、文件内容、工具调用次数及非零实测耗时：
 
@@ -303,7 +303,7 @@ py -3.12 -m replay_viewer --traces ".\results\architecture-comparison\replay-dem
 
 访问 `http://127.0.0.1:8765/replay/compare` 后，页面会并排显示“状态图 Agent”和“Agent 交接运行时”的事件轨迹。两侧步骤进度可独立调整，逐项检查每个架构的运行事件与最终结果。对应轨迹保存在 `results/architecture-comparison/replay-demo/01-stategraph-agent/trace.json` 和 `results/architecture-comparison/replay-demo/02-agent-handoff-runtime/trace.json`；同一目录还包含 `comparison.json`、两份 `stats.json`、输入副本和输出产物。再次运行时请为 `--output-dir` 指定新的空目录。
 
-仓库中的固定样例输入是虚构内容，不含个人信息。使用两个架构入口在本机实际运行该样例后，记录的耗时为状态图 Agent `104.63 ms`、Agent 交接运行时 `6.014 ms`，数据分别见 [`01-stategraph-agent/stats.json`](examples/architecture_comparison/sample-run/01-stategraph-agent/stats.json) 和 [`02-agent-handoff-runtime/stats.json`](examples/architecture_comparison/sample-run/02-agent-handoff-runtime/stats.json)。这些数值来自一次本地运行，仅作为该样例的记录；机器、运行环境和调度差异会影响实测值，不代表线上性能，也不构成速度优劣结论。每次新运行的耗时以该次结果目录中的 `stats.json` 为准。
+仓库中的固定样例输入是虚构内容，不含个人信息。固定结果目录保留 2026 年 12 月 14 日的一次历史运行，记录耗时为状态图 Agent `104.63 ms`、Agent 交接运行时 `6.014 ms`，数据分别见 [`01-stategraph-agent/stats.json`](examples/architecture_comparison/sample-run/01-stategraph-agent/stats.json) 和 [`02-agent-handoff-runtime/stats.json`](examples/architecture_comparison/sample-run/02-agent-handoff-runtime/stats.json)。该次记录未调用模型，早于当前比较器对默认本地模拟模型调用的记录；新运行的调用数、提示词和输出以各自结果目录的 `stats.json` 为准。这些耗时来自一次本地运行，仅作为历史样例记录；机器、运行环境和调度差异会影响实测值，不代表线上性能，也不构成速度优劣结论。每次新运行的耗时以该次结果目录中的 `stats.json` 为准。
 
 运行完整的本地比较与并排回放冒烟检查：
 
@@ -311,7 +311,7 @@ py -3.12 -m replay_viewer --traces ".\results\architecture-comparison\replay-dem
 python3 scripts/smoke_local_run_comparison.py
 ```
 
-该检查使用临时目录执行两种架构、验证两份 `trace.json` 和比较结果，再检查 `/replay/compare` 页面及轨迹 API；临时结果会在检查结束后清理。Windows PowerShell 可运行 `py -3.12 scripts/smoke_local_run_comparison.py`。验收记录见[本地架构比较验收记录](docs/local_run_comparison_acceptance.md)。
+该检查使用临时目录执行两种架构、验证两份 `trace.json` 和比较结果，再使用 Chromium 检查 `/replay/compare` 页面及轨迹交互；临时运行结果会在检查结束后清理。默认会将脱敏检查摘要和浏览器验收记录写入 `docs/evidence/local-run-comparison/`，其中 `smoke.json` 与 `browser-acceptance.json` 不包含临时工作区绝对路径。也可通过 `--evidence-dir PATH` 指定证据目录。Windows PowerShell 可运行 `py -3.12 scripts/smoke_local_run_comparison.py`。验收记录见[本地架构比较验收记录](docs/local_run_comparison_acceptance.md)。
 
 ## 并排比较架构方案
 

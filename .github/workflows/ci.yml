@@ -28,7 +28,9 @@ jobs:
       - name: Install Workflow Studio YAML dependency
         run: python -m pip install -r workflow_studio/requirements.txt
       - name: 安装 pytest 测试依赖
-        run: python -m pip install pytest
+        run: python -m pip install pytest ruff
+      - name: Lint architecture comparison changes
+        run: python -m ruff check replay_viewer scripts/compare_architectures.py scripts/smoke_local_run_comparison.py tests/test_replay.py tests/test_architecture_comparison.py
       - name: Smoke test offline demo recovery
         run: python scripts/smoke_offline_demos_recovery.py --output-dir "${{ runner.temp }}/offline-demos-recovery"
       - name: Run all prototype unit tests and offline demos
@@ -75,6 +77,10 @@ jobs:
       - name: Install Chromium for architecture comparison smoke on Windows
         if: runner.os == 'Windows'
         run: python -m playwright install chromium
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/playwright-browsers
+      - name: Smoke test local architecture run comparison
+        run: python scripts/smoke_local_run_comparison.py --evidence-dir "${{ runner.temp }}/local-run-comparison"
         env:
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/playwright-browsers
       - name: Smoke test architecture comparison in Workflow Studio
@@ -145,6 +151,13 @@ jobs:
         with:
           name: offline-demos-recovery-${{ matrix.os }}-python-${{ matrix.python-version }}
           path: ${{ runner.temp }}/offline-demos-recovery
+      - name: Upload local run comparison evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: local-run-comparison-${{ matrix.os }}-python-${{ matrix.python-version }}
+          path: ${{ runner.temp }}/local-run-comparison
+          if-no-files-found: ignore
       - name: Upload architecture export evidence
         if: always()
         uses: actions/upload-artifact@v4

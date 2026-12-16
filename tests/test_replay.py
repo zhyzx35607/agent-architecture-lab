@@ -84,7 +84,7 @@ class ReplayTests(TestCase):
         return load_trace(trace_path)
 
     def test_static_page_and_security_headers(self):
-        status, headers, body = self.request("/")
+        status, headers, body = self.request("/replay")
         self.assertEqual(status, 200)
         self.assertEqual(
             headers["Content-Security-Policy"],
@@ -92,7 +92,11 @@ class ReplayTests(TestCase):
             "img-src data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'",
         )
         self.assertEqual(headers["X-Content-Type-Options"], "nosniff")
-        self.assertIn(b"Agent Architecture Lab Replay", body)
+        self.assertIn(b'<html lang="zh-CN">', body)
+        self.assertIn("智能体架构实验室回放".encode(), body)
+        self.assertIn("打开 JSON 文件".encode(), body)
+        self.assertIn(b'"aria-label":title', body)
+        self.assertIn("MCTS 搜索树".encode(), body)
 
     def test_rejects_unexpected_host(self):
         self.assertEqual(self.request("/", {"Host": "example.invalid"})[0], 403)

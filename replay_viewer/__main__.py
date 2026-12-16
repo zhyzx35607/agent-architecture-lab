@@ -25,7 +25,7 @@ def main():
     args = parser.parse_args()
     with make_server(args.traces, args.port, workspace=args.workspace) as server:
         host, port = server.server_address
-        print(f"Replay viewer at http://{host}:{port}/", flush=True)
+        print(f"比较与回放服务已启动 http://{host}:{port}/", flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:

@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Agent Architecture Lab Replay</title>
+<title>智能体架构实验室回放</title>
 <style>
 *{box-sizing:border-box} body{margin:0;background:#eef2f0;color:#1b2927;font:16px system-ui}
 main{max-width:1250px;margin:auto;padding:clamp(16px,4vw,46px)} h1{margin:0 0 16px;font-size:clamp(25px,4vw,42px)}
@@ -50,29 +50,29 @@ svg text{font:13px system-ui;fill:#1b2927} pre{white-space:pre-wrap;overflow-wra
 </style>
 <main>
 <div id="single-view">
-<h1>Agent Architecture Lab Replay</h1>
+<h1>智能体架构实验室回放</h1>
 <section id="studio-launch" aria-labelledby="studio-title">
 <div>
-<h2 id="studio-title">Workflow Studio</h2>
-<p>Build a notes-to-briefing workflow and inspect each step’s output.</p>
+<h2 id="studio-title">工作流工作室</h2>
+<p>搭建从笔记生成简报的工作流，并查看每个步骤的输出。</p>
 <code>python -m workflow_studio serve</code>
 </div>
-<a href="http://127.0.0.1:8766/">Open Workflow Studio</a>
+<a href="http://127.0.0.1:8766/">打开工作流工作室</a>
 </section>
 <div class="controls">
-<label>Trace <select id="trace"><option value="">Choose a trace</option></select></label>
-<label>Open JSON <input id="upload" type="file" accept=".json,application/json"></label>
-<button id="previous" disabled>Previous</button><button id="play" disabled>Play</button><button id="next" disabled>Next</button>
-<label>Step <input type="range" id="step" min="1" max="1" value="1" disabled></label>
+<label>运行轨迹 <select id="trace"><option value="">选择轨迹</option></select></label>
+<label>打开 JSON 文件 <input id="upload" type="file" accept=".json,application/json"></label>
+<button id="previous" disabled>上一步</button><button id="play" disabled>播放</button><button id="next" disabled>下一步</button>
+<label>步骤 <input type="range" id="step" min="1" max="1" value="1" disabled></label>
 <output id="count"></output>
 </div>
 <p id="status" role="status"></p>
 <div id="layout">
-<section class="panel"><h2>Events</h2><ol id="events"></ol></section>
+<section class="panel"><h2>事件</h2><ol id="events"></ol></section>
 <section class="panel">
-<h2 id="title">Select a trace</h2>
+<h2 id="title">选择轨迹</h2>
 <div id="figure"></div>
-<details id="details"><summary>Event data</summary><pre id="data"></pre></details>
+<details id="details"><summary>事件数据</summary><pre id="data"></pre></details>
 </section>
 </div>
 </div>
@@ -177,7 +177,7 @@ function tree(visible) {
     depths.set(data.id, depth);
     positions.set(data.id, [12 + 165 * depth, 10 + i * 41]);
   });
-  const svg = canvas(Math.max(...depths.values()) * 165 + 175, nodes.length * 41 + 12, "MCTS search tree");
+  const svg = canvas(Math.max(...depths.values()) * 165 + 175, nodes.length * 41 + 12, "MCTS 搜索树");
   nodes.forEach(({data}) => {
     if (!positions.has(data.parent)) return;
     const [px, py] = positions.get(data.parent), [x, y] = positions.get(data.id);
@@ -187,15 +187,15 @@ function tree(visible) {
 }
 function lanes(visible) {
   const actors = [...new Set(events.flatMap(item =>
-    [item.data?.actor ?? "Runtime", item.data?.target].filter(Boolean).map(String)))];
-  const svg = canvas(actors.length * 172 + 10, visible.length * 42 + 48, "Agent swimlanes");
+    [item.data?.actor ?? "运行时", item.data?.target].filter(Boolean).map(String)))];
+  const svg = canvas(actors.length * 172 + 10, visible.length * 42 + 48, "智能体泳道");
   actors.forEach((actor, i) => {
     const x = 10 + i * 172;
     svgElement(svg, "text", {x,y:20,"font-weight":"bold"}, label(actor, 21));
     line(svg, [x + 72, 28], [x + 72, visible.length * 42 + 45]);
   });
   visible.forEach((item, i) => {
-    const x = 10 + actors.indexOf(String(item.data?.actor ?? "Runtime")) * 172, y = 36 + i * 42;
+    const x = 10 + actors.indexOf(String(item.data?.actor ?? "运行时")) * 172, y = 36 + i * 42;
     const target = actors.indexOf(String(item.data?.target));
     if (item.kind === "handoff" && target >= 0) {
       const end = 10 + target * 172 + 72;
@@ -210,7 +210,7 @@ function lanes(visible) {
 function timeline(visible) {
   const recent = visible.slice(-14);
   const isGraph = architecture === kinds[0];
-  const svg = canvas(340, recent.length * 43 + 12, isGraph ? "State graph transitions" : "Event flow");
+  const svg = canvas(340, recent.length * 43 + 12, isGraph ? "状态图转移" : "事件流");
   recent.forEach((item, i) => {
     const x = isGraph && item.data?.node ? 46 : 12, y = 8 + i * 43;
     if (i) {
@@ -250,14 +250,14 @@ function show(position) {
 function stop() {
   clearInterval(timer);
   timer = null;
-  get("play").textContent = "Play";
+  get("play").textContent = "播放";
 }
 function install(trace) {
-  if (!valid(trace)) throw new Error("Invalid trace format.");
+  if (!valid(trace)) throw new Error("轨迹格式无效。");
   stop();
   events = trace.events;
   architecture = trace.architecture;
-  get("status").textContent = architecture;
+  get("status").textContent = "轨迹加载完成，共 " + events.length + " 个事件。";
   get("events").replaceChildren(...events.map((item, i) => {
     const li = document.createElement("li");
     const button = document.createElement("button");
@@ -276,7 +276,7 @@ async function select(load) {
     const trace = await load();
     if (token === generation) install(trace);
   } catch {
-    if (token === generation) get("status").textContent = "Could not load a valid trace.";
+    if (token === generation) get("status").textContent = "无法加载有效轨迹。";
   }
 }
 function initializeReplay() {
@@ -286,7 +286,7 @@ function initializeReplay() {
   get("play").onclick = () => {
     if (timer !== null) return stop();
     if (index === events.length - 1) show(0);
-    get("play").textContent = "Pause";
+    get("play").textContent = "暂停";
     timer = setInterval(() => {
       show(index + 1);
       if (index === events.length - 1) stop();
@@ -299,13 +299,13 @@ function initializeReplay() {
   get("upload").onchange = event => {
     const file = event.target.files[0];
     if (file) select(async () => {
-      if (file.size > 4 * 1024 * 1024) throw new Error("Trace too large");
+      if (file.size > 4 * 1024 * 1024) throw new Error("轨迹文件过大。");
       return JSON.parse(await file.text());
     });
   };
   fetch("/api/traces").then(response => response.json()).then(names => {
     for (const name of names) get("trace").append(new Option(name, name));
-  }).catch(() => { get("status").textContent = "Local trace listing unavailable. Open a JSON file to continue."; });
+  }).catch(() => { get("status").textContent = "无法获取本地轨迹列表。请打开 JSON 文件继续。"; });
 }
 
 const metricLabels = [

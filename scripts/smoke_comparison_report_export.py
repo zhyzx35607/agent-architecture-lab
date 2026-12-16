@@ -5,11 +5,10 @@ from __future__ import annotations
 
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
-
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 CLI = ROOT / "scripts" / "compare_architectures.py"
@@ -76,11 +75,11 @@ def _verify_report(run_directory: Path) -> str:
 
     results = comparison.get("results")
     if not isinstance(results, dict):
-        raise RuntimeError("comparison.json did not contain per-architecture results")
+        raise TypeError("comparison.json did not contain per-architecture results")
     for architecture_id in ARCHITECTURES:
         stats = results.get(architecture_id)
         if not isinstance(stats, dict):
-            raise RuntimeError(f"comparison.json omitted results for {architecture_id}")
+            raise TypeError(f"comparison.json omitted results for {architecture_id}")
         if stats.get("completion_status") != "已完成":
             raise RuntimeError(f"{architecture_id} did not complete successfully")
         if stats.get("output_correctness") != "正确":

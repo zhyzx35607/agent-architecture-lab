@@ -7,12 +7,11 @@ import argparse
 import hashlib
 import json
 import os
-from pathlib import Path
 import shlex
 import subprocess
 import sys
 import tempfile
-
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 CLI = ROOT / "scripts" / "compare_architectures.py"
@@ -102,7 +101,7 @@ def _verify_run(input_directory: Path, results_directory: Path, stdout: str) -> 
 
         output_manifest = stats.get("output_files")
         if not isinstance(output_manifest, list):
-            raise RuntimeError(f"{architecture} output manifest is missing")
+            raise TypeError(f"{architecture} output manifest is missing")
         actual_outputs = {item.get("path"): item.get("sha256") for item in output_manifest}
         if actual_outputs != expected_outputs:
             raise RuntimeError(f"{architecture} output manifest does not match categorized inputs")

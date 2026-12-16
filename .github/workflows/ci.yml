@@ -30,11 +30,13 @@ jobs:
       - name: 安装 pytest 与固定版本 Ruff
         run: python -m pip install pytest ruff==0.12.12
       - name: Lint architecture comparison recovery changes
-        run: python -m ruff check scripts/compare_architectures.py scripts/smoke_comparison_ci_recovery.py tests/test_architecture_comparison.py
+        run: python -m ruff check scripts/compare_architectures.py scripts/smoke_comparison_ci_recovery.py scripts/smoke_comparison_report_export.py tests/test_architecture_comparison.py
       - name: Smoke test offline demo recovery
         run: python scripts/smoke_offline_demos_recovery.py --output-dir "${{ runner.temp }}/offline-demos-recovery"
       - name: Smoke test architecture comparison recovery
         run: python scripts/smoke_comparison_ci_recovery.py --output-dir "${{ runner.temp }}/comparison-ci-recovery"
+      - name: Smoke test architecture comparison report export
+        run: python scripts/smoke_comparison_report_export.py
       - name: Run all prototype unit tests and offline demos
         run: python run_checks.py
       - name: 在仓库根目录运行 pytest 全量测试

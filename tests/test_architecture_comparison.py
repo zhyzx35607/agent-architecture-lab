@@ -50,6 +50,30 @@ class ArchitectureComparisonTests(TestCase):
             self.assertIsNone(comparison["winner"])
             self.assertEqual(comparison["architectures"], list(ARCHITECTURES))
             self.assertEqual(set(comparison["results"]), set(ARCHITECTURES))
+            report_result = subprocess.run(
+                [
+                    sys.executable,
+                    str(CLI),
+                    "--export-report",
+                    "--output-dir", str(result_directory),
+                ],
+                cwd=ROOT,
+                env={**os.environ, "PYTHONUTF8": "1"},
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                timeout=30,
+            )
+            self.assertEqual(report_result.returncode, 0, report_result.stdout + report_result.stderr)
+            report = (result_directory / "comparison-report.md").read_text(encoding="utf-8")
+            for architecture in ARCHITECTURES:
+                self.assertIn(architecture, report)
+            self.assertRegex(report, r"执行步骤|文件操作调用|产物正确性|实测耗时")
+            for stats in comparison["results"].values():
+                for output_file in stats["output_files"]:
+                    self.assertIn(output_file["path"], report)
+                    self.assertIn(output_file["sha256"], report)
+
             expected_output_paths = {
                 "table/批次一/one-off.csv",
                 "markdown/批次一/two-off.md",
@@ -116,3 +140,29 @@ class ArchitectureComparisonTests(TestCase):
             self.assertIn("结果目录不能与输入目录重叠", result.stderr)
             self.assertFalse(nested_output.exists())
             self.assertEqual(source.read_text(encoding="utf-8"), "preserve this input")
+
+    def test_export_report_requires_comparison_json(self):
+        temporary_root = os.environ.get("TMPDIR")
+        with tempfile.TemporaryDirectory(dir=temporary_root) as temporary:
+            result_directory = Path(temporary) / "run"
+            result_directory.mkdir()
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(CLI),
+                    "--export-report",
+                    "--output-dir", str(result_directory),
+                ],
+                cwd=ROOT,
+                env={**os.environ, "PYTHONUTF8": "1"},
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                timeout=30,
+            )
+
+            self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertRegex(
+                result.stdout + result.stderr,
+                r"(?s)(缺少|未找到).*comparison\.json|comparison\.json.*(缺少|未找到)",
+            )

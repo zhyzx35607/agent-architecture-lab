@@ -198,6 +198,40 @@ class ArchitectureRunTrendsTests(TestCase):
                 self.assertIn("comparison_file", reader.fieldnames)
                 self.assertEqual(list(reader), [])
 
+    def test_csv_cli_exports_headers_when_history_directory_is_missing(self):
+        with TemporaryDirectory() as temporary:
+            working_directory = Path(temporary)
+            history_root = working_directory / "missing-history"
+            output_file = working_directory / "empty.csv"
+
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(CLI),
+                    "--history-dir", str(history_root),
+                    "--export-csv", str(output_file),
+                ],
+                cwd=working_directory,
+                env={**os.environ, "PYTHONUTF8": "1"},
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                check=False,
+                timeout=10,
+            )
+
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("没有可导出的架构运行记录", result.stdout)
+            self.assertIn(
+                "请先运行 `python scripts/compare_architectures.py` 保存架构比较结果。",
+                result.stdout,
+            )
+            with output_file.open(encoding="utf-8-sig", newline="") as source:
+                reader = csv.DictReader(source)
+                self.assertIn("architecture_id", reader.fieldnames)
+                self.assertIn("comparison_file", reader.fieldnames)
+                self.assertEqual(list(reader), [])
+
     def test_missing_and_invalid_numeric_values_are_excluded_from_aggregates(self):
         with TemporaryDirectory() as temporary:
             history_root = Path(temporary)

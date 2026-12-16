@@ -4,14 +4,13 @@
 from __future__ import annotations
 
 import argparse
-from datetime import datetime, timezone
 import hashlib
 import json
-from pathlib import Path
 import shutil
 import sys
 import time
-
+from datetime import datetime, timezone
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 ARCHITECTURES = {
@@ -287,7 +286,8 @@ def _run_one(architecture: str, input_directory: Path, run_directory: Path) -> d
             execution = _run_stategraph(input_snapshot, output_directory)
         else:
             execution = _run_handoff_runtime(input_snapshot, output_directory)
-    except Exception as exc:
+    # Persist every per-architecture failure while allowing the comparison to finish.
+    except Exception as exc:  # noqa: BLE001
         error_type = type(exc).__name__
     elapsed_ms = (time.perf_counter_ns() - started_ns) / 1_000_000
     correct, output_manifest = _verify_outputs(input_snapshot, output_directory)
@@ -443,7 +443,7 @@ def main(argv: list[str] | None = None) -> int:
         if label == "实测耗时（毫秒）":
             first_value = f"{first_value:.3f}"
             second_value = f"{second_value:.3f}"
-        print(f"{label:<20}{str(first_value):<21} {second_value}")
+        print(f"{label:<20}{first_value!s:<21} {second_value}")
     for architecture in args.architectures:
         artifact_directory = output_directory / architecture / "output"
         if artifact_directory.is_relative_to(ROOT):

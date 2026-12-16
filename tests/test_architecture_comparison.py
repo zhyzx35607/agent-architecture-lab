@@ -1,11 +1,10 @@
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 from unittest import TestCase
-
 
 ROOT = Path(__file__).resolve().parents[1]
 CLI = ROOT / "scripts" / "compare_architectures.py"
@@ -39,6 +38,7 @@ class ArchitectureComparisonTests(TestCase):
                 text=True,
                 encoding="utf-8",
                 timeout=30,
+                check=False,
             )
 
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -63,6 +63,7 @@ class ArchitectureComparisonTests(TestCase):
                 text=True,
                 encoding="utf-8",
                 timeout=30,
+                check=False,
             )
             self.assertEqual(report_result.returncode, 0, report_result.stdout + report_result.stderr)
             report = (result_directory / "comparison-report.md").read_text(encoding="utf-8")
@@ -134,6 +135,7 @@ class ArchitectureComparisonTests(TestCase):
                 text=True,
                 encoding="utf-8",
                 timeout=30,
+                check=False,
             )
 
             self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
@@ -159,6 +161,7 @@ class ArchitectureComparisonTests(TestCase):
                 text=True,
                 encoding="utf-8",
                 timeout=30,
+                check=False,
             )
 
             self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)

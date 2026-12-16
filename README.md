@@ -282,6 +282,17 @@ python scripts/architecture_run_trends.py --history-dir ./my-architecture-histor
 
 方案标识是可选的位置参数，可选值为 `01-stategraph-agent` 和 `02-agent-handoff-runtime`。省略该参数会显示历史中有记录的全部方案。`--history-dir` 可与方案筛选、CSV 导出参数组合使用。
 
+可用 `--from` 和 `--to` 按运行记录时间筛选，并用 `--metrics` 选择要展示和导出的指标。日期使用 `YYYY-MM-DD` 格式，按 UTC 解释，结束日期包含当天整天；也支持带时区的 ISO 时间，例如 `2026-01-01T08:00:00+08:00`，起止时刻均包含在范围内。默认历史目录为 `results/architecture-comparison/`。例如筛选 2026 年内的记录，只导出文件操作调用、执行步骤和耗时指标：
+
+```console
+python scripts/architecture_run_trends.py \
+  --from 2026-01-01 --to 2026-12-31 \
+  --metrics tool_calls,execution_steps,elapsed_ms \
+  --export-csv ./architecture-run-trends.csv
+```
+
+可选指标名为 `tool_calls`（文件操作调用）、`execution_steps`（执行步骤）、`event_count`（事件数）、`elapsed_ms`（实测耗时，毫秒）和 `model_calls`（模型调用）。
+
 要同时保留终端趋势表并将运行明细导出为 CSV，可指定输出文件；也可在导出时筛选一个方案：
 
 ```console
@@ -289,7 +300,7 @@ python scripts/architecture_run_trends.py --export-csv ./architecture-run-trends
 python scripts/architecture_run_trends.py 01-stategraph-agent --export-csv ./stategraph-agent-trends.csv
 ```
 
-输出包含每个方案的历史记录数、完成率、产物正确率，以及文件操作调用、执行步骤、事件数、实测耗时和模型调用的有效记录数、平均值、最小值与最大值。详细记录按 UTC 时间列出任务、完成状态、产物正确性及全部五项指标。CSV 使用 UTF-8（含 BOM），字段为 `architecture_id`、`run_id`、`comparison_file`、`recorded_at_utc`、`started_at_utc`、`task`、`completion_status`、`output_correctness`、`tool_calls`、`execution_steps`、`event_count`、`model_calls` 和 `elapsed_ms`。`run_id` 标识运行所在路径，`comparison_file` 给出对应 `comparison.json` 相对历史根目录的路径。缺失指标在 CSV 中留空，终端汇总会标为无有效数据。若历史目录为空或筛选的方案没有记录，命令会提示先运行架构比较。指定 CSV 时仍会生成仅含字段标题的文件，并提示没有可导出的运行记录。
+输出包含每个方案的历史记录数、完成率、产物正确率，以及所选指标的有效记录数、平均值、最小值与最大值。详细记录按 UTC 时间列出任务、完成状态、产物正确性及所选指标。CSV 使用 UTF-8（含 BOM），包含运行标识、比较文件、运行时间、任务状态和所选指标；`run_id` 标识运行所在路径，`comparison_file` 给出对应 `comparison.json` 相对历史根目录的路径。缺失指标在 CSV 中留空，终端汇总会标为无有效数据。若历史目录为空、日期范围内没有记录或筛选的方案没有记录，命令会提示没有匹配的架构运行记录；指定 CSV 时仍会生成仅含字段标题的文件，并提示没有可导出的运行记录。日期格式无效、起止日期不合法或指标名不在上述列表中时，命令会提示筛选条件无效。
 
 运行端到端冒烟检查会调用这两个真实架构入口，在 `$TMPDIR` 中生成并清理本次结果，同时核对输入摘要、文件内容、工具调用次数及非零实测耗时：
 

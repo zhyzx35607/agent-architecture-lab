@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import csv
 import sys
+from datetime import date, datetime, time, timezone
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +23,25 @@ METRIC_LABELS = {
     "elapsed_ms": "实测耗时（毫秒）",
     "model_calls": "模型调用",
 }
+RUN_METRIC_LABELS = {
+    **METRIC_LABELS,
+    "tool_calls": "操作调用",
+    "elapsed_ms": "耗时（毫秒）",
+}
+RUN_METRIC_ORDER = (
+    "tool_calls",
+    "execution_steps",
+    "event_count",
+    "model_calls",
+    "elapsed_ms",
+)
+ALLOWED_METRICS = (
+    "tool_calls",
+    "execution_steps",
+    "event_count",
+    "model_calls",
+    "elapsed_ms",
+)
 CSV_COLUMNS = (
     "architecture_id",
     "run_id",
@@ -37,6 +57,8 @@ CSV_COLUMNS = (
     "model_calls",
     "elapsed_ms",
 )
+IDENTITY_COLUMNS = CSV_COLUMNS[:8]
+CSV_METRIC_COLUMNS = CSV_COLUMNS[8:]
 
 
 class ChineseArgumentParser(argparse.ArgumentParser):
@@ -78,7 +100,64 @@ def _parser() -> argparse.ArgumentParser:
         metavar="文件",
         help="将每次运行及其指标导出为 CSV，同时保留终端趋势展示",
     )
+    parser.add_argument(
+        "--from",
+        dest="start_time",
+        metavar="时间",
+        help="仅包含此时刻及之后的记录（ISO 日期或带时区时间）",
+    )
+    parser.add_argument(
+        "--to",
+        dest="end_time",
+        metavar="时间",
+        help="仅包含此时刻及之前的记录（ISO 日期或带时区时间）",
+    )
+    parser.add_argument(
+        "--metrics",
+        metavar="指标列表",
+        help="逗号分隔的指标名（默认全部）：tool_calls,execution_steps,event_count,model_calls,elapsed_ms",
+    )
     return parser
+
+
+def _parse_cli_time(value: str | None, option: str, *, is_end: bool = False) -> datetime | None:
+    if value is None:
+        return None
+
+    text = value.strip()
+    try:
+        parsed_date = date.fromisoformat(text)
+    except ValueError:
+        try:
+            parsed_datetime = datetime.fromisoformat(text.replace("Z", "+00:00"))
+        except ValueError as error:
+            raise ValueError(
+                f"{option} 参数格式无效：{value!r}。请使用 ISO 日期（YYYY-MM-DD）"
+                "或带时区的 ISO 时间。"
+            ) from error
+        if parsed_datetime.tzinfo is None:
+            raise ValueError(f"{option} 时间必须包含时区，例如 2025-01-02T03:04:05+00:00。")
+        return parsed_datetime.astimezone(timezone.utc)
+
+    boundary = time.max if is_end else time.min
+    return datetime.combine(parsed_date, boundary, tzinfo=timezone.utc)
+
+
+def _parse_metrics(value: str | None) -> tuple[str, ...]:
+    if value is None:
+        return tuple(METRIC_LABELS)
+
+    metrics = [metric.strip() for metric in value.split(",")]
+    if not metrics or any(not metric for metric in metrics):
+        raise ValueError("--metrics 指标列表不能为空，且指标名之间不能留空。")
+
+    unknown_metrics = [metric for metric in metrics if metric not in ALLOWED_METRICS]
+    if unknown_metrics:
+        supported = ", ".join(ALLOWED_METRICS)
+        unknown = ", ".join(dict.fromkeys(unknown_metrics))
+        raise ValueError(f"--metrics 包含未知指标：{unknown}。支持的指标：{supported}。")
+
+    return tuple(dict.fromkeys(metrics))
 
 
 def _format_number(value: Any, metric: str | None = None) -> str:
@@ -97,7 +176,10 @@ def _format_rate(value: Any) -> str:
     return f"{value * 100:.1f}%"
 
 
-def _print_architecture_trend(architecture: dict[str, Any]) -> None:
+def _print_architecture_trend(
+    architecture: dict[str, Any],
+    metrics_to_show: tuple[str, ...],
+) -> None:
     architecture_id = architecture["architecture_id"]
     display_name = architecture.get("display_name") or ARCHITECTURES.get(architecture_id, architecture_id)
     run_count = architecture.get("run_count", 0)
@@ -113,7 +195,8 @@ def _print_architecture_trend(architecture: dict[str, Any]) -> None:
     )
     print("指标汇总（有效记录数 / 平均值 / 最小值 / 最大值）")
     metrics = architecture.get("metrics", {})
-    for metric, label in METRIC_LABELS.items():
+    for metric in metrics_to_show:
+        label = METRIC_LABELS[metric]
         summary = metrics.get(metric, {})
         count = summary.get("count", 0)
         if not count:
@@ -126,36 +209,41 @@ def _print_architecture_trend(architecture: dict[str, Any]) -> None:
         print(f"  {label}：{values}")
 
     print("按时间记录")
-    print(
-        "  时间（UTC） | 任务 | 完成状态 | 产物正确性 | 操作调用 | 执行步骤 | "
-        "事件数 | 模型调用 | 耗时（毫秒）"
+    run_metrics = tuple(metric for metric in RUN_METRIC_ORDER if metric in metrics_to_show)
+    run_columns = ("时间（UTC）", "任务", "完成状态", "产物正确性") + tuple(
+        RUN_METRIC_LABELS[metric] for metric in run_metrics
     )
+    print("  " + " | ".join(run_columns))
     for run in architecture.get("runs", []):
         values = (
             run.get("recorded_at_utc") or "—",
             run.get("task") or "—",
             run.get("completion_status") or "—",
             run.get("output_correctness") or "—",
-            _format_number(run.get("tool_calls"), "tool_calls"),
-            _format_number(run.get("execution_steps"), "execution_steps"),
-            _format_number(run.get("event_count"), "event_count"),
-            _format_number(run.get("model_calls"), "model_calls"),
-            _format_number(run.get("elapsed_ms"), "elapsed_ms"),
+        ) + tuple(
+            _format_number(run.get(metric), metric)
+            for metric in run_metrics
         )
         print("  " + " | ".join(str(value) for value in values))
 
 
-def _export_csv(path: Path, architectures: list[dict[str, Any]]) -> int:
+def _export_csv(
+    path: Path,
+    architectures: list[dict[str, Any]],
+    metrics_to_export: tuple[str, ...] = CSV_METRIC_COLUMNS,
+) -> int:
     row_count = 0
+    columns = (*IDENTITY_COLUMNS, *metrics_to_export)
     with path.open("w", encoding="utf-8-sig", newline="") as destination:
-        writer = csv.DictWriter(destination, fieldnames=CSV_COLUMNS)
+        writer = csv.DictWriter(destination, fieldnames=columns)
         writer.writeheader()
         for architecture in architectures:
             for run in architecture.get("runs", []):
-                writer.writerow({
+                row = {
                     "architecture_id": architecture["architecture_id"],
-                    **run,
-                })
+                }
+                row.update({column: run.get(column) for column in columns[1:]})
+                writer.writerow(row)
                 row_count += 1
     return row_count
 
@@ -169,12 +257,24 @@ def _print_csv_export(path: Path, row_count: int) -> None:
 def main(argv: list[str] | None = None) -> int:
     parser = _parser()
     args = parser.parse_args(argv)
+    try:
+        start_time = _parse_cli_time(args.start_time, "--from")
+        end_time = _parse_cli_time(args.end_time, "--to", is_end=True)
+        metrics_to_show = _parse_metrics(args.metrics)
+    except ValueError as error:
+        print(error, file=sys.stderr)
+        return 2
+    if start_time is not None and end_time is not None and start_time > end_time:
+        print("--from 不能晚于 --to。", file=sys.stderr)
+        return 2
+
     history_directory = args.history_dir.expanduser().resolve()
     export_path = args.export_csv.expanduser().resolve() if args.export_csv else None
+    csv_metrics = tuple(metric for metric in CSV_METRIC_COLUMNS if metric in metrics_to_show)
     if not history_directory.exists():
         if export_path is not None:
             try:
-                _export_csv(export_path, [])
+                _export_csv(export_path, [], csv_metrics)
             except (OSError, csv.Error) as error:
                 print(f"导出架构运行趋势 CSV 失败：{error}", file=sys.stderr)
                 return 2
@@ -186,18 +286,25 @@ def main(argv: list[str] | None = None) -> int:
     # This script is runnable directly from any working directory.
     sys.path.insert(0, str(ROOT))
     try:
-        from architecture_backend.run_trends import summarize_architecture_trends
+        from architecture_backend.run_trends import (
+            filter_architecture_trends,
+            summarize_architecture_trends,
+        )
 
         summary = summarize_architecture_trends(history_directory, args.architecture_id)
+        initial_architectures = summary.get("architectures", [])
+        initial_run_count = sum(item.get("run_count", 0) for item in initial_architectures)
+        summary = filter_architecture_trends(summary, start_time, end_time)
     except (ImportError, OSError, TypeError, ValueError) as error:
         print(f"读取架构运行历史失败：{error}", file=sys.stderr)
         return 2
 
     architectures = summary.get("architectures", [])
+    filtered_run_count = sum(item.get("run_count", 0) for item in architectures)
     if not architectures:
         if export_path is not None:
             try:
-                _export_csv(export_path, [])
+                _export_csv(export_path, [], csv_metrics)
             except (OSError, csv.Error) as error:
                 print(f"导出架构运行趋势 CSV 失败：{error}", file=sys.stderr)
                 return 2
@@ -207,13 +314,24 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     print(f"架构运行趋势（历史目录：{summary.get('history_root', history_directory)}）")
+    if initial_run_count and not filtered_run_count and (start_time is not None or end_time is not None):
+        print("指定时间范围内没有匹配的架构运行记录。")
+        if export_path is not None:
+            try:
+                row_count = _export_csv(export_path, architectures, csv_metrics)
+            except (OSError, csv.Error) as error:
+                print(f"导出架构运行趋势 CSV 失败：{error}", file=sys.stderr)
+                return 2
+            _print_csv_export(export_path, row_count)
+        return 0
+
     for architecture in architectures:
-        _print_architecture_trend(architecture)
+        _print_architecture_trend(architecture, metrics_to_show)
     if all(not item.get("run_count", 0) for item in architectures):
         print("请先运行 `python scripts/compare_architectures.py` 保存架构比较结果。")
     if export_path is not None:
         try:
-            row_count = _export_csv(export_path, architectures)
+            row_count = _export_csv(export_path, architectures, csv_metrics)
         except (OSError, csv.Error) as error:
             print(f"导出架构运行趋势 CSV 失败：{error}", file=sys.stderr)
             return 2

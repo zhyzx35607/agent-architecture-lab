@@ -139,6 +139,7 @@ python -m workflow_studio serve --directory "C:\path\to\my-project"
 | 八个架构原型 | [离线快速体验](#运行八个离线原型) | 各原型的输出、事件轨迹和汇总结果 |
 | 并排比较架构方案 | [浏览器比较页](#并排比较架构方案) | 浏览器中查看两个方案的组件、控制流程、记忆机制和工具能力 |
 | 同一任务比较两种架构 | [文件整理示例](#同一任务比较两种架构) | 两套真实架构的整理产物、正确性与调用统计 |
+| 查看架构运行趋势 | [运行历史趋势](#运行历史趋势) | 汇总历史比较中的完成率、正确率和运行指标 |
 | 离线工单批处理 | [工作流](workflows/offline-ticket-triage.yaml)、[样例 CSV](workflow_studio/support-tickets.csv) | 每行工单的分类结果，运行方式见[CSV 批量运行](#已发布工作流与-csv-批量运行) |
 | 人工编辑通知 | [运行说明](examples/human_edit_step/README.md) | 暂停等待修改维护日期，继续后写出通知文件 |
 | 订单条件分流 | [运行说明](examples/conditional_branches/README.md) | 根据订单金额选择命中或默认路线 |
@@ -262,6 +263,23 @@ py -3.12 scripts/compare_architectures.py --export-report --output-dir ".\result
 ```
 
 若指定目录中没有可用的比较结果，比较器会提示先运行一次架构比较。
+
+### 运行历史趋势
+
+比较器默认将每次运行保存在 `results/architecture-comparison/` 下的新目录。要查看这些历史记录的汇总和按时间排列的指标，从仓库根目录运行：
+
+```console
+python scripts/architecture_run_trends.py
+```
+
+默认汇总所有有历史记录的架构方案。也可只查看一个方案，或指定其他历史根目录：
+
+```console
+python scripts/architecture_run_trends.py 01-stategraph-agent
+python scripts/architecture_run_trends.py --history-dir ./my-architecture-history
+```
+
+可筛选的方案标识为 `01-stategraph-agent` 和 `02-agent-handoff-runtime`。输出包含每个方案的历史记录数、完成率、产物正确率，以及文件操作调用、执行步骤、事件数、实测耗时和模型调用的有效记录数、平均值、最小值与最大值；详细记录按 UTC 时间列出任务、完成状态、产物正确性及全部五项指标。指标缺失时会标为无有效数据。若历史目录为空或尚未创建，或筛选的方案没有记录，命令会提示先运行架构比较。
 
 运行端到端冒烟检查会调用这两个真实架构入口，在 `$TMPDIR` 中生成并清理本次结果，同时核对输入摘要、文件内容、工具调用次数及非零实测耗时：
 

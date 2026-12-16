@@ -23,8 +23,33 @@ svg text{font:13px system-ui;fill:#1b2927} pre{white-space:pre-wrap;overflow-wra
 #studio-launch a:focus-visible{outline:3px solid #307f6f;outline-offset:2px}
 @media(max-width:670px){#layout{grid-template-columns:1fr} #events{max-height:12rem}}
 @media(max-width:520px){#studio-launch{align-items:flex-start;flex-direction:column}}
+#comparison-view{max-width:1600px;margin:auto;padding:clamp(16px,3vw,38px)}
+.compare-heading{margin-bottom:16px}.compare-heading h1{margin-bottom:8px}.compare-heading p{max-width:75ch;margin:0;color:#41554e}
+.compare-lanes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+.compare-lane{min-width:0;padding:16px;background:#fff;border:1px solid #c6d3ce;border-radius:12px}
+.lane-header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:12px}
+.lane-header h2{margin:0 0 3px}.lane-header code{font-size:.82rem;color:#52675f}
+.lane-header label{display:grid;gap:4px;min-width:42%;font-size:.9rem}
+.lane-header select{min-width:0;max-width:100%;font:inherit;color:inherit;border:1px solid #a9bcb4;background:#f8fbf9;border-radius:6px;padding:7px}
+.lane-controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:12px;padding:10px;background:#f0f5f2;border-radius:8px}
+.lane-controls button{color:inherit;border:1px solid #a9bcb4;background:#fff;border-radius:6px;padding:6px 9px}
+.lane-controls input{max-width:150px;accent-color:#247864}.lane-controls output{font-variant-numeric:tabular-nums;color:#52675f}
+.lane-grid{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:12px;align-items:start}
+.timeline-panel,.event-details>section{min-width:0;padding:12px;border:1px solid #d7e1dc;border-radius:8px}
+.timeline-panel h3,.event-details h3{margin:0 0 8px;font-size:1rem}
+.event-timeline{max-height:34rem;overflow:auto;margin:0;padding:0 0 0 1.7rem}
+.event-timeline li{padding:2px 0}.event-timeline button{width:100%;display:flex;gap:8px;align-items:baseline;text-align:left;border:0;border-radius:5px;background:transparent;color:inherit;padding:5px}
+.event-timeline button:hover{background:#f0f5f2}.event-timeline button[aria-current="step"]{background:#c6ebdc;font-weight:650}
+.event-sequence{flex:none;color:#60756c;font:12px ui-monospace,monospace}.event-details{display:grid;gap:10px;min-width:0}
+.event-details h4{margin:0 0 6px;font-size:.95rem}.event-details pre{max-height:15rem;overflow:auto;margin:0;padding:8px;background:#f5f8f6;border-radius:5px}
+.metrics{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 10px;margin:0}
+.metrics dt{color:#52675f}.metrics dd{margin:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#compare-status:empty{display:none}
+@media(max-width:1000px){.compare-lanes{grid-template-columns:1fr}.compare-lane{max-width:none}}
+@media(max-width:600px){.lane-header{flex-direction:column}.lane-header label{width:100%}.lane-grid{grid-template-columns:1fr}.event-timeline{max-height:16rem}}
 </style>
 <main>
+<div id="single-view">
 <h1>Agent Architecture Lab Replay</h1>
 <section id="studio-launch" aria-labelledby="studio-title">
 <div>
@@ -50,6 +75,54 @@ svg text{font:13px system-ui;fill:#1b2927} pre{white-space:pre-wrap;overflow-wra
 <details id="details"><summary>Event data</summary><pre id="data"></pre></details>
 </section>
 </div>
+</div>
+<section id="comparison-view" lang="zh-CN" aria-labelledby="comparison-title" hidden>
+<header class="compare-heading">
+<h1 id="comparison-title">架构运行轨迹比较</h1>
+<p>两侧轨迹按各自的事件序号推进，步骤并非一一对应。请分别选择运行记录，并独立查看每个架构的事件、最终输出和记录指标。</p>
+</header>
+<p id="compare-status" role="status"></p>
+<div class="compare-lanes">
+<article class="compare-lane" aria-labelledby="stategraph-title">
+<header class="lane-header">
+<div><h2 id="stategraph-title">状态图 Agent</h2><code>01-stategraph-agent</code></div>
+<label>运行记录<select id="stategraph-run" aria-label="选择状态图 Agent 运行记录"></select></label>
+</header>
+<div class="lane-controls" aria-label="状态图 Agent 步骤控制">
+<button id="stategraph-previous" disabled>上一步</button><button id="stategraph-play" disabled>播放</button><button id="stategraph-next" disabled>下一步</button>
+<label>步骤 <input type="range" id="stategraph-step" min="1" max="1" value="1" disabled></label>
+<output id="stategraph-count" aria-live="polite"></output>
+</div>
+<div class="lane-grid">
+<section class="timeline-panel"><h3>事件时间线</h3><ol id="stategraph-events" class="event-timeline"></ol></section>
+<div class="event-details">
+<section><h3>当前事件</h3><h4 id="stategraph-event-title">选择运行记录</h4><pre id="stategraph-event-data"></pre></section>
+<section><h3>本次最终输出</h3><pre id="stategraph-output"></pre></section>
+<section><h3>记录指标</h3><dl id="stategraph-metrics" class="metrics"></dl></section>
+</div>
+</div>
+</article>
+<article class="compare-lane" aria-labelledby="handoff-title">
+<header class="lane-header">
+<div><h2 id="handoff-title">Agent 交接运行时</h2><code>02-agent-handoff-runtime</code></div>
+<label>运行记录<select id="handoff-run" aria-label="选择 Agent 交接运行时运行记录"></select></label>
+</header>
+<div class="lane-controls" aria-label="Agent 交接运行时步骤控制">
+<button id="handoff-previous" disabled>上一步</button><button id="handoff-play" disabled>播放</button><button id="handoff-next" disabled>下一步</button>
+<label>步骤 <input type="range" id="handoff-step" min="1" max="1" value="1" disabled></label>
+<output id="handoff-count" aria-live="polite"></output>
+</div>
+<div class="lane-grid">
+<section class="timeline-panel"><h3>事件时间线</h3><ol id="handoff-events" class="event-timeline"></ol></section>
+<div class="event-details">
+<section><h3>当前事件</h3><h4 id="handoff-event-title">选择运行记录</h4><pre id="handoff-event-data"></pre></section>
+<section><h3>本次最终输出</h3><pre id="handoff-output"></pre></section>
+<section><h3>记录指标</h3><dl id="handoff-metrics" class="metrics"></dl></section>
+</div>
+</div>
+</article>
+</div>
+</section>
 </main>
 <script>
 "use strict";
@@ -206,31 +279,225 @@ async function select(load) {
     if (token === generation) get("status").textContent = "Could not load a valid trace.";
   }
 }
-get("previous").onclick = () => { stop(); show(index - 1); };
-get("next").onclick = () => { stop(); show(index + 1); };
-get("step").oninput = () => { stop(); show(Number(get("step").value) - 1); };
-get("play").onclick = () => {
-  if (timer !== null) return stop();
-  if (index === events.length - 1) show(0);
-  get("play").textContent = "Pause";
-  timer = setInterval(() => {
-    show(index + 1);
-    if (index === events.length - 1) stop();
-  }, 650);
-};
-get("trace").onchange = event => {
-  const name = event.target.value;
-  if (name) select(async () => (await fetch("/api/traces/" + encodeURIComponent(name))).json());
-};
-get("upload").onchange = event => {
-  const file = event.target.files[0];
-  if (file) select(async () => {
-    if (file.size > 4 * 1024 * 1024) throw new Error("Trace too large");
-    return JSON.parse(await file.text());
-  });
-};
-fetch("/api/traces").then(response => response.json()).then(names => {
-  for (const name of names) get("trace").append(new Option(name, name));
-}).catch(() => { get("status").textContent = "Local trace listing unavailable. Open a JSON file to continue."; });
+function initializeReplay() {
+  get("previous").onclick = () => { stop(); show(index - 1); };
+  get("next").onclick = () => { stop(); show(index + 1); };
+  get("step").oninput = () => { stop(); show(Number(get("step").value) - 1); };
+  get("play").onclick = () => {
+    if (timer !== null) return stop();
+    if (index === events.length - 1) show(0);
+    get("play").textContent = "Pause";
+    timer = setInterval(() => {
+      show(index + 1);
+      if (index === events.length - 1) stop();
+    }, 650);
+  };
+  get("trace").onchange = event => {
+    const name = event.target.value;
+    if (name) select(async () => (await fetch("/api/traces/" + name.split("/").map(encodeURIComponent).join("/"))).json());
+  };
+  get("upload").onchange = event => {
+    const file = event.target.files[0];
+    if (file) select(async () => {
+      if (file.size > 4 * 1024 * 1024) throw new Error("Trace too large");
+      return JSON.parse(await file.text());
+    });
+  };
+  fetch("/api/traces").then(response => response.json()).then(names => {
+    for (const name of names) get("trace").append(new Option(name, name));
+  }).catch(() => { get("status").textContent = "Local trace listing unavailable. Open a JSON file to continue."; });
+}
+
+const metricLabels = [
+  ["completion_status", "完成状态"],
+  ["output_correctness", "输出正确性"],
+  ["tool_calls", "工具调用"],
+  ["execution_steps", "执行步骤"],
+  ["event_count", "事件数量"],
+  ["elapsed_ms", "记录耗时"],
+  ["model_calls", "模型调用"],
+];
+
+function displayValue(value) {
+  if (typeof value === "string") return value;
+  if (value === undefined) return "无记录";
+  return JSON.stringify(value, null, 2);
+}
+
+function finalOutput(trace) {
+  for (let i = trace.events.length - 1; i >= 0; i--) {
+    const data = trace.events[i].data;
+    if (!data || typeof data !== "object") continue;
+    if ("final_output" in data) return data.final_output;
+    if ("output" in data) return data.output;
+  }
+  return trace.events[trace.events.length - 1].data ?? {};
+}
+
+function createLane(key, architecture) {
+  const lane = {
+    key,
+    architecture,
+    selector: get(key + "-run"),
+    trace: null,
+    stats: {},
+    runs: [],
+    index: 0,
+    timer: null,
+    generation: 0,
+  };
+  get(key + "-previous").onclick = () => { stopLane(lane); showLane(lane, lane.index - 1); };
+  get(key + "-next").onclick = () => { stopLane(lane); showLane(lane, lane.index + 1); };
+  get(key + "-step").oninput = () => { stopLane(lane); showLane(lane, Number(get(key + "-step").value) - 1); };
+  get(key + "-play").onclick = () => {
+    if (lane.timer !== null) return stopLane(lane);
+    if (lane.index === lane.trace.events.length - 1) showLane(lane, 0);
+    get(key + "-play").textContent = "暂停";
+    lane.timer = setInterval(() => {
+      showLane(lane, lane.index + 1);
+      if (lane.index === lane.trace.events.length - 1) stopLane(lane);
+    }, 650);
+  };
+  lane.selector.onchange = () => loadLane(lane);
+  return lane;
+}
+
+function stopLane(lane) {
+  clearInterval(lane.timer);
+  lane.timer = null;
+  get(lane.key + "-play").textContent = "播放";
+}
+
+function resetLane(lane, message) {
+  lane.trace = null;
+  lane.stats = {};
+  get(lane.key + "-events").replaceChildren();
+  get(lane.key + "-event-title").textContent = message;
+  get(lane.key + "-event-data").textContent = "";
+  get(lane.key + "-output").textContent = "";
+  get(lane.key + "-metrics").replaceChildren();
+  get(lane.key + "-step").value = 1;
+  get(lane.key + "-step").max = 1;
+  get(lane.key + "-step").disabled = true;
+  get(lane.key + "-play").disabled = true;
+  get(lane.key + "-count").textContent = "";
+  get(lane.key + "-previous").disabled = true;
+  get(lane.key + "-next").disabled = true;
+}
+
+function renderMetrics(lane) {
+  const list = get(lane.key + "-metrics");
+  list.replaceChildren();
+  for (const [key, title] of metricLabels) {
+    if (!(key in lane.stats)) continue;
+    const term = document.createElement("dt");
+    term.textContent = title;
+    const description = document.createElement("dd");
+    description.textContent = key === "elapsed_ms"
+      ? displayValue(lane.stats[key]) + " ms"
+      : displayValue(lane.stats[key]);
+    list.append(term, description);
+  }
+}
+
+function renderTimeline(lane) {
+  const list = get(lane.key + "-events");
+  list.replaceChildren(...lane.trace.events.map((item, index) => {
+    const entry = document.createElement("li");
+    const button = document.createElement("button");
+    button.type = "button";
+    const sequence = document.createElement("span");
+    sequence.className = "event-sequence";
+    sequence.textContent = String(item.sequence).padStart(2, "0");
+    const label = document.createElement("span");
+    label.textContent = item.label;
+    button.append(sequence, label);
+    button.onclick = () => { stopLane(lane); showLane(lane, index); };
+    entry.append(button);
+    return entry;
+  }));
+}
+
+function showLane(lane, position) {
+  if (!lane.trace) return;
+  lane.index = Math.max(0, Math.min(position, lane.trace.events.length - 1));
+  const item = lane.trace.events[lane.index];
+  get(lane.key + "-step").value = lane.index + 1;
+  get(lane.key + "-count").textContent = (lane.index + 1) + " / " + lane.trace.events.length;
+  get(lane.key + "-previous").disabled = lane.index === 0;
+  get(lane.key + "-next").disabled = lane.index === lane.trace.events.length - 1;
+  get(lane.key + "-event-title").textContent = item.label;
+  get(lane.key + "-event-data").textContent = JSON.stringify(item.data ?? {}, null, 2);
+  get(lane.key + "-events").querySelector("[aria-current='step']")?.removeAttribute("aria-current");
+  get(lane.key + "-events").children[lane.index].firstChild.setAttribute("aria-current", "step");
+}
+
+async function loadLane(lane) {
+  const run = lane.runs.find(entry => entry.trace === lane.selector.value);
+  stopLane(lane);
+  const token = ++lane.generation;
+  if (!run) {
+    resetLane(lane, "没有可用运行记录");
+    return;
+  }
+  resetLane(lane, "正在加载轨迹…");
+  try {
+    const path = run.trace.split("/").map(encodeURIComponent).join("/");
+    const response = await fetch("/api/traces/" + path);
+    if (!response.ok) throw new Error("Trace request failed");
+    const trace = await response.json();
+    if (token !== lane.generation) return;
+    if (!valid(trace) || trace.architecture !== lane.architecture) throw new Error("Invalid trace");
+    lane.trace = trace;
+    lane.stats = run.stats && typeof run.stats === "object" && !Array.isArray(run.stats) ? run.stats : {};
+    get(lane.key + "-step").max = trace.events.length;
+    get(lane.key + "-step").disabled = false;
+    get(lane.key + "-play").disabled = false;
+    get(lane.key + "-output").textContent = displayValue(finalOutput(trace));
+    renderMetrics(lane);
+    renderTimeline(lane);
+    showLane(lane, 0);
+  } catch {
+    if (token !== lane.generation) return;
+    resetLane(lane, "无法加载有效轨迹");
+  }
+}
+
+async function initializeComparison() {
+  get("single-view").hidden = true;
+  get("comparison-view").hidden = false;
+  const lanes = [
+    createLane("stategraph", kinds[0]),
+    createLane("handoff", kinds[1]),
+  ];
+  try {
+    const response = await fetch("/api/comparison/runs");
+    if (!response.ok) throw new Error("Run listing request failed");
+    const runs = await response.json();
+    if (!Array.isArray(runs)) throw new Error("Invalid run listing");
+    for (const lane of lanes) {
+      lane.runs = runs.filter(run => run && run.architecture === lane.architecture
+        && typeof run.trace === "string");
+      if (!lane.runs.length) {
+        lane.selector.append(new Option("没有可用运行记录", ""));
+        lane.selector.disabled = true;
+        get(lane.key + "-event-title").textContent = "没有可用运行记录";
+        continue;
+      }
+      for (const run of lane.runs) {
+        lane.selector.append(new Option(String(run.name || run.trace), run.trace));
+      }
+    }
+    await Promise.all(lanes.map(loadLane));
+    if (lanes.every(lane => !lane.runs.length)) {
+      get("compare-status").textContent = "未找到可比较的架构运行轨迹。";
+    }
+  } catch {
+    get("compare-status").textContent = "无法读取本地比较记录。请检查轨迹目录后重新加载页面。";
+  }
+}
+
+if (window.location.pathname === "/replay/compare") initializeComparison();
+else initializeReplay();
 </script>
 </html>

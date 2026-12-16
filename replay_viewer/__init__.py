@@ -15,24 +15,70 @@ _MAX_REQUEST_BYTES = 1024 * 1024
 
 def _traces(directory):
     traces = {}
-    for file in sorted(directory.glob("*.json")):
-        if not file.is_file() or file.is_symlink() or file.resolve().parent != directory:
+    for file in sorted(directory.rglob("*.json")):
+        if not file.is_file() or file.is_symlink():
+            continue
+        relative_path = file.relative_to(directory)
+        ancestors = (directory.joinpath(*relative_path.parts[:index])
+                     for index in range(1, len(relative_path.parts)))
+        if any(parent.is_symlink() for parent in ancestors):
             continue
         try:
-            load_trace(file)
-        except (OSError, ValueError, RecursionError):
+            resolved = file.resolve(strict=True)
+            if not resolved.is_relative_to(directory):
+                continue
+            load_trace(resolved)
+        except (OSError, ValueError, RecursionError, RuntimeError):
             continue
-        traces[file.name] = file
+        traces[relative_path.as_posix()] = resolved
     return traces
 
 
 def _trace_file(directory, filename):
-    if Path(filename).name != filename or not filename.endswith(".json"):
+    if not filename or "\\" in filename or not filename.endswith(".json"):
         return None
-    file = directory / filename
-    if not file.is_file() or file.is_symlink() or file.resolve().parent != directory:
+    parts = filename.split("/")
+    if any(part in {"", ".", ".."} for part in parts):
         return None
-    return file
+    file = directory.joinpath(*parts)
+    ancestors = (directory.joinpath(*parts[:index]) for index in range(1, len(parts)))
+    try:
+        if (any(parent.is_symlink() for parent in ancestors) or file.is_symlink()
+                or not file.is_file()):
+            return None
+        resolved = file.resolve(strict=True)
+    except (OSError, RuntimeError, ValueError):
+        return None
+    return resolved if resolved.is_relative_to(directory) else None
+
+
+def _comparison_runs(directory):
+    runs = []
+    for trace_name, trace_file in _traces(directory).items():
+        try:
+            trace = load_trace(trace_file)
+        except (OSError, ValueError, RecursionError):
+            continue
+
+        stats = {}
+        stats_file = trace_file.with_name("stats.json")
+        if not stats_file.is_symlink() and stats_file.is_file():
+            try:
+                recorded_stats = json.loads(stats_file.read_text(encoding="utf-8"))
+            except (OSError, UnicodeError, ValueError, RecursionError):
+                recorded_stats = None
+            if isinstance(recorded_stats, dict):
+                stats = recorded_stats
+
+        trace_path = Path(trace_name)
+        run_name = trace_path.parent.as_posix() if trace_path.parent != Path(".") else trace_path.stem
+        runs.append({
+            "name": run_name,
+            "architecture": trace["architecture"],
+            "trace": trace_name,
+            "stats": stats,
+        })
+    return runs
 
 
 def make_server(directory, port=8765, workspace=None):
@@ -57,6 +103,8 @@ def make_server(directory, port=8765, workspace=None):
             elif route == "/comparison":
                 self._send(200, "text/html; charset=utf-8", _comparison_page())
             elif route == "/replay":
+                self._send(200, "text/html; charset=utf-8", _HTML.read_bytes())
+            elif route == "/replay/compare":
                 self._send(200, "text/html; charset=utf-8", _HTML.read_bytes())
             elif route == "/api/comparison/personas":
                 try:
@@ -96,6 +144,8 @@ def make_server(directory, port=8765, workspace=None):
                     self._json(200, {"path": relative_path, "source": source})
             elif route == "/api/traces":
                 self._json(200, list(_traces(directory)))
+            elif route == "/api/comparison/runs":
+                self._json(200, _comparison_runs(directory))
             elif route.startswith("/api/traces/"):
                 filename = unquote(route.removeprefix("/api/traces/"))
                 file = _trace_file(directory, filename)

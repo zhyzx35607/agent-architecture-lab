@@ -15,6 +15,12 @@ import time
 
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from shared_sdk.trace import write_trace
+
+
 ARCHITECTURES = {
     "01-stategraph-agent": {
         "display_name": "状态图 Agent",
@@ -119,15 +125,31 @@ def _run_stategraph(input_directory: Path, output_directory: Path) -> dict[str, 
 
     graph = StateGraph()
     graph.add_node("整理文件", organize)
-    result = graph.invoke({
-        "input_directory": str(input_directory),
-        "output_directory": str(output_directory),
-    })
+    try:
+        result = graph.invoke({
+            "input_directory": str(input_directory),
+            "output_directory": str(output_directory),
+        })
+    except Exception as exc:
+        events = graph.events
+        return {
+            "completed": False,
+            "tool_calls": tool_calls,
+            "execution_steps": sum(event["type"] == "node" for event in events),
+            "event_count": len(events),
+            "native_events": events,
+            "final_output": None,
+            "error_type": type(exc).__name__,
+        }
+    events = result.events
     return {
         "completed": result.status == "completed",
         "tool_calls": tool_calls,
         "execution_steps": result.steps,
-        "event_count": len(result.events),
+        "event_count": len(events),
+        "native_events": events,
+        "final_output": result.state,
+        "error_type": None,
     }
 
 
@@ -149,26 +171,66 @@ def _run_handoff_runtime(input_directory: Path, output_directory: Path) -> dict[
             Path(input_directory), Path(output_directory),
         ),
     ))
-    runtime.run_plan("organizer", [
-        {
-            "kind": "tool",
-            "name": "organize_files",
-            "args": {
-                "input_directory": str(input_directory),
-                "output_directory": str(output_directory),
+    try:
+        results = runtime.run_plan("organizer", [
+            {
+                "kind": "tool",
+                "name": "organize_files",
+                "args": {
+                    "input_directory": str(input_directory),
+                    "output_directory": str(output_directory),
+                },
             },
-        },
-        {"kind": "handoff", "target": "reviewer", "task": "检查文件整理结果"},
-    ])
+            {"kind": "handoff", "target": "reviewer", "task": "检查文件整理结果"},
+        ])
+    except Exception as exc:
+        events = runtime.log.entries
+        return {
+            "completed": False,
+            "tool_calls": runtime.calls,
+            "execution_steps": sum(
+                entry["action"] in {"tool_call", "handoff"}
+                for entry in events
+            ),
+            "event_count": len(events),
+            "native_events": events,
+            "final_output": None,
+            "error_type": type(exc).__name__,
+        }
+    events = runtime.log.entries
     return {
         "completed": True,
         "tool_calls": runtime.calls,
         "execution_steps": sum(
             entry["action"] in {"tool_call", "handoff"}
-            for entry in runtime.log.entries
+            for entry in events
         ),
-        "event_count": len(runtime.log.entries),
+        "event_count": len(events),
+        "native_events": events,
+        "final_output": results,
+        "error_type": None,
     }
+
+
+def _trace_events(architecture: str, native_events: list[dict[str, object]]) -> list[dict[str, object]]:
+    events = []
+    for event in native_events:
+        if architecture == "01-stategraph-agent":
+            kind = str(event["type"])
+            node = event.get("node")
+            label = f"{kind}: {node}" if node else kind
+        else:
+            kind = str(event["action"])
+            label = " · ".join(
+                str(value) for value in (event.get("actor"), kind, event.get("outcome"))
+                if value
+            )
+        events.append({
+            "kind": kind,
+            "label": label,
+            "data": {"native_event": event},
+        })
+    return events
 
 
 def _write_json(path: Path, payload: dict[str, object]) -> None:
@@ -189,7 +251,15 @@ def _run_one(architecture: str, input_directory: Path, run_directory: Path) -> d
     input_manifest = _input_manifest(input_snapshot)
     started_at = datetime.now(timezone.utc).isoformat()
     started_ns = time.perf_counter_ns()
-    execution = {"completed": False, "tool_calls": 0, "execution_steps": 0, "event_count": 0}
+    execution = {
+        "completed": False,
+        "tool_calls": 0,
+        "execution_steps": 0,
+        "event_count": 0,
+        "native_events": [],
+        "final_output": None,
+        "error_type": None,
+    }
     error_type = None
     try:
         if architecture == "01-stategraph-agent":
@@ -198,6 +268,8 @@ def _run_one(architecture: str, input_directory: Path, run_directory: Path) -> d
             execution = _run_handoff_runtime(input_snapshot, output_directory)
     except Exception as exc:
         error_type = type(exc).__name__
+    if error_type is None:
+        error_type = execution["error_type"]
     elapsed_ms = (time.perf_counter_ns() - started_ns) / 1_000_000
     correct, output_manifest = _verify_outputs(input_snapshot, output_directory)
     stats = {
@@ -218,6 +290,26 @@ def _run_one(architecture: str, input_directory: Path, run_directory: Path) -> d
         "error_type": error_type,
     }
     _write_json(run_directory / "stats.json", stats)
+    native_events = execution["native_events"]
+    if native_events:
+        trace_events = _trace_events(architecture, native_events)
+        trace_events[-1]["data"].update({
+            "final_output": execution["final_output"],
+            "output_files": output_manifest,
+            "metrics": {
+                key: stats[key]
+                for key in (
+                    "completion_status",
+                    "output_correctness",
+                    "tool_calls",
+                    "execution_steps",
+                    "event_count",
+                    "elapsed_ms",
+                    "model_calls",
+                )
+            },
+        })
+        write_trace(run_directory / "trace.json", architecture, trace_events)
     return stats
 
 

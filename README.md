@@ -233,7 +233,7 @@ Windows PowerShell 使用 Python Launcher 运行同一个比较器：
 py -3.12 scripts/compare_architectures.py
 ```
 
-默认比较 `01-stategraph-agent` 与 `02-agent-handoff-runtime`，结果写入 `results/architecture-comparison/` 下按运行时间命名的新目录。要换成自己的文件，可将文件放入本地目录并指定 `--input-dir`，例如：
+默认读取仓库中的 `examples/architecture_comparison/input/`，比较 `01-stategraph-agent` 与 `02-agent-handoff-runtime`，结果写入 `results/architecture-comparison/` 下按 UTC 时间命名的新目录。要换成自己的文件，可指定本地输入目录和新的输出目录，例如：
 
 ```console
 python3 scripts/compare_architectures.py \
@@ -247,13 +247,71 @@ PowerShell 指定输入和输出目录时使用相同的参数：
 py -3.12 scripts/compare_architectures.py --input-dir ".\my-files" --output-dir ".\results\architecture-comparison\my-run"
 ```
 
-示例中的 `./my-files` 应替换为包含待整理文件的目录。任务会把文件按扩展名归入 `markdown`、`table`、`text` 或 `other` 目录。比较器分别保存每个方案实际收到的输入副本、整理产物和 `stats.json`，并在 `comparison.json` 中记录两份输入摘要是否一致。终端以并列表格展示两方案的产物清单、完成状态、正确性、文件操作调用次数和实测耗时；完成与正确性是不同指标，耗时只供参考，不会自动选出胜者。该任务完全离线，不调用模型或付费服务；`model_calls` 明确记录为 `0`。脱敏样例的实际运行结果保存在 `examples/architecture_comparison/sample-run/`。
+示例中的 `./my-files` 应替换为包含待整理文件的目录。程序递归读取其中的普通文件，按扩展名将 `.md`、`.csv`、`.txt` 文件归入 `markdown`、`table`、`text`，其他扩展名归入 `other`，并保留相对路径。每种架构都会获得独立的输入副本并生成整理产物，运行目录结构为
+
+```text
+results/architecture-comparison/<运行时间>/
+├── comparison.json
+├── 01-stategraph-agent/
+│   ├── input/
+│   ├── output/
+│   ├── trace.json
+│   └── stats.json
+└── 02-agent-handoff-runtime/
+    ├── input/
+    ├── output/
+    ├── trace.json
+    └── stats.json
+```
+
+`stats.json` 保存每个方案的输入和产物清单、SHA-256 摘要及运行指标。`comparison.json` 汇总两份输入摘要是否一致和两方案结果。终端以并列表格展示产物清单、完成状态、正确性、文件操作调用次数和实测耗时。完成状态与正确性是不同指标，耗时只供参考，不会自动选出胜者。此比较只在本机读写文件，不联网，也不调用模型或付费服务。原始输入目录不会被修改，但文件内容会复制到结果目录的两个 `input/` 子目录中，请将结果目录视为包含输入副本的数据。样例输入和固定运行结果分别保存在 `examples/architecture_comparison/input/` 与 `examples/architecture_comparison/sample-run/`。
 
 运行端到端冒烟检查会调用这两个真实架构入口，在 `$TMPDIR` 中生成并清理本次结果，同时核对输入摘要、文件内容、工具调用次数及非零实测耗时：
 
 ```console
 bash scripts/smoke_architecture_comparison.sh
 ```
+
+### 并排回放本地运行轨迹
+
+可为一次比较指定结果目录，方便随后启动回放器读取同一批结果：
+
+```console
+python3 scripts/compare_architectures.py \
+  --output-dir results/architecture-comparison/replay-demo
+```
+
+Windows PowerShell 使用 Python Launcher：
+
+```powershell
+py -3.12 scripts/compare_architectures.py --output-dir ".\results\architecture-comparison\replay-demo"
+```
+
+比较结束后，分别启动回放器并打开并排回放页：
+
+```console
+python3 -m replay_viewer \
+  --traces results/architecture-comparison/replay-demo \
+  --workspace .
+```
+
+PowerShell 可使用相同参数启动：
+
+```powershell
+py -3.12 -m replay_viewer --traces ".\results\architecture-comparison\replay-demo" --workspace .
+```
+
+访问 `http://127.0.0.1:8765/replay/compare` 后，页面会并排显示“状态图 Agent”和“Agent 交接运行时”的事件轨迹。两侧步骤进度可独立调整，逐项检查每个架构的运行事件与最终结果。对应轨迹保存在 `results/architecture-comparison/replay-demo/01-stategraph-agent/trace.json` 和 `results/architecture-comparison/replay-demo/02-agent-handoff-runtime/trace.json`；同一目录还包含 `comparison.json`、两份 `stats.json`、输入副本和输出产物。再次运行时请为 `--output-dir` 指定新的空目录。
+
+仓库中的固定样例输入是虚构内容，不含个人信息。使用两个架构入口在本机实际运行该样例后，记录的耗时为状态图 Agent `104.63 ms`、Agent 交接运行时 `6.014 ms`，数据分别见 [`01-stategraph-agent/stats.json`](examples/architecture_comparison/sample-run/01-stategraph-agent/stats.json) 和 [`02-agent-handoff-runtime/stats.json`](examples/architecture_comparison/sample-run/02-agent-handoff-runtime/stats.json)。这些数值来自一次本地运行，仅作为该样例的记录；机器、运行环境和调度差异会影响实测值，不代表线上性能，也不构成速度优劣结论。每次新运行的耗时以该次结果目录中的 `stats.json` 为准。
+
+运行完整的本地比较与并排回放冒烟检查：
+
+```console
+python3 scripts/smoke_local_run_comparison.py
+```
+
+该检查使用临时目录执行两种架构、验证两份 `trace.json` 和比较结果，再检查 `/replay/compare` 页面及轨迹 API；临时结果会在检查结束后清理。Windows PowerShell 可运行 `py -3.12 scripts/smoke_local_run_comparison.py`。验收记录见[本地架构比较验收记录](docs/local_run_comparison_acceptance.md)。
 
 ## 并排比较架构方案
 

@@ -63,6 +63,30 @@ class ArchitectureComparisonTests(TestCase):
                 self.assertEqual(stats["tool_calls"], 1)
                 self.assertEqual(stats["model_calls"], 0)
                 self.assertGreater(stats["elapsed_ms"], 0)
+                trace = json.loads((run_directory / "trace.json").read_text(encoding="utf-8"))
+                self.assertEqual(trace["version"], 1)
+                self.assertEqual(trace["architecture"], architecture)
+                events = trace["events"]
+                self.assertTrue(events)
+                self.assertEqual(
+                    [event.get("sequence") for event in events],
+                    list(range(1, len(events) + 1)),
+                )
+                self.assertTrue(all(
+                    isinstance(event.get("kind"), str) and event["kind"].strip()
+                    and isinstance(event.get("label"), str) and event["label"].strip()
+                    and isinstance(event.get("data"), dict)
+                    for event in events
+                ))
+                serialized_events = json.dumps(events, ensure_ascii=False, sort_keys=True)
+                for metric in (
+                    "completion_status", "output_correctness", "tool_calls", "execution_steps",
+                    "event_count", "elapsed_ms", "model_calls",
+                ):
+                    self.assertIn(f'"{metric}"', serialized_events)
+                    self.assertIn(
+                        json.dumps(stats[metric], ensure_ascii=False), serialized_events,
+                    )
                 input_manifest = stats["input_files"]
                 output_manifest = stats["output_files"]
                 self.assertEqual(
@@ -74,6 +98,8 @@ class ArchitectureComparisonTests(TestCase):
                     expected_output_paths,
                 )
                 for entry in output_manifest:
+                    self.assertIn(entry["path"], serialized_events)
+                    self.assertIn(entry["sha256"], serialized_events)
                     relative_path = Path(entry["path"])
                     input_relative_path = Path(*relative_path.parts[1:])
                     self.assertEqual(

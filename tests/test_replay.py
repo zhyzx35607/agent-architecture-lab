@@ -75,6 +75,14 @@ class ReplayTests(TestCase):
         finally:
             conn.close()
 
+    def add_comparison_run(self, architecture, stats):
+        run_directory = self.traces / architecture
+        run_directory.mkdir(parents=True)
+        trace_path = run_directory / "trace.json"
+        write_trace(trace_path, architecture, [{"kind": "demo", "label": architecture}])
+        (run_directory / "stats.json").write_text(json.dumps(stats), encoding="utf-8")
+        return load_trace(trace_path)
+
     def test_static_page_and_security_headers(self):
         status, headers, body = self.request("/")
         self.assertEqual(status, 200)
@@ -109,6 +117,58 @@ class ReplayTests(TestCase):
                 self.assertEqual(trace["architecture"], name)
                 if generated:
                     self.assertGreater(len(trace["events"]), 1)
+
+    def test_discovers_and_loads_nested_traces(self):
+        traces = {
+            architecture: self.add_comparison_run(architecture, {"elapsed_ms": index})
+            for index, architecture in enumerate(ARCHITECTURES, start=1)
+        }
+
+        status, _, body = self.request("/api/traces")
+        self.assertEqual(status, 200)
+        names = json.loads(body)
+        expected_names = [f"{architecture}/trace.json" for architecture in ARCHITECTURES]
+        self.assertEqual(names, expected_names)
+
+        for architecture, filename in zip(ARCHITECTURES, names):
+            with self.subTest(architecture=architecture):
+                status, _, body = self.request("/api/traces/" + filename)
+                self.assertEqual(status, 200)
+                self.assertEqual(json.loads(body), traces[architecture])
+
+    def test_lists_comparison_runs_with_stats_and_nested_trace_names(self):
+        stats_by_architecture = {
+            architecture: {"elapsed_ms": index, "tool_calls": index + 1}
+            for index, architecture in enumerate(ARCHITECTURES, start=1)
+        }
+        for architecture, stats in stats_by_architecture.items():
+            self.add_comparison_run(architecture, stats)
+
+        status, _, body = self.request("/api/comparison/runs")
+        self.assertEqual(status, 200)
+        self.assertEqual(
+            json.loads(body),
+            [
+                {
+                    "name": architecture,
+                    "architecture": architecture,
+                    "trace": f"{architecture}/trace.json",
+                    "stats": stats_by_architecture[architecture],
+                }
+                for architecture in ARCHITECTURES
+            ],
+        )
+
+    def test_comparison_replay_page_has_independent_step_controls(self):
+        status, headers, body = self.request("/replay/compare")
+
+        self.assertEqual(status, 200)
+        self.assertIn("text/html", headers["Content-Type"])
+        self.assertIn(b'id="stategraph-step"', body)
+        self.assertIn(b'id="handoff-step"', body)
+        self.assertIn(b'id="stategraph-play"', body)
+        self.assertIn(b'id="handoff-play"', body)
+        self.assertGreaterEqual(body.count(b'type="range"'), 2)
 
     def test_malformed_trace_is_rejected(self):
         (self.traces / "bad.json").write_text("{", encoding="utf-8")

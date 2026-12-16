@@ -221,7 +221,7 @@ py -3.12 scripts/smoke_architecture_export.py --output-dir ".\results\架构导�
 
 人设比较针对同一架构里的不同适配器；下面的命令则直接运行仓库现有的状态图和 Agent 交接入口，让它们处理同一批本地文件：
 
-在仓库根目录运行以下命令，可直接用脱敏样例完成一次比较：
+命令行比较直接使用仓库内的两个架构原型和 Python 标准库，无需安装第三方包、启动 Workflow Studio 或设置模型密钥。从仓库根目录运行以下命令，可直接用脱敏样例完成一次比较：
 
 ```console
 python3 scripts/compare_architectures.py
@@ -255,6 +255,47 @@ py -3.12 scripts/compare_architectures.py --input-dir ".\my-files" --output-dir 
 bash scripts/smoke_architecture_comparison.sh
 ```
 
+需要在本地运行架构比较 CI 恢复冒烟入口时，可从仓库根目录执行：
+
+```console
+python scripts/smoke_comparison_ci_recovery.py
+```
+
+该脚本会真实运行比较 CLI 两次：一次使用仓库脱敏样例，另一次使用自动生成的嵌套混合文件样例；它会核对两种架构收到相同输入、输出内容正确，并确认记录了一次工具调用和零模型调用。默认情况下，脚本会把 `summary.json`、命令记录、CLI 日志及比较产物保留在系统临时目录。也可用 `--output-dir` 指定一个空目录保存诊断产物，并用 `--timeout` 调整每次 CLI 运行的时限，例如：
+
+```console
+python scripts/smoke_comparison_ci_recovery.py --output-dir ./comparison-recovery-diagnostics --timeout 60
+```
+
+这与上面的 `bash scripts/smoke_architecture_comparison.sh` 不同：Shell 冒烟脚本结束时会清理临时结果；如需排查该 Shell 冒烟，可直接运行比较器并指定 `--output-dir`，再检查 `comparison.json` 和各架构目录中的 `stats.json`。
+
+### 架构比较 CI 故障恢复记录
+
+GitHub Actions 运行 `#166`（run ID `49743510848`）在 Linux 与 Windows 作业的架构比较 lint 步骤失败；对应提交为 `b619c4c96988b5987970ab86460ae742a533233f`。失败检查使用的命令是：
+
+```console
+python -m ruff check replay_viewer scripts/compare_architectures.py scripts/smoke_local_run_comparison.py tests/test_replay.py tests/test_architecture_comparison.py
+```
+
+当前无法读取该次作业日志，因此不能把推测写成日志确认的原因。本地用 Ruff `0.12.12` 执行上述检查通过，而未固定版本的较新 Ruff `0.17.7` 对同一组文件报告了 30 项 lint 诊断；这复现了版本漂移风险，但不是对原始日志的直接核实。为避免 CI 随包源上的最新 Ruff 规则漂移，检查环境固定安装 `ruff==0.12.12`。恢复检查另外通过 `scripts/smoke_comparison_ci_recovery.py` 两次实际调用现有比较 CLI，分别验证仓库脱敏样例和生成的嵌套混合文件样例；CI 会上传命令、CLI 日志、结果和 `summary.json` 作为 `comparison-ci-recovery-*` 产物。
+
+2026 年 12 月 16 日，GitHub Actions 运行 `#167`（run ID `49758633713`）在 `windows-latest` 与 `ubuntu-latest` 的 Python 3.12 作业中都失败于 `Lint architecture comparison recovery changes`；运行元数据记录的提交 SHA 为 `28fb32e99b0e42ffdac573f68fe7102fd6d3624a`。GitHub 作业日志下载接口返回 HTTP 403（`Must have admin rights to Repository`），因此无法取得或核实完整原始日志；以下失败命令来自该提交工作流 `.github/workflows/ci.yml` 中配置的 `run`，不是声称从原始日志读取：
+
+```console
+python -m ruff check scripts/compare_architectures.py scripts/smoke_comparison_ci_recovery.py tests/test_architecture_comparison.py
+```
+
+将失败 SHA 检出到独立临时工作树后，以固定的 Ruff `0.12.12` 执行上述原样命令，本地复现 `scripts/compare_architectures.py:10` 的 `F401`：`import os` 未使用（退出码 `1`）。根因是比较器不再使用该导入，但源码仍保留它；修复仅删除该无用导入，未收窄 lint 文件范围或关闭规则。修复后的同一命令通过（退出码 `0`）。这确认了源码上的可重复根因，但不替代受权限限制、无法取得的 GitHub 原始日志。
+
+本地按工作流命令 `python scripts/smoke_comparison_ci_recovery.py --output-dir "${{ runner.temp }}/comparison-ci-recovery"` 通过 `scripts/smoke_comparison_ci_recovery.py` 实际调用现有比较 CLI 两次；本轮结果保留在 `/tmp/runner-temp-rerun/comparison-ci-recovery/`：
+
+| 样例 | 输入文件 | 每种架构的分类输出 | 真实比较 CLI 结果 |
+| --- | --- | --- | --- |
+| 仓库脱敏样例 | `inventory.csv`、`meeting-notes.md`、`readme.txt` | `table/`、`markdown/`、`text/` 各 1 个文件 | 两架构均完成且正确；实测耗时分别为 573.269 ms、5.990 ms |
+| 嵌套混合文件样例 | `opaque.bin`、`批次二/fixture.csv`、`批次二/notes.md` | `other/`、`table/`、`markdown/` 各 1 个文件 | 两架构均完成且正确；实测耗时分别为 188.760 ms、71.321 ms |
+
+两次命令均退出码 `0`，每个样例有 3 个输入文件、每种架构产生 3 个输出文件；`comparison.json` 记录两架构输入摘要相同，且对应输出 SHA-256 与原输入内容一致。每个架构各有 1 次工具调用、0 次模型调用，均无错误；比较结果不按耗时自动选胜者。CLI 命令、标准输出/错误、逐架构输入副本、输出摘要和 `summary.json` 均在上述目录留存，CI 也会上传同类证据。独立验收者以 Python `3.12.3` 和 Ruff `0.12.12` 独立重跑原样 lint 命令及冒烟命令，两者退出码均为 `0`；其 `2/2` 样例、清单与 SHA-256、输入副本、输出摘要、`stats.json`、`comparison.json` 和 CLI 输出交叉核对一致，stderr 为空，未改动仓库文件。
+
 ## 并排比较架构方案
 
 Workflow Studio 提供架构方案并排比较页，可从工作台导航中的“架构方案比较”打开，也可直接访问 `http://127.0.0.1:8766/architecture-compare`。页面从本地仓库读取方案目录；在“方案一”和“方案二”中选择两个不同方案后，点击“比较方案”，即可开始比较。也可在“方案目录”中分别点击“设为方案一”和“设为方案二”；两栏都有方案后，页面会自动比较。
@@ -287,7 +328,7 @@ python -m pip install playwright
 python scripts/smoke_architecture_comparison.py
 ```
 
-脚本需要 Python Playwright 和已准备好的 Playwright Chromium。它不会下载或更新浏览器；运行前应确保 Playwright 能在默认缓存目录或 `PLAYWRIGHT_BROWSERS_PATH` 指定的缓存目录中找到 Chromium。Windows PowerShell 使用 `py -3.12` 替换上面命令中的 `python` 即可。若只想验证离线 CLI 比较，不需要 Playwright，可运行上文的 `bash scripts/smoke_architecture_comparison.sh`。
+脚本需要 Python Playwright 和已准备好的 Playwright Chromium。它不会下载或更新浏览器；运行前应确保 Playwright 能在默认缓存目录或 `PLAYWRIGHT_BROWSERS_PATH` 指定的缓存目录中找到 Chromium。Windows PowerShell 使用 `py -3.12` 替换上面命令中的 `python` 即可。若报告缺少 YAML 模块，请在启动 Workflow Studio 的同一 Python 环境中执行 `python -m pip install -r workflow_studio/requirements.txt`；若报告找不到浏览器，则安装 Chromium 并确保安装、运行时使用相同的 `PLAYWRIGHT_BROWSERS_PATH`。若只想验证离线 CLI 比较，不需要 Playwright，可运行上文的 `bash scripts/smoke_architecture_comparison.sh`。
 
 详情页可下载 Markdown；文件会保留所选方案的实际资料、比较维度及结论和补充理由，方便在浏览器外继续审阅并追溯比较依据。
 
@@ -624,8 +665,10 @@ Ubuntu：
 CHECK_VENV="${TMPDIR:-/tmp}/agent-architecture-lab-checks"
 python3.12 -m venv "$CHECK_VENV"
 source "$CHECK_VENV/bin/activate"
-python -m pip install -r workflow_studio/requirements.txt pytest ruff
+python -m pip install -r workflow_studio/requirements.txt pytest ruff==0.12.12
+python -m ruff check scripts/compare_architectures.py scripts/smoke_comparison_ci_recovery.py tests/test_architecture_comparison.py
 python scripts/smoke_ci_architecture_recovery.py
+python scripts/smoke_comparison_ci_recovery.py
 python scripts/smoke_offline_demos_recovery.py --output-dir "${TMPDIR:-/tmp}/offline-demos-recovery"
 python run_checks.py
 python -m pytest -q
@@ -638,8 +681,10 @@ Windows PowerShell：
 $checkVenv = Join-Path $env:TEMP "agent-architecture-lab-checks"
 py -3.12 -m venv $checkVenv
 $python = Join-Path $checkVenv "Scripts\python.exe"
-& $python -m pip install -r .\workflow_studio\requirements.txt pytest ruff
+& $python -m pip install -r .\workflow_studio\requirements.txt pytest ruff==0.12.12
+& $python -m ruff check .\scripts\compare_architectures.py .\scripts\smoke_comparison_ci_recovery.py .\tests\test_architecture_comparison.py
 & $python scripts/smoke_ci_architecture_recovery.py
+& $python scripts/smoke_comparison_ci_recovery.py
 & $python scripts/smoke_offline_demos_recovery.py --output-dir (Join-Path $env:TEMP "offline-demos-recovery")
 & $python run_checks.py
 & $python -m pytest -q
@@ -647,6 +692,8 @@ $python = Join-Path $checkVenv "Scripts\python.exe"
 ```
 
 PowerShell 若阻止激活脚本，可直接用 `& $python` 执行上述 pip 和 Python 命令；这里的 `$python` 指向系统临时目录中的检查虚拟环境。离线冒烟检查应显示 `Offline demos passed: 8/8` 并以退出码 `0` 结束。`run_checks.py` 会运行各原型的测试和离线示例、校验轨迹，运行共享 SDK、回放器、画布序列化及工具计划测试并统计源代码覆盖；测试总数必须不少于 200。可追加 `--traces ./traces` 保存生成的轨迹。该命令会更新[架构矩阵](docs/architecture-matrix.md)，运行前可先提交或保存已有修改。`python -m pytest -q` 运行 Workflow Studio 等服务端模块的全套测试。
+
+`scripts/smoke_ci_architecture_recovery.py` 检查首页模板创建离线画布工作流、完成运行，以及 Workflow Studio 重启后恢复结果；它验证的是画布运行恢复，不是架构比较。架构比较的 CI 恢复冒烟入口单独使用 `scripts/smoke_comparison_ci_recovery.py`，不要将两项检查混为一谈。
 
 GitHub Actions 还会执行服务端、浏览器及示例检查，包括 Workflow Studio 检查和八个离线原型的冒烟检查。
 

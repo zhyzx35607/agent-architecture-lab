@@ -27,10 +27,14 @@ jobs:
           node-version: '22'
       - name: Install Workflow Studio YAML dependency
         run: python -m pip install -r workflow_studio/requirements.txt
-      - name: 安装 pytest 测试依赖
-        run: python -m pip install pytest
+      - name: 安装 pytest 与固定版本 Ruff
+        run: python -m pip install pytest ruff==0.12.12
+      - name: Lint architecture comparison recovery changes
+        run: python -m ruff check scripts/compare_architectures.py scripts/smoke_comparison_ci_recovery.py tests/test_architecture_comparison.py
       - name: Smoke test offline demo recovery
         run: python scripts/smoke_offline_demos_recovery.py --output-dir "${{ runner.temp }}/offline-demos-recovery"
+      - name: Smoke test architecture comparison recovery
+        run: python scripts/smoke_comparison_ci_recovery.py --output-dir "${{ runner.temp }}/comparison-ci-recovery"
       - name: Run all prototype unit tests and offline demos
         run: python run_checks.py
       - name: 在仓库根目录运行 pytest 全量测试
@@ -145,6 +149,13 @@ jobs:
         with:
           name: offline-demos-recovery-${{ matrix.os }}-python-${{ matrix.python-version }}
           path: ${{ runner.temp }}/offline-demos-recovery
+      - name: Upload architecture comparison recovery evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: comparison-ci-recovery-${{ matrix.os }}-python-${{ matrix.python-version }}
+          path: ${{ runner.temp }}/comparison-ci-recovery
+          if-no-files-found: ignore
       - name: Upload architecture export evidence
         if: always()
         uses: actions/upload-artifact@v4

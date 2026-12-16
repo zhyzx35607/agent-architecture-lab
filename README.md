@@ -28,25 +28,49 @@
 
 ## 安装与离线快速体验
 
-### 准备 Python 3.12
+### 冷安装：Ubuntu 24.04 LTS 与 Windows 10/11
 
-获取仓库后进入仓库根目录，以下命令均从这里执行。下文的 `python` 应指向 Python 3.12，可按本机安装替换为 `python3.12` 或 Windows 的 `py -3.12`。
+核心原型只需要 Git 和 Python 3.12，不需要先安装模型服务或第三方 Python 包。下面从新机器开始；Ubuntu 命令按 24.04 LTS 编写，Windows 命令在 PowerShell 中执行。获取仓库需要能访问 GitHub。
+
+Ubuntu 安装 Git、Python 3.12 和创建虚拟环境所需的组件：
+
+```bash
+sudo apt update
+sudo apt install -y git python3.12 python3.12-venv
+git --version
+python3.12 --version
+```
+
+Windows 可用 Windows Package Manager 安装 Git 和 Python 3.12：
+
+```powershell
+winget install --id Git.Git -e
+winget install --id Python.Python.3.12 -e
+```
+
+安装完成后关闭并重新打开 PowerShell，让 PATH 更新，再检查版本：
+
+```powershell
+git --version
+py -3.12 --version
+```
+
+克隆仓库并进入根目录。以下命令可在 Ubuntu 终端和 PowerShell 中使用：
 
 ```console
 git clone https://github.com/zhyzx35607/agent-architecture-lab.git
 cd agent-architecture-lab
-python --version
 ```
 
 ### 运行八个离线原型
 
-安装好 Python 3.12 后即可运行统一的离线冒烟检查，无需安装第三方包或配置 API 密钥。
+核心实验使用 Python 标准库。Ubuntu 运行统一的离线冒烟检查，无需安装第三方包或配置 API 密钥：
 
-```console
-python scripts/smoke_offline_demos_recovery.py --output-dir results/offline-demos
+```bash
+python3.12 scripts/smoke_offline_demos_recovery.py --output-dir results/offline-demos
 ```
 
-Windows PowerShell 可在仓库根目录直接使用 Python Launcher 运行同一检查：
+Windows PowerShell 使用 Python Launcher 运行同一检查：
 
 ```powershell
 py -3.12 scripts/smoke_offline_demos_recovery.py --output-dir results/offline-demos
@@ -58,41 +82,53 @@ py -3.12 scripts/smoke_offline_demos_recovery.py --output-dir results/offline-de
 
 也可单独体验状态图的暂停与恢复，并保存一份可回放轨迹。
 
-```console
-python 01-stategraph-agent/demo.py --trace stategraph-trace.json
+```bash
+python3.12 01-stategraph-agent/demo.py --trace stategraph-trace.json
 ```
 
-终端会先显示 `First pass: paused`，随后显示 `Resume: completed` 和 `result=approved`。轨迹保存在仓库根目录的 `stategraph-trace.json`。启动本地回放器的方法见[检查与回放](#检查与回放)。
+Windows PowerShell 将命令中的 `python3.12` 换成 `py -3.12`。终端会先显示 `First pass: paused`，随后显示 `Resume: completed` 和 `result=approved`。轨迹保存在仓库根目录的 `stategraph-trace.json`。启动本地回放器的方法见[检查与回放](#检查与回放)。
 
 ### 安装并启动 Workflow Studio
 
-Workflow Studio 使用 PyYAML 读取 YAML 工作流，依赖安装可能访问包源。八个离线原型和命令行架构比较只使用 Python 标准库。只有启动 Workflow Studio 时才需要安装下面的依赖。从仓库根目录安装依赖并启动本地编辑器。
+Workflow Studio 使用 PyYAML 读取 YAML 工作流，安装依赖需要访问 Python 包源。虚拟环境放在系统临时目录，避免改动系统 Python 或污染仓库。八个离线原型和命令行架构比较仍可在不安装 PyYAML 的情况下运行。
 
-```console
-python -m pip install -r workflow_studio/requirements.txt
-python -m workflow_studio serve
+Ubuntu 在系统临时目录创建虚拟环境，然后安装依赖并启动本地编辑器：
+
+```bash
+WORKFLOW_VENV="${TMPDIR:-/tmp}/agent-architecture-lab-venv"
+python3.12 -m venv "$WORKFLOW_VENV"
+"$WORKFLOW_VENV/bin/python" -m pip install -r workflow_studio/requirements.txt
+"$WORKFLOW_VENV/bin/python" -m workflow_studio serve
 ```
 
-打开终端输出的本地地址（默认 `http://127.0.0.1:8766/`）。默认项目目录是启动命令时的当前目录。需要操作其他目录时，使用 `python -m workflow_studio serve --directory /path/to/project`。编辑器支持本地文件工作流、运行结果查看、CSV 批量运行、工作流比较和 API 发布；画布支持人工编辑和人工确认节点。
-
-#### Windows PowerShell 首次启动
-
-在仓库根目录打开 PowerShell，使用 Python Launcher 安装依赖并启动服务：
+Windows PowerShell 在系统临时目录创建虚拟环境，然后安装依赖并启动服务：
 
 ```powershell
-Set-Location "C:\path\to\agent-architecture-lab"
-py -3.12 --version
-py -3.12 -m pip install -r .\workflow_studio\requirements.txt
-py -3.12 -m workflow_studio serve
+$workflowVenv = Join-Path $env:TEMP "agent-architecture-lab-venv"
+py -3.12 -m venv $workflowVenv
+& "$workflowVenv\Scripts\python.exe" -m pip install -r .\workflow_studio\requirements.txt
+& "$workflowVenv\Scripts\python.exe" -m workflow_studio serve
 ```
 
-浏览器打开服务输出的地址，默认是 `http://127.0.0.1:8766/`。需要把其他目录作为项目目录时，在启动命令中传入完整路径：
+打开终端输出的本地地址，默认是 `http://127.0.0.1:8766/`。默认项目目录是启动命令时的当前目录。需要操作其他目录时，使用带引号的完整路径；Ubuntu 示例为 `python -m workflow_studio serve --directory "/path/to/project"`，PowerShell 示例为：
 
 ```powershell
-py -3.12 -m workflow_studio serve --directory "C:\path\to\my-project"
+python -m workflow_studio serve --directory "C:\path\to\my-project"
 ```
 
-服务会持续占用当前 PowerShell 窗口，按 `Ctrl+C` 停止；再次启动时使用相同的项目目录即可继续读取已保存的工作流和运行记录。
+服务会持续占用当前终端窗口，按 `Ctrl+C` 停止；再次启动时使用相同的项目目录即可继续读取已保存的工作流和运行记录。若 PowerShell 不允许执行虚拟环境的激活脚本，可改用 `.\.venv\Scripts\python.exe -m pip install -r .\workflow_studio\requirements.txt` 安装，并以 `.\.venv\Scripts\python.exe -m workflow_studio serve` 启动，无需激活环境。
+
+### 常见安装与启动问题
+
+- **Python 版本不符或命令找不到**：先运行 `python3.12 --version`（Ubuntu）或 `py -3.12 --version`（Windows）。不要依赖可能指向其他版本的 `python` 命令；Windows 安装后重新打开终端。
+- **提示 `No module named yaml`**：在 Workflow Studio 的虚拟环境中重新执行 `python -m pip install -r workflow_studio/requirements.txt`。仅运行八个离线原型时不需要安装 YAML 依赖。
+- **提示系统 Python 不允许安装包**：使用上述 `$TMPDIR`（Ubuntu）或 `$env:TEMP`（Windows）下的虚拟环境运行 pip，不要向系统 Python 全局安装依赖。
+- **端口 8766 已被占用**：停止占用该端口的旧服务，或改用 `python -m workflow_studio serve --port 8767`，然后打开终端显示的新地址。
+- **路径含空格或使用不同 Shell**：含空格的目录路径要用引号括起。`source .venv/bin/activate` 是 Ubuntu Shell 命令；PowerShell 使用 `.\.venv\Scripts\Activate.ps1`。
+- **PowerShell 阻止激活脚本**：使用上面的 `.\.venv\Scripts\python.exe` 完整路径执行 pip 和 Studio 命令，不必更改执行策略。
+- **模型步骤报密钥或网络错误**：离线示例不需要密钥；只有调用外部模型时才设置 `OPENAI_API_KEY` 并确认服务地址和网络可用。不要把密钥提交到仓库。
+
+本地 Chromium 浏览器冒烟检查另需 Node.js 22.12 或更高版本和 Chromium；部分检查还使用 Python Playwright。安装与运行方法见[浏览器检查说明](#验证-cli-http-与真实-svg-渲染)和[首页恢复浏览器烟测](#首页恢复浏览器烟测)。
 
 ## 示例索引
 
@@ -191,12 +227,24 @@ py -3.12 scripts/smoke_architecture_export.py --output-dir ".\results\架构导�
 python3 scripts/compare_architectures.py
 ```
 
+Windows PowerShell 使用 Python Launcher 运行同一个比较器：
+
+```powershell
+py -3.12 scripts/compare_architectures.py
+```
+
 默认比较 `01-stategraph-agent` 与 `02-agent-handoff-runtime`，结果写入 `results/architecture-comparison/` 下按运行时间命名的新目录。要换成自己的文件，可将文件放入本地目录并指定 `--input-dir`，例如：
 
 ```console
 python3 scripts/compare_architectures.py \
   --input-dir ./my-files \
   --output-dir results/architecture-comparison/my-run
+```
+
+PowerShell 指定输入和输出目录时使用相同的参数：
+
+```powershell
+py -3.12 scripts/compare_architectures.py --input-dir ".\my-files" --output-dir ".\results\architecture-comparison\my-run"
 ```
 
 示例中的 `./my-files` 应替换为包含待整理文件的目录。任务会把文件按扩展名归入 `markdown`、`table`、`text` 或 `other` 目录。比较器分别保存每个方案实际收到的输入副本、整理产物和 `stats.json`，并在 `comparison.json` 中记录两份输入摘要是否一致。终端以并列表格展示两方案的产物清单、完成状态、正确性、文件操作调用次数和实测耗时；完成与正确性是不同指标，耗时只供参考，不会自动选出胜者。该任务完全离线，不调用模型或付费服务；`model_calls` 明确记录为 `0`。脱敏样例的实际运行结果保存在 `examples/architecture_comparison/sample-run/`。
@@ -353,6 +401,30 @@ python scripts/smoke_run_notes_browser.py
 收藏保存在启动 Workflow Studio 时所选项目目录的 `.workflow-studio/workflow-favorites.json`，仅记录工作流类型和名称，并关联该项目中已有的定义；普通工作流文件仍位于 `workflows/`，画布工作流文件位于 `.workflow-studio/canvas-workflows/`。默认项目目录是启动命令时的当前目录，也可用 `--directory` 选择其他项目目录。刷新页面或重启服务后，收藏状态仍会保留。
 
 Windows 下验证刷新后的恢复时，回到首页后按 `Ctrl+R`，等待“首页收藏”重新载入；收藏项应再次显示“打开配置”和“直接运行”。关闭服务窗口后，从同一个项目目录重新执行上面的 `py -3.12 -m workflow_studio serve` 命令，收藏仍从 `.workflow-studio\workflow-favorites.json` 读取。若启动时使用过 `--directory`，刷新或重启都要继续使用同一个路径。
+
+#### 首页恢复浏览器烟测
+
+这项检查会启动真实 Workflow Studio 服务和 Chromium，创建临时项目，验证首页能显示已收藏工作流、可直接运行，并在刷新后恢复收藏状态。它不调用模型；成功后会把脱敏首页截图写到 `windows-home-recovery.png`。需要 Node.js 22.12 或更高版本、npm、Chromium，以及已安装 PyYAML 的 Python 3.12 环境（例如前面创建的 Workflow Studio 虚拟环境）。浏览器缓存也应放在系统临时目录。
+
+Ubuntu 在仓库根目录设置浏览器缓存目录、安装 Chromium 及所需系统库并运行检查：
+
+```bash
+export PLAYWRIGHT_BROWSERS_PATH="${TMPDIR:-/tmp}/playwright-browsers"
+npx --yes playwright install --with-deps chromium
+WORKFLOW_VENV="${TMPDIR:-/tmp}/agent-architecture-lab-venv"
+"$WORKFLOW_VENV/bin/python" scripts/smoke_windows_home_recovery.py --output-dir "${TMPDIR:-/tmp}/windows-home-recovery"
+```
+
+Windows PowerShell 使用同一流程：
+
+```powershell
+$env:PLAYWRIGHT_BROWSERS_PATH = Join-Path $env:TEMP "playwright-browsers"
+npx --yes playwright install chromium
+$workflowVenv = Join-Path $env:TEMP "agent-architecture-lab-venv"
+& "$workflowVenv\Scripts\python.exe" scripts/smoke_windows_home_recovery.py --output-dir (Join-Path $env:TEMP "windows-home-recovery")
+```
+
+如果虚拟环境尚未安装 Workflow Studio 依赖，先按[安装并启动 Workflow Studio](#安装并启动-workflow-studio)安装；`PLAYWRIGHT_BROWSERS_PATH` 在安装和运行时必须保持相同。也可以将其设为其他临时目录并传给 Chromium 安装命令。检查通过时终端会显示截图的完整路径；省略 `--output-dir` 时，截图写入系统临时目录下的 `workflow-windows-home-recovery/`。
 
 以下服务端/API 冒烟检查会通过真实服务验证收藏与取消收藏、读取配置、执行工作流、检查结果及重启后的收藏持久化：
 
@@ -544,15 +616,35 @@ python scripts/smoke-workflow-compare.py
 
 ## 检查与回放
 
-运行原型、共享组件和轨迹回放的离线检查：
+八个离线原型的冒烟检查只需要 Python 3.12 标准库，不需要第三方包或模型密钥。`run_checks.py` 还会发现并运行 Workflow Studio 测试，因此完整检查环境需要 PyYAML；CI 全集另需 pytest。可在项目虚拟环境中安装这些依赖：
 
-```console
+Ubuntu：
+
+```bash
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r workflow_studio/requirements.txt
+python3.12 scripts/smoke_offline_demos_recovery.py
 python run_checks.py
+python -m pip install pytest
+python -m pytest -q
 ```
 
-该命令会运行各原型的标准库测试和离线示例，校验轨迹，运行共享 SDK、回放器、画布序列化及工具计划测试，统计源代码覆盖。测试总数必须不少于 200。使用 `python run_checks.py --traces ./traces` 可保存生成的轨迹。该命令还会更新[架构矩阵](docs/architecture-matrix.md)。
+Windows PowerShell：
 
-GitHub Actions 还会另外执行服务端、浏览器及示例检查，其中包括 Workflow Studio 检查和八个离线原型的冒烟检查。
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r workflow_studio/requirements.txt
+py -3.12 scripts/smoke_offline_demos_recovery.py
+python run_checks.py
+python -m pip install pytest
+python -m pytest -q
+```
+
+PowerShell 若阻止激活脚本，可直接用 `.\.venv\Scripts\python.exe` 执行上述 pip 和 Python 命令。离线冒烟检查应显示 `Offline demos passed: 8/8` 并以退出码 `0` 结束。`run_checks.py` 会运行各原型的测试和离线示例、校验轨迹，运行共享 SDK、回放器、画布序列化及工具计划测试并统计源代码覆盖；测试总数必须不少于 200。可追加 `--traces ./traces` 保存生成的轨迹。该命令会更新[架构矩阵](docs/architecture-matrix.md)，运行前可先提交或保存已有修改。`python -m pytest -q` 运行 Workflow Studio 等服务端模块的全套测试。
+
+GitHub Actions 还会执行服务端、浏览器及示例检查，包括 Workflow Studio 检查和八个离线原型的冒烟检查。
 
 启动本地回放服务器以查看一组 JSON 轨迹：
 

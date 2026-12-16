@@ -249,6 +249,20 @@ py -3.12 scripts/compare_architectures.py --input-dir ".\my-files" --output-dir 
 
 示例中的 `./my-files` 应替换为包含待整理文件的目录。任务会把文件按扩展名归入 `markdown`、`table`、`text` 或 `other` 目录。比较器分别保存每个方案实际收到的输入副本、整理产物和 `stats.json`，并在 `comparison.json` 中记录两份输入摘要是否一致。终端以并列表格展示两方案的产物清单、完成状态、正确性、文件操作调用次数和实测耗时；完成与正确性是不同指标，耗时只供参考，不会自动选出胜者。该任务完全离线，不调用模型或付费服务；`model_calls` 明确记录为 `0`。脱敏样例的实际运行结果保存在 `examples/architecture_comparison/sample-run/`。
 
+每次常规比较也会在本次运行目录生成 Markdown 对比报告 `comparison-report.md`。若要从已有运行目录中的 `comparison.json` 重新生成报告并在终端查看 Markdown，可指定 `--export-report` 和包含该结果的 `--output-dir`，例如：
+
+```console
+python3 scripts/compare_architectures.py --export-report --output-dir results/architecture-comparison/my-run
+```
+
+Windows PowerShell：
+
+```powershell
+py -3.12 scripts/compare_architectures.py --export-report --output-dir ".\results\architecture-comparison\my-run"
+```
+
+若指定目录中没有可用的比较结果，比较器会提示先运行一次架构比较。
+
 运行端到端冒烟检查会调用这两个真实架构入口，在 `$TMPDIR` 中生成并清理本次结果，同时核对输入摘要、文件内容、工具调用次数及非零实测耗时：
 
 ```console

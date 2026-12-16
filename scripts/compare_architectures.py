@@ -174,6 +174,98 @@ def _write_json(path: Path, payload: dict[str, object]) -> None:
     path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
+def _markdown_cell(value: object) -> str:
+    if value is None:
+        text = "无"
+    elif isinstance(value, bool):
+        text = "是" if value else "否"
+    elif isinstance(value, list):
+        text = "、".join(
+            (
+                f"{item.get('path', '')}（SHA-256: {item['sha256']}）"
+                if isinstance(item, dict) and item.get("sha256")
+                else str(item.get("path", ""))
+            ) if isinstance(item, dict) else str(item)
+            for item in value
+        ) or "无"
+    else:
+        text = str(value)
+    return text.replace("|", "\\|").replace("\r\n", "<br>").replace("\n", "<br>")
+
+
+def _comparison_report(comparison: dict[str, object]) -> str:
+    architecture_ids = comparison["architectures"]
+    results = comparison["results"]
+    first_architecture, second_architecture = architecture_ids
+    first_stats = results[first_architecture]
+    second_stats = results[second_architecture]
+    first_name = first_stats["display_name"]
+    second_name = second_stats["display_name"]
+    metrics = (
+        ("完成状态", "completion_status"),
+        ("产物正确性", "output_correctness"),
+        ("文件操作调用", "tool_calls"),
+        ("执行步骤", "execution_steps"),
+        ("事件数", "event_count"),
+        ("实测耗时（毫秒）", "elapsed_ms"),
+        ("模型调用", "model_calls"),
+        ("产物文件", "output_files"),
+        ("错误类型", "error_type"),
+    )
+    lines = [
+        "# 架构运行比较报告",
+        "",
+        f"- 任务：`{_markdown_cell(comparison['task'])}`",
+        f"- 生成时间（UTC）：`{_markdown_cell(comparison['recorded_at_utc'])}`",
+        f"- 两方案输入摘要一致：{_markdown_cell(comparison['input_digests_equal'])}",
+        "",
+        "## 参与方案",
+        "",
+        "| 方案 | 标识 |",
+        "| --- | --- |",
+        f"| {_markdown_cell(first_name)} | `{_markdown_cell(first_architecture)}` |",
+        f"| {_markdown_cell(second_name)} | `{_markdown_cell(second_architecture)}` |",
+        "",
+        "## 关键结果",
+        "",
+        f"| 指标 | {_markdown_cell(first_name)} | {_markdown_cell(second_name)} | 差异 |",
+        "| --- | --- | --- | --- |",
+    ]
+    differences = []
+    for label, key in metrics:
+        first_value = first_stats[key]
+        second_value = second_stats[key]
+        is_different = first_value != second_value
+        if is_different:
+            differences.append((label, first_value, second_value))
+        first_text = f"{first_value:.3f}" if key == "elapsed_ms" else _markdown_cell(first_value)
+        second_text = f"{second_value:.3f}" if key == "elapsed_ms" else _markdown_cell(second_value)
+        diff_text = "存在差异" if is_different else "一致"
+        lines.append(f"| {label} | {first_text} | {second_text} | {diff_text} |")
+
+    lines.extend(("", "## 差异摘要", ""))
+    if differences:
+        for label, first_value, second_value in differences:
+            first_text = f"{first_value:.3f}" if label == "实测耗时（毫秒）" else _markdown_cell(first_value)
+            second_text = f"{second_value:.3f}" if label == "实测耗时（毫秒）" else _markdown_cell(second_value)
+            note = "；耗时仅供参考" if label == "实测耗时（毫秒）" else ""
+            lines.append(
+                f"- **{label}**：{_markdown_cell(first_name)} 为 {first_text}；"
+                f"{_markdown_cell(second_name)} 为 {second_text}{note}。"
+            )
+    else:
+        lines.append("- 所列关键指标一致。")
+
+    lines.extend(("", "## 评审说明", "", f"{_markdown_cell(comparison['winner_note'])}", ""))
+    return "\n".join(lines)
+
+
+def _write_comparison_report(output_directory: Path, comparison: dict[str, object]) -> Path:
+    report_path = output_directory / "comparison-report.md"
+    report_path.write_text(_comparison_report(comparison), encoding="utf-8")
+    return report_path
+
+
 def _run_one(architecture: str, input_directory: Path, run_directory: Path) -> dict[str, object]:
     input_snapshot = run_directory / "input"
     output_directory = run_directory / "output"
@@ -255,12 +347,34 @@ def _parser() -> argparse.ArgumentParser:
         default=None,
         help="结果保存目录（默认：results/architecture-comparison 下的新目录）",
     )
+    parser.add_argument(
+        "--export-report",
+        action="store_true",
+        help="从 --output-dir 中已有的 comparison.json 重新生成并显示 Markdown 报告",
+    )
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = _parser()
     args = parser.parse_args(argv)
+    if args.export_report:
+        if args.output_dir is None:
+            parser.error("导出已有报告时必须通过 --output-dir 指定比较结果目录。")
+        output_directory = args.output_dir.expanduser().resolve()
+        comparison_path = output_directory / "comparison.json"
+        if not comparison_path.is_file():
+            print(
+                f"未找到比较结果：{comparison_path}。请先运行架构比较，再指定该结果目录。",
+                file=sys.stderr,
+            )
+            return 1
+        comparison = json.loads(comparison_path.read_text(encoding="utf-8"))
+        report_path = _write_comparison_report(output_directory, comparison)
+        print(f"已导出 Markdown 报告：{report_path}")
+        print(report_path.read_text(encoding="utf-8"))
+        return 0
+
     selected = set(args.architectures)
     if selected != set(ARCHITECTURES):
         parser.error("当前同任务比较要求同时选择两个不同的现有方案。")
@@ -302,6 +416,7 @@ def main(argv: list[str] | None = None) -> int:
         "winner_note": "不按耗时自动判胜；请结合完成状态、产物正确性和任务需求判断。",
     }
     _write_json(output_directory / "comparison.json", comparison)
+    report_path = _write_comparison_report(output_directory, comparison)
 
     first_architecture, second_architecture = args.architectures
     first_stats = stats_by_architecture[first_architecture]
@@ -337,6 +452,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"两份输入摘要一致：{'是' if input_digests_equal else '否'}")
     print("模型调用：0（纯本地任务）；耗时仅供参考，不自动判优。")
     print(f"完整结果：{output_directory}")
+    print(f"Markdown 报告：{report_path}")
 
     return 0 if input_digests_equal and all(
         stats["completion_status"] == "已完成" and stats["output_correctness"] == "正确"

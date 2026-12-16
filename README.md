@@ -279,6 +279,23 @@ python -m ruff check replay_viewer scripts/compare_architectures.py scripts/smok
 
 当前无法读取该次作业日志，因此不能把推测写成日志确认的原因。本地用 Ruff `0.12.12` 执行上述检查通过，而未固定版本的较新 Ruff `0.17.7` 对同一组文件报告了 30 项 lint 诊断；这复现了版本漂移风险，但不是对原始日志的直接核实。为避免 CI 随包源上的最新 Ruff 规则漂移，检查环境固定安装 `ruff==0.12.12`。恢复检查另外通过 `scripts/smoke_comparison_ci_recovery.py` 两次实际调用现有比较 CLI，分别验证仓库脱敏样例和生成的嵌套混合文件样例；CI 会上传命令、CLI 日志、结果和 `summary.json` 作为 `comparison-ci-recovery-*` 产物。
 
+2026 年 12 月 16 日，GitHub Actions 运行 `#167`（run ID `49758633713`）在 `windows-latest` 与 `ubuntu-latest` 的 Python 3.12 作业中都失败于 `Lint architecture comparison recovery changes`；运行元数据记录的提交 SHA 为 `28fb32e99b0e42ffdac573f68fe7102fd6d3624a`。GitHub 作业日志下载接口返回 HTTP 403（`Must have admin rights to Repository`），因此无法取得或核实完整原始日志；以下失败命令来自该提交工作流 `.github/workflows/ci.yml` 中配置的 `run`，不是声称从原始日志读取：
+
+```console
+python -m ruff check scripts/compare_architectures.py scripts/smoke_comparison_ci_recovery.py tests/test_architecture_comparison.py
+```
+
+将失败 SHA 检出到独立临时工作树后，以固定的 Ruff `0.12.12` 执行上述原样命令，本地复现 `scripts/compare_architectures.py:10` 的 `F401`：`import os` 未使用（退出码 `1`）。根因是比较器不再使用该导入，但源码仍保留它；修复仅删除该无用导入，未收窄 lint 文件范围或关闭规则。修复后的同一命令通过（退出码 `0`）。这确认了源码上的可重复根因，但不替代受权限限制、无法取得的 GitHub 原始日志。
+
+本地按工作流命令 `python scripts/smoke_comparison_ci_recovery.py --output-dir "${{ runner.temp }}/comparison-ci-recovery"` 通过 `scripts/smoke_comparison_ci_recovery.py` 实际调用现有比较 CLI 两次；本轮结果保留在 `/tmp/runner-temp-rerun/comparison-ci-recovery/`：
+
+| 样例 | 输入文件 | 每种架构的分类输出 | 真实比较 CLI 结果 |
+| --- | --- | --- | --- |
+| 仓库脱敏样例 | `inventory.csv`、`meeting-notes.md`、`readme.txt` | `table/`、`markdown/`、`text/` 各 1 个文件 | 两架构均完成且正确；实测耗时分别为 573.269 ms、5.990 ms |
+| 嵌套混合文件样例 | `opaque.bin`、`批次二/fixture.csv`、`批次二/notes.md` | `other/`、`table/`、`markdown/` 各 1 个文件 | 两架构均完成且正确；实测耗时分别为 188.760 ms、71.321 ms |
+
+两次命令均退出码 `0`，每个样例有 3 个输入文件、每种架构产生 3 个输出文件；`comparison.json` 记录两架构输入摘要相同，且对应输出 SHA-256 与原输入内容一致。每个架构各有 1 次工具调用、0 次模型调用，均无错误；比较结果不按耗时自动选胜者。CLI 命令、标准输出/错误、逐架构输入副本、输出摘要和 `summary.json` 均在上述目录留存，CI 也会上传同类证据。独立验收者以 Python `3.12.3` 和 Ruff `0.12.12` 独立重跑原样 lint 命令及冒烟命令，两者退出码均为 `0`；其 `2/2` 样例、清单与 SHA-256、输入副本、输出摘要、`stats.json`、`comparison.json` 和 CLI 输出交叉核对一致，stderr 为空，未改动仓库文件。
+
 ## 并排比较架构方案
 
 Workflow Studio 提供架构方案并排比较页，可从工作台导航中的“架构方案比较”打开，也可直接访问 `http://127.0.0.1:8766/architecture-compare`。页面从本地仓库读取方案目录；在“方案一”和“方案二”中选择两个不同方案后，点击“比较方案”，即可开始比较。也可在“方案目录”中分别点击“设为方案一”和“设为方案二”；两栏都有方案后，页面会自动比较。

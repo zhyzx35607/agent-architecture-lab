@@ -616,33 +616,37 @@ python scripts/smoke-workflow-compare.py
 
 ## 检查与回放
 
-八个离线原型的冒烟检查只需要 Python 3.12 标准库，不需要第三方包或模型密钥。`run_checks.py` 还会发现并运行 Workflow Studio 测试，因此完整检查环境需要 PyYAML；CI 全集另需 pytest。可在项目虚拟环境中安装这些依赖：
+八个离线原型的冒烟检查只需要 Python 3.12 标准库，不需要第三方包或模型密钥。`run_checks.py` 还会发现并运行 Workflow Studio 测试，因此完整检查环境需要 PyYAML；CI 全集另需 pytest。以下命令把验证虚拟环境和离线结果放在系统临时目录，不会在仓库中创建 `.venv` 或结果文件。
 
 Ubuntu：
 
 ```bash
-python3.12 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r workflow_studio/requirements.txt
-python3.12 scripts/smoke_offline_demos_recovery.py
+CHECK_VENV="${TMPDIR:-/tmp}/agent-architecture-lab-checks"
+python3.12 -m venv "$CHECK_VENV"
+source "$CHECK_VENV/bin/activate"
+python -m pip install -r workflow_studio/requirements.txt pytest ruff
+python scripts/smoke_ci_architecture_recovery.py
+python scripts/smoke_offline_demos_recovery.py --output-dir "${TMPDIR:-/tmp}/offline-demos-recovery"
 python run_checks.py
-python -m pip install pytest
 python -m pytest -q
+ruff check .
 ```
 
 Windows PowerShell：
 
 ```powershell
-py -3.12 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -r workflow_studio/requirements.txt
-py -3.12 scripts/smoke_offline_demos_recovery.py
-python run_checks.py
-python -m pip install pytest
-python -m pytest -q
+$checkVenv = Join-Path $env:TEMP "agent-architecture-lab-checks"
+py -3.12 -m venv $checkVenv
+$python = Join-Path $checkVenv "Scripts\python.exe"
+& $python -m pip install -r .\workflow_studio\requirements.txt pytest ruff
+& $python scripts/smoke_ci_architecture_recovery.py
+& $python scripts/smoke_offline_demos_recovery.py --output-dir (Join-Path $env:TEMP "offline-demos-recovery")
+& $python run_checks.py
+& $python -m pytest -q
+& (Join-Path $checkVenv "Scripts\ruff.exe") check .
 ```
 
-PowerShell 若阻止激活脚本，可直接用 `.\.venv\Scripts\python.exe` 执行上述 pip 和 Python 命令。离线冒烟检查应显示 `Offline demos passed: 8/8` 并以退出码 `0` 结束。`run_checks.py` 会运行各原型的测试和离线示例、校验轨迹，运行共享 SDK、回放器、画布序列化及工具计划测试并统计源代码覆盖；测试总数必须不少于 200。可追加 `--traces ./traces` 保存生成的轨迹。该命令会更新[架构矩阵](docs/architecture-matrix.md)，运行前可先提交或保存已有修改。`python -m pytest -q` 运行 Workflow Studio 等服务端模块的全套测试。
+PowerShell 若阻止激活脚本，可直接用 `& $python` 执行上述 pip 和 Python 命令；这里的 `$python` 指向系统临时目录中的检查虚拟环境。离线冒烟检查应显示 `Offline demos passed: 8/8` 并以退出码 `0` 结束。`run_checks.py` 会运行各原型的测试和离线示例、校验轨迹，运行共享 SDK、回放器、画布序列化及工具计划测试并统计源代码覆盖；测试总数必须不少于 200。可追加 `--traces ./traces` 保存生成的轨迹。该命令会更新[架构矩阵](docs/architecture-matrix.md)，运行前可先提交或保存已有修改。`python -m pytest -q` 运行 Workflow Studio 等服务端模块的全套测试。
 
 GitHub Actions 还会执行服务端、浏览器及示例检查，包括 Workflow Studio 检查和八个离线原型的冒烟检查。
 

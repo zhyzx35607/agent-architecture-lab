@@ -13,7 +13,7 @@ from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parents[1]
 STARTER_ID = "support-ticket-triage"
-WORKFLOW_NAME = "CI 离线恢复检查副本"
+WORKFLOW_NAME = "ci-offline-recovery-copy"
 EXPECTED_CATEGORY = "technical"
 EXPECTED_PRIORITY = "high"
 
@@ -141,7 +141,7 @@ def _run_workflow(port, workflow, inputs):
     if triage.get("category") != EXPECTED_CATEGORY or triage.get("priority") != EXPECTED_PRIORITY:
         raise RuntimeError(f"Unexpected offline ticket classification: {triage}")
     summary = outputs.get("handoff_summary", "")
-    if not all(text in summary for text in ("技术支持", "高", "登录服务")):
+    if not all(text in summary for text in ("技术支持", "高", "登录后台")):
         raise RuntimeError(f"Offline workflow returned an unexpected result summary: {summary}")
     if run.get("workflow") != workflow or run.get("inputs") != inputs:
         raise RuntimeError("Run record does not preserve the selected workflow and example inputs")

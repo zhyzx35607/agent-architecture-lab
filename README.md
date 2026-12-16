@@ -296,6 +296,26 @@ python scripts/architecture_run_trends.py 01-stategraph-agent --export-csv ./sta
 bash scripts/smoke_architecture_comparison.sh
 ```
 
+### 比较两次历史运行
+
+要比较同一或不同架构在两次历史运行中的结果，可将历史目录名作为运行 ID：
+
+```console
+python scripts/architecture_run_compare.py run-1 run-2
+python scripts/architecture_run_compare.py run-1 run-2 --export-markdown ./run-comparison.md
+```
+
+默认从 `results/architecture-comparison/` 读取运行记录。也可指定其他历史根目录、只比较一个架构，并将报告导出为 Markdown：
+
+```console
+python scripts/architecture_run_compare.py run-1 run-2 \
+  --history-dir ./my-architecture-history \
+  --architecture-id 01-stategraph-agent \
+  --export-markdown ./run-comparison.md
+```
+
+每个运行 ID 对应历史根目录下包含 `comparison.json` 的目录。终端和 Markdown 报告会展示两次运行信息、架构结果、双方均有效的数值指标及“第二次 − 第一次”的差值；缺失或无效指标不会作为有效差值，只有一侧有效的指标会单独列出。该比较只报告数据，不据此自动评判或选择架构。
+
 需要在本地运行架构比较 CI 恢复冒烟入口时，可从仓库根目录执行：
 
 ```console

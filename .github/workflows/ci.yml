@@ -29,8 +29,8 @@ jobs:
         run: python -m pip install -r workflow_studio/requirements.txt
       - name: 安装 pytest 与固定版本 Ruff
         run: python -m pip install pytest ruff==0.12.12
-      - name: Lint architecture comparison and run history changes
-        run: python -m ruff check architecture_backend/run_trends.py architecture_backend/run_compare.py scripts/architecture_run_trends.py scripts/smoke_architecture_run_trends.py scripts/smoke_architecture_trend_csv.py tests/test_architecture_run_trends.py scripts/architecture_run_compare.py scripts/smoke_architecture_run_compare.py tests/test_architecture_run_compare.py scripts/compare_architectures.py scripts/smoke_comparison_ci_recovery.py scripts/smoke_comparison_report_export.py tests/test_architecture_comparison.py
+      - name: Lint architecture comparison, run history, and scorecard changes
+        run: python -m ruff check architecture_backend/run_trends.py architecture_backend/run_compare.py architecture_backend/scorecard.py scripts/architecture_run_trends.py scripts/smoke_architecture_run_trends.py scripts/smoke_architecture_trend_csv.py tests/test_architecture_run_trends.py scripts/architecture_run_compare.py scripts/smoke_architecture_run_compare.py tests/test_architecture_run_compare.py scripts/architecture_run_scorecard.py scripts/smoke_architecture_scorecard.py tests/test_architecture_run_scorecard.py scripts/compare_architectures.py scripts/smoke_comparison_ci_recovery.py scripts/smoke_comparison_report_export.py tests/test_architecture_comparison.py
       - name: Smoke test offline demo recovery
         run: python scripts/smoke_offline_demos_recovery.py --output-dir "${{ runner.temp }}/offline-demos-recovery"
       - name: Smoke test architecture comparison recovery
@@ -43,6 +43,8 @@ jobs:
         run: python scripts/smoke_architecture_trend_csv.py
       - name: Smoke test architecture run comparison
         run: python scripts/smoke_architecture_run_compare.py
+      - name: Smoke test architecture run scorecard
+        run: python scripts/smoke_architecture_scorecard.py
       - name: Run all prototype unit tests and offline demos
         run: python run_checks.py
       - name: 在仓库根目录运行 pytest 全量测试

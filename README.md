@@ -140,6 +140,7 @@ python -m workflow_studio serve --directory "C:\path\to\my-project"
 | 并排比较架构方案 | [浏览器比较页](#并排比较架构方案) | 浏览器中查看两个方案的组件、控制流程、记忆机制和工具能力 |
 | 同一任务比较两种架构 | [文件整理示例](#同一任务比较两种架构) | 两套真实架构的整理产物、正确性与调用统计 |
 | 查看架构运行趋势 | [运行历史趋势](#运行历史趋势) | 汇总历史比较中的完成率、正确率和运行指标 |
+| 检查架构运行评分卡 | [架构运行评分卡](#架构运行评分卡) | 将完成率和产物正确率与默认目标对照，并导出 Markdown |
 | 离线工单批处理 | [工作流](workflows/offline-ticket-triage.yaml)、[样例 CSV](workflow_studio/support-tickets.csv) | 每行工单的分类结果，运行方式见[CSV 批量运行](#已发布工作流与-csv-批量运行) |
 | 人工编辑通知 | [运行说明](examples/human_edit_step/README.md) | 暂停等待修改维护日期，继续后写出通知文件 |
 | 订单条件分流 | [运行说明](examples/conditional_branches/README.md) | 根据订单金额选择命中或默认路线 |
@@ -295,6 +296,17 @@ python scripts/architecture_run_trends.py 01-stategraph-agent --export-csv ./sta
 ```console
 bash scripts/smoke_architecture_comparison.sh
 ```
+
+### 架构运行评分卡
+
+评分卡读取 `results/architecture-comparison/` 中已有的 `comparison.json` 历史记录，不会重新运行架构。省略方案 ID 时汇总所有有记录的方案；也可指定一个方案，并将评分卡导出为 Markdown：
+
+```console
+python scripts/architecture_run_scorecard.py
+python scripts/architecture_run_scorecard.py 01-stategraph-agent --export-markdown ./scorecard.md
+```
+
+默认目标是完成率和产物正确率均达到 100%，两项都达标时总体判定为达标；评分卡不计算综合数值分数。终端会列出实际率、目标率、达标状态及达标记录数；文件操作调用、执行步骤、事件数、实测耗时和模型调用量会显示有效记录数及平均值、最小值和最大值，仅供参考，不参与判定。方案 ID 为 `01-stategraph-agent` 或 `02-agent-handoff-runtime`，指定的方案需在历史目录中有运行记录。若尚无历史记录，先运行上文的[同一任务比较两种架构](#同一任务比较两种架构)示例。
 
 ### 比较两次历史运行
 

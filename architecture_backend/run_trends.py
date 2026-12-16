@@ -66,6 +66,81 @@ def _status_rate(runs: list[dict[str, Any]], field: str, expected: str) -> float
     return sum(run[field] == expected for run in runs) / len(runs)
 
 
+def _parse_filter_time(value: str | datetime | None, name: str) -> datetime | None:
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        parsed = value
+    elif isinstance(value, str):
+        normalized_value = value.strip()
+        try:
+            parsed = datetime.fromisoformat(normalized_value.replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise ValueError(f"{name} must be an ISO-8601 date or datetime") from exc
+        if name == "end_time" and normalized_value == parsed.date().isoformat():
+            parsed = parsed.replace(hour=23, minute=59, second=59, microsecond=999999)
+    else:
+        raise TypeError(f"{name} must be an ISO-8601 date or datetime")
+
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
+
+
+def filter_architecture_trends(
+    summary: dict[str, Any],
+    start_time: str | datetime | None = None,
+    end_time: str | datetime | None = None,
+) -> dict[str, Any]:
+    """Filter a trend summary by inclusive ``recorded_at_utc`` bounds.
+
+    Naive timestamps are interpreted as UTC. Runs without a valid recorded
+    timestamp are excluded whenever either time bound is supplied. The input
+    summary is left unchanged, and architecture entries remain even when no
+    runs match the selected range.
+    """
+    start = _parse_filter_time(start_time, "start_time")
+    end = _parse_filter_time(end_time, "end_time")
+    if start is not None and end is not None and start > end:
+        raise ValueError("start_time must not be later than end_time")
+
+    has_bounds = start is not None or end is not None
+    filtered_architectures = []
+    for architecture in summary.get("architectures", []):
+        runs = architecture.get("runs", [])
+        if has_bounds:
+            filtered_runs = []
+            for run in runs:
+                timestamp_key = _timestamp_key(run.get("recorded_at_utc"))
+                if timestamp_key[0] != 0:
+                    continue
+                recorded_at = timestamp_key[1]
+                if start is not None and recorded_at < start:
+                    continue
+                if end is not None and recorded_at > end:
+                    continue
+                filtered_runs.append(run)
+        else:
+            filtered_runs = list(runs)
+
+        filtered_architecture = dict(architecture)
+        filtered_architecture.update({
+            "run_count": len(filtered_runs),
+            "completion_rate": _status_rate(filtered_runs, "completion_status", "已完成"),
+            "correctness_rate": _status_rate(filtered_runs, "output_correctness", "正确"),
+            "metrics": {
+                metric: _metric_summary([run.get(metric) for run in filtered_runs])
+                for metric in _METRICS
+            },
+            "runs": filtered_runs,
+        })
+        filtered_architectures.append(filtered_architecture)
+
+    filtered_summary = dict(summary)
+    filtered_summary["architectures"] = filtered_architectures
+    return filtered_summary
+
+
 def _read_comparison(path: Path) -> dict[str, Any]:
     try:
         with path.open(encoding="utf-8") as source:

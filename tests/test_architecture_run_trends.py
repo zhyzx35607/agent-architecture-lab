@@ -86,6 +86,11 @@ class ArchitectureRunTrendsTests(TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn(ARCHITECTURE_ID, result.stdout)
             self.assertIn("按时间记录", result.stdout)
+            self.assertIn(
+                "时间（UTC） | 任务 | 完成状态 | 产物正确性 | 操作调用 | 执行步骤 | "
+                "事件数 | 模型调用 | 耗时（毫秒）",
+                result.stdout,
+            )
             with output_file.open(encoding="utf-8-sig", newline="") as source:
                 reader = csv.DictReader(source)
                 headers = reader.fieldnames

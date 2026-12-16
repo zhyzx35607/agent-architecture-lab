@@ -1,0 +1,1267 @@
+commit ad9c2e8fad94ddef5f45832ad52a6984ff55da60
+Author:     zhyzx35607 <zhyzx35607@users.noreply.github.com>
+AuthorDate: Wed Dec 16 04:15:52 2026 +0000
+Commit:     zhyzx35607 <zhyzx35607@users.noreply.github.com>
+CommitDate: Wed Dec 16 04:15:52 2026 +0000
+
+    feat(continuous_business_upgrades): 并排回放同一任务的两种架构执行过程
+
+diff --git a/README.md b/README.md
+index 054fabe..3cb4b7b 100644
+--- a/README.md
++++ b/README.md
+@@ -233,7 +233,7 @@ Windows PowerShell 使用 Python Launcher 运行同一个比较器：
+ py -3.12 scripts/compare_architectures.py
+ ```
+ 
+-默认比较 `01-stategraph-agent` 与 `02-agent-handoff-runtime`，结果写入 `results/architecture-comparison/` 下按运行时间命名的新目录。要换成自己的文件，可将文件放入本地目录并指定 `--input-dir`，例如：
++默认读取仓库中的 `examples/architecture_comparison/input/`，比较 `01-stategraph-agent` 与 `02-agent-handoff-runtime`，结果写入 `results/architecture-comparison/` 下按 UTC 时间命名的新目录。要换成自己的文件，可指定本地输入目录和新的输出目录，例如：
+ 
+ ```console
+ python3 scripts/compare_architectures.py \
+@@ -247,7 +247,24 @@ PowerShell 指定输入和输出目录时使用相同的参数：
+ py -3.12 scripts/compare_architectures.py --input-dir ".\my-files" --output-dir ".\results\architecture-comparison\my-run"
+ ```
+ 
+-示例中的 `./my-files` 应替换为包含待整理文件的目录。任务会把文件按扩展名归入 `markdown`、`table`、`text` 或 `other` 目录。比较器分别保存每个方案实际收到的输入副本、整理产物和 `stats.json`，并在 `comparison.json` 中记录两份输入摘要是否一致。终端以并列表格展示两方案的产物清单、完成状态、正确性、文件操作调用次数和实测耗时；完成与正确性是不同指标，耗时只供参考，不会自动选出胜者。该任务完全离线，不调用模型或付费服务；`model_calls` 明确记录为 `0`。脱敏样例的实际运行结果保存在 `examples/architecture_comparison/sample-run/`。
++示例中的 `./my-files` 应替换为包含待整理文件的目录。程序递归读取其中的普通文件，按扩展名将 `.md`、`.csv`、`.txt` 文件归入 `markdown`、`table`、`text`，其他扩展名归入 `other`，并保留相对路径。每种架构都会获得独立的输入副本并生成整理产物，运行目录结构为
++
++```text
++results/architecture-comparison/<运行时间>/
++├── comparison.json
++├── 01-stategraph-agent/
++│   ├── input/
++│   ├── output/
++│   ├── trace.json
++│   └── stats.json
++└── 02-agent-handoff-runtime/
++    ├── input/
++    ├── output/
++    ├── trace.json
++    └── stats.json
++```
++
++`stats.json` 保存每个方案的输入和产物清单、SHA-256 摘要及运行指标。`comparison.json` 汇总两份输入摘要是否一致和两方案结果。终端以并列表格展示产物清单、完成状态、正确性、文件操作调用次数和实测耗时。完成状态与正确性是不同指标，耗时只供参考，不会自动选出胜者。此比较只在本机读写文件，不联网，也不调用模型或付费服务。原始输入目录不会被修改，但文件内容会复制到结果目录的两个 `input/` 子目录中，请将结果目录视为包含输入副本的数据。样例输入和固定运行结果分别保存在 `examples/architecture_comparison/input/` 与 `examples/architecture_comparison/sample-run/`。
+ 
+ 运行端到端冒烟检查会调用这两个真实架构入口，在 `$TMPDIR` 中生成并清理本次结果，同时核对输入摘要、文件内容、工具调用次数及非零实测耗时：
+ 
+@@ -255,6 +272,47 @@ py -3.12 scripts/compare_architectures.py --input-dir ".\my-files" --output-dir
+ bash scripts/smoke_architecture_comparison.sh
+ ```
+ 
++### 并排回放本地运行轨迹
++
++可为一次比较指定结果目录，方便随后启动回放器读取同一批结果：
++
++```console
++python3 scripts/compare_architectures.py \
++  --output-dir results/architecture-comparison/replay-demo
++```
++
++Windows PowerShell 使用 Python Launcher：
++
++```powershell
++py -3.12 scripts/compare_architectures.py --output-dir ".\results\architecture-comparison\replay-demo"
++```
++
++比较结束后，分别启动回放器并打开并排回放页：
++
++```console
++python3 -m replay_viewer \
++  --traces results/architecture-comparison/replay-demo \
++  --workspace .
++```
++
++PowerShell 可使用相同参数启动：
++
++```powershell
++py -3.12 -m replay_viewer --traces ".\results\architecture-comparison\replay-demo" --workspace .
++```
++
++访问 `http://127.0.0.1:8765/replay/compare` 后，页面会并排显示“状态图 Agent”和“Agent 交接运行时”的事件轨迹。两侧步骤进度可独立调整，逐项检查每个架构的运行事件与最终结果。对应轨迹保存在 `results/architecture-comparison/replay-demo/01-stategraph-agent/trace.json` 和 `results/architecture-comparison/replay-demo/02-agent-handoff-runtime/trace.json`；同一目录还包含 `comparison.json`、两份 `stats.json`、输入副本和输出产物。再次运行时请为 `--output-dir` 指定新的空目录。
++
++仓库中的固定样例输入是虚构内容，不含个人信息。使用两个架构入口在本机实际运行该样例后，记录的耗时为状态图 Agent `104.63 ms`、Agent 交接运行时 `6.014 ms`，数据分别见 [`01-stategraph-agent/stats.json`](examples/architecture_comparison/sample-run/01-stategraph-agent/stats.json) 和 [`02-agent-handoff-runtime/stats.json`](examples/architecture_comparison/sample-run/02-agent-handoff-runtime/stats.json)。这些数值来自一次本地运行，仅作为该样例的记录；机器、运行环境和调度差异会影响实测值，不代表线上性能，也不构成速度优劣结论。每次新运行的耗时以该次结果目录中的 `stats.json` 为准。
++
++运行完整的本地比较与并排回放冒烟检查：
++
++```console
++python3 scripts/smoke_local_run_comparison.py
++```
++
++该检查使用临时目录执行两种架构、验证两份 `trace.json` 和比较结果，再检查 `/replay/compare` 页面及轨迹 API；临时结果会在检查结束后清理。Windows PowerShell 可运行 `py -3.12 scripts/smoke_local_run_comparison.py`。验收记录见[本地架构比较验收记录](docs/local_run_comparison_acceptance.md)。
++
+ ## 并排比较架构方案
+ 
+ Workflow Studio 提供架构方案并排比较页，可从工作台导航中的“架构方案比较”打开，也可直接访问 `http://127.0.0.1:8766/architecture-compare`。页面从本地仓库读取方案目录；在“方案一”和“方案二”中选择两个不同方案后，点击“比较方案”，即可开始比较。也可在“方案目录”中分别点击“设为方案一”和“设为方案二”；两栏都有方案后，页面会自动比较。
+diff --git a/docs/local_run_comparison_acceptance.md b/docs/local_run_comparison_acceptance.md
+new file mode 100644
+index 0000000..643032e
+--- /dev/null
++++ b/docs/local_run_comparison_acceptance.md
+@@ -0,0 +1,38 @@
++# 本地架构比较与轨迹回放验收记录
++
++当前状态：待执行端到端冒烟检查。
++
++## 验收命令
++
++在仓库根目录运行：
++
++```console
++python3 scripts/smoke_local_run_comparison.py
++```
++
++Windows PowerShell 可运行：
++
++```powershell
++py -3.12 scripts/smoke_local_run_comparison.py
++```
++
++## 检查范围
++
++- 使用临时输入目录运行状态图 Agent 与 Agent 交接运行时两个入口。
++- 检查两份输入副本及整理产物，并核对比较汇总和每个架构的运行指标。
++- 检查每个架构单独生成的 `trace.json`，包括事件顺序、终端输出和与 `stats.json` 一致的指标。
++- 检查回放器的轨迹列表、轨迹读取接口和 `/replay/compare` 页面内容。
++- 确认查看轨迹不会改写比较结果文件，并在检查结束后清理临时目录。
++
++## 执行结果
++
++| 项目 | 结果 |
++| --- | --- |
++| 执行时间 | 待填写 |
++| Python 版本及操作系统 | 待填写 |
++| 命令退出码 | 待实跑 |
++| 比较结果与两份轨迹 | 待实跑 |
++| 回放页面与 API 检查 | 待实跑 |
++| 结果文件未被查看操作改写 | 待实跑 |
++
++完整检查通过后，再根据终端 JSON 输出填写本表；在实际运行前不记录通过状态或测量结果。
+diff --git a/replay_viewer/__init__.py b/replay_viewer/__init__.py
+index 92dac1a..5bba4dd 100644
+--- a/replay_viewer/__init__.py
++++ b/replay_viewer/__init__.py
+@@ -15,24 +15,70 @@ _MAX_REQUEST_BYTES = 1024 * 1024
+ 
+ def _traces(directory):
+     traces = {}
+-    for file in sorted(directory.glob("*.json")):
+-        if not file.is_file() or file.is_symlink() or file.resolve().parent != directory:
++    for file in sorted(directory.rglob("*.json")):
++        if not file.is_file() or file.is_symlink():
++            continue
++        relative_path = file.relative_to(directory)
++        ancestors = (directory.joinpath(*relative_path.parts[:index])
++                     for index in range(1, len(relative_path.parts)))
++        if any(parent.is_symlink() for parent in ancestors):
+             continue
+         try:
+-            load_trace(file)
+-        except (OSError, ValueError, RecursionError):
++            resolved = file.resolve(strict=True)
++            if not resolved.is_relative_to(directory):
++                continue
++            load_trace(resolved)
++        except (OSError, ValueError, RecursionError, RuntimeError):
+             continue
+-        traces[file.name] = file
++        traces[relative_path.as_posix()] = resolved
+     return traces
+ 
+ 
+ def _trace_file(directory, filename):
+-    if Path(filename).name != filename or not filename.endswith(".json"):
++    if not filename or "\\" in filename or not filename.endswith(".json"):
++        return None
++    parts = filename.split("/")
++    if any(part in {"", ".", ".."} for part in parts):
+         return None
+-    file = directory / filename
+-    if not file.is_file() or file.is_symlink() or file.resolve().parent != directory:
++    file = directory.joinpath(*parts)
++    ancestors = (directory.joinpath(*parts[:index]) for index in range(1, len(parts)))
++    try:
++        if (any(parent.is_symlink() for parent in ancestors) or file.is_symlink()
++                or not file.is_file()):
++            return None
++        resolved = file.resolve(strict=True)
++    except (OSError, RuntimeError, ValueError):
+         return None
+-    return file
++    return resolved if resolved.is_relative_to(directory) else None
++
++
++def _comparison_runs(directory):
++    runs = []
++    for trace_name, trace_file in _traces(directory).items():
++        try:
++            trace = load_trace(trace_file)
++        except (OSError, ValueError, RecursionError):
++            continue
++
++        stats = {}
++        stats_file = trace_file.with_name("stats.json")
++        if not stats_file.is_symlink() and stats_file.is_file():
++            try:
++                recorded_stats = json.loads(stats_file.read_text(encoding="utf-8"))
++            except (OSError, UnicodeError, ValueError, RecursionError):
++                recorded_stats = None
++            if isinstance(recorded_stats, dict):
++                stats = recorded_stats
++
++        trace_path = Path(trace_name)
++        run_name = trace_path.parent.as_posix() if trace_path.parent != Path(".") else trace_path.stem
++        runs.append({
++            "name": run_name,
++            "architecture": trace["architecture"],
++            "trace": trace_name,
++            "stats": stats,
++        })
++    return runs
+ 
+ 
+ def make_server(directory, port=8765, workspace=None):
+@@ -58,6 +104,8 @@ def make_server(directory, port=8765, workspace=None):
+                 self._send(200, "text/html; charset=utf-8", _comparison_page())
+             elif route == "/replay":
+                 self._send(200, "text/html; charset=utf-8", _HTML.read_bytes())
++            elif route == "/replay/compare":
++                self._send(200, "text/html; charset=utf-8", _HTML.read_bytes())
+             elif route == "/api/comparison/personas":
+                 try:
+                     from agent_architecture_lab.agent_comparison.core import load_personas
+@@ -96,6 +144,8 @@ def make_server(directory, port=8765, workspace=None):
+                     self._json(200, {"path": relative_path, "source": source})
+             elif route == "/api/traces":
+                 self._json(200, list(_traces(directory)))
++            elif route == "/api/comparison/runs":
++                self._json(200, _comparison_runs(directory))
+             elif route.startswith("/api/traces/"):
+                 filename = unquote(route.removeprefix("/api/traces/"))
+                 file = _trace_file(directory, filename)
+diff --git a/replay_viewer/index.html b/replay_viewer/index.html
+index 58714e0..e9ae8e0 100644
+--- a/replay_viewer/index.html
++++ b/replay_viewer/index.html
+@@ -23,8 +23,33 @@ svg text{font:13px system-ui;fill:#1b2927} pre{white-space:pre-wrap;overflow-wra
+ #studio-launch a:focus-visible{outline:3px solid #307f6f;outline-offset:2px}
+ @media(max-width:670px){#layout{grid-template-columns:1fr} #events{max-height:12rem}}
+ @media(max-width:520px){#studio-launch{align-items:flex-start;flex-direction:column}}
++#comparison-view{max-width:1600px;margin:auto;padding:clamp(16px,3vw,38px)}
++.compare-heading{margin-bottom:16px}.compare-heading h1{margin-bottom:8px}.compare-heading p{max-width:75ch;margin:0;color:#41554e}
++.compare-lanes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
++.compare-lane{min-width:0;padding:16px;background:#fff;border:1px solid #c6d3ce;border-radius:12px}
++.lane-header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:12px}
++.lane-header h2{margin:0 0 3px}.lane-header code{font-size:.82rem;color:#52675f}
++.lane-header label{display:grid;gap:4px;min-width:42%;font-size:.9rem}
++.lane-header select{min-width:0;max-width:100%;font:inherit;color:inherit;border:1px solid #a9bcb4;background:#f8fbf9;border-radius:6px;padding:7px}
++.lane-controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:12px;padding:10px;background:#f0f5f2;border-radius:8px}
++.lane-controls button{color:inherit;border:1px solid #a9bcb4;background:#fff;border-radius:6px;padding:6px 9px}
++.lane-controls input{max-width:150px;accent-color:#247864}.lane-controls output{font-variant-numeric:tabular-nums;color:#52675f}
++.lane-grid{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:12px;align-items:start}
++.timeline-panel,.event-details>section{min-width:0;padding:12px;border:1px solid #d7e1dc;border-radius:8px}
++.timeline-panel h3,.event-details h3{margin:0 0 8px;font-size:1rem}
++.event-timeline{max-height:34rem;overflow:auto;margin:0;padding:0 0 0 1.7rem}
++.event-timeline li{padding:2px 0}.event-timeline button{width:100%;display:flex;gap:8px;align-items:baseline;text-align:left;border:0;border-radius:5px;background:transparent;color:inherit;padding:5px}
++.event-timeline button:hover{background:#f0f5f2}.event-timeline button[aria-current="step"]{background:#c6ebdc;font-weight:650}
++.event-sequence{flex:none;color:#60756c;font:12px ui-monospace,monospace}.event-details{display:grid;gap:10px;min-width:0}
++.event-details h4{margin:0 0 6px;font-size:.95rem}.event-details pre{max-height:15rem;overflow:auto;margin:0;padding:8px;background:#f5f8f6;border-radius:5px}
++.metrics{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 10px;margin:0}
++.metrics dt{color:#52675f}.metrics dd{margin:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
++#compare-status:empty{display:none}
++@media(max-width:1000px){.compare-lanes{grid-template-columns:1fr}.compare-lane{max-width:none}}
++@media(max-width:600px){.lane-header{flex-direction:column}.lane-header label{width:100%}.lane-grid{grid-template-columns:1fr}.event-timeline{max-height:16rem}}
+ </style>
+ <main>
++<div id="single-view">
+ <h1>Agent Architecture Lab Replay</h1>
+ <section id="studio-launch" aria-labelledby="studio-title">
+ <div>
+@@ -50,6 +75,54 @@ svg text{font:13px system-ui;fill:#1b2927} pre{white-space:pre-wrap;overflow-wra
+ <details id="details"><summary>Event data</summary><pre id="data"></pre></details>
+ </section>
+ </div>
++</div>
++<section id="comparison-view" lang="zh-CN" aria-labelledby="comparison-title" hidden>
++<header class="compare-heading">
++<h1 id="comparison-title">架构运行轨迹比较</h1>
++<p>两侧轨迹按各自的事件序号推进，步骤并非一一对应。请分别选择运行记录，并独立查看每个架构的事件、最终输出和记录指标。</p>
++</header>
++<p id="compare-status" role="status"></p>
++<div class="compare-lanes">
++<article class="compare-lane" aria-labelledby="stategraph-title">
++<header class="lane-header">
++<div><h2 id="stategraph-title">状态图 Agent</h2><code>01-stategraph-agent</code></div>
++<label>运行记录<select id="stategraph-run" aria-label="选择状态图 Agent 运行记录"></select></label>
++</header>
++<div class="lane-controls" aria-label="状态图 Agent 步骤控制">
++<button id="stategraph-previous" disabled>上一步</button><button id="stategraph-play" disabled>播放</button><button id="stategraph-next" disabled>下一步</button>
++<label>步骤 <input type="range" id="stategraph-step" min="1" max="1" value="1" disabled></label>
++<output id="stategraph-count" aria-live="polite"></output>
++</div>
++<div class="lane-grid">
++<section class="timeline-panel"><h3>事件时间线</h3><ol id="stategraph-events" class="event-timeline"></ol></section>
++<div class="event-details">
++<section><h3>当前事件</h3><h4 id="stategraph-event-title">选择运行记录</h4><pre id="stategraph-event-data"></pre></section>
++<section><h3>本次最终输出</h3><pre id="stategraph-output"></pre></section>
++<section><h3>记录指标</h3><dl id="stategraph-metrics" class="metrics"></dl></section>
++</div>
++</div>
++</article>
++<article class="compare-lane" aria-labelledby="handoff-title">
++<header class="lane-header">
++<div><h2 id="handoff-title">Agent 交接运行时</h2><code>02-agent-handoff-runtime</code></div>
++<label>运行记录<select id="handoff-run" aria-label="选择 Agent 交接运行时运行记录"></select></label>
++</header>
++<div class="lane-controls" aria-label="Agent 交接运行时步骤控制">
++<button id="handoff-previous" disabled>上一步</button><button id="handoff-play" disabled>播放</button><button id="handoff-next" disabled>下一步</button>
++<label>步骤 <input type="range" id="handoff-step" min="1" max="1" value="1" disabled></label>
++<output id="handoff-count" aria-live="polite"></output>
++</div>
++<div class="lane-grid">
++<section class="timeline-panel"><h3>事件时间线</h3><ol id="handoff-events" class="event-timeline"></ol></section>
++<div class="event-details">
++<section><h3>当前事件</h3><h4 id="handoff-event-title">选择运行记录</h4><pre id="handoff-event-data"></pre></section>
++<section><h3>本次最终输出</h3><pre id="handoff-output"></pre></section>
++<section><h3>记录指标</h3><dl id="handoff-metrics" class="metrics"></dl></section>
++</div>
++</div>
++</article>
++</div>
++</section>
+ </main>
+ <script>
+ "use strict";
+@@ -206,31 +279,225 @@ async function select(load) {
+     if (token === generation) get("status").textContent = "Could not load a valid trace.";
+   }
+ }
+-get("previous").onclick = () => { stop(); show(index - 1); };
+-get("next").onclick = () => { stop(); show(index + 1); };
+-get("step").oninput = () => { stop(); show(Number(get("step").value) - 1); };
+-get("play").onclick = () => {
+-  if (timer !== null) return stop();
+-  if (index === events.length - 1) show(0);
+-  get("play").textContent = "Pause";
+-  timer = setInterval(() => {
+-    show(index + 1);
+-    if (index === events.length - 1) stop();
+-  }, 650);
+-};
+-get("trace").onchange = event => {
+-  const name = event.target.value;
+-  if (name) select(async () => (await fetch("/api/traces/" + encodeURIComponent(name))).json());
+-};
+-get("upload").onchange = event => {
+-  const file = event.target.files[0];
+-  if (file) select(async () => {
+-    if (file.size > 4 * 1024 * 1024) throw new Error("Trace too large");
+-    return JSON.parse(await file.text());
+-  });
+-};
+-fetch("/api/traces").then(response => response.json()).then(names => {
+-  for (const name of names) get("trace").append(new Option(name, name));
+-}).catch(() => { get("status").textContent = "Local trace listing unavailable. Open a JSON file to continue."; });
++function initializeReplay() {
++  get("previous").onclick = () => { stop(); show(index - 1); };
++  get("next").onclick = () => { stop(); show(index + 1); };
++  get("step").oninput = () => { stop(); show(Number(get("step").value) - 1); };
++  get("play").onclick = () => {
++    if (timer !== null) return stop();
++    if (index === events.length - 1) show(0);
++    get("play").textContent = "Pause";
++    timer = setInterval(() => {
++      show(index + 1);
++      if (index === events.length - 1) stop();
++    }, 650);
++  };
++  get("trace").onchange = event => {
++    const name = event.target.value;
++    if (name) select(async () => (await fetch("/api/traces/" + name.split("/").map(encodeURIComponent).join("/"))).json());
++  };
++  get("upload").onchange = event => {
++    const file = event.target.files[0];
++    if (file) select(async () => {
++      if (file.size > 4 * 1024 * 1024) throw new Error("Trace too large");
++      return JSON.parse(await file.text());
++    });
++  };
++  fetch("/api/traces").then(response => response.json()).then(names => {
++    for (const name of names) get("trace").append(new Option(name, name));
++  }).catch(() => { get("status").textContent = "Local trace listing unavailable. Open a JSON file to continue."; });
++}
++
++const metricLabels = [
++  ["completion_status", "完成状态"],
++  ["output_correctness", "输出正确性"],
++  ["tool_calls", "工具调用"],
++  ["execution_steps", "执行步骤"],
++  ["event_count", "事件数量"],
++  ["elapsed_ms", "记录耗时"],
++  ["model_calls", "模型调用"],
++];
++
++function displayValue(value) {
++  if (typeof value === "string") return value;
++  if (value === undefined) return "无记录";
++  return JSON.stringify(value, null, 2);
++}
++
++function finalOutput(trace) {
++  for (let i = trace.events.length - 1; i >= 0; i--) {
++    const data = trace.events[i].data;
++    if (!data || typeof data !== "object") continue;
++    if ("final_output" in data) return data.final_output;
++    if ("output" in data) return data.output;
++  }
++  return trace.events[trace.events.length - 1].data ?? {};
++}
++
++function createLane(key, architecture) {
++  const lane = {
++    key,
++    architecture,
++    selector: get(key + "-run"),
++    trace: null,
++    stats: {},
++    runs: [],
++    index: 0,
++    timer: null,
++    generation: 0,
++  };
++  get(key + "-previous").onclick = () => { stopLane(lane); showLane(lane, lane.index - 1); };
++  get(key + "-next").onclick = () => { stopLane(lane); showLane(lane, lane.index + 1); };
++  get(key + "-step").oninput = () => { stopLane(lane); showLane(lane, Number(get(key + "-step").value) - 1); };
++  get(key + "-play").onclick = () => {
++    if (lane.timer !== null) return stopLane(lane);
++    if (lane.index === lane.trace.events.length - 1) showLane(lane, 0);
++    get(key + "-play").textContent = "暂停";
++    lane.timer = setInterval(() => {
++      showLane(lane, lane.index + 1);
++      if (lane.index === lane.trace.events.length - 1) stopLane(lane);
++    }, 650);
++  };
++  lane.selector.onchange = () => loadLane(lane);
++  return lane;
++}
++
++function stopLane(lane) {
++  clearInterval(lane.timer);
++  lane.timer = null;
++  get(lane.key + "-play").textContent = "播放";
++}
++
++function resetLane(lane, message) {
++  lane.trace = null;
++  lane.stats = {};
++  get(lane.key + "-events").replaceChildren();
++  get(lane.key + "-event-title").textContent = message;
++  get(lane.key + "-event-data").textContent = "";
++  get(lane.key + "-output").textContent = "";
++  get(lane.key + "-metrics").replaceChildren();
++  get(lane.key + "-step").value = 1;
++  get(lane.key + "-step").max = 1;
++  get(lane.key + "-step").disabled = true;
++  get(lane.key + "-play").disabled = true;
++  get(lane.key + "-count").textContent = "";
++  get(lane.key + "-previous").disabled = true;
++  get(lane.key + "-next").disabled = true;
++}
++
++function renderMetrics(lane) {
++  const list = get(lane.key + "-metrics");
++  list.replaceChildren();
++  for (const [key, title] of metricLabels) {
++    if (!(key in lane.stats)) continue;
++    const term = document.createElement("dt");
++    term.textContent = title;
++    const description = document.createElement("dd");
++    description.textContent = key === "elapsed_ms"
++      ? displayValue(lane.stats[key]) + " ms"
++      : displayValue(lane.stats[key]);
++    list.append(term, description);
++  }
++}
++
++function renderTimeline(lane) {
++  const list = get(lane.key + "-events");
++  list.replaceChildren(...lane.trace.events.map((item, index) => {
++    const entry = document.createElement("li");
++    const button = document.createElement("button");
++    button.type = "button";
++    const sequence = document.createElement("span");
++    sequence.className = "event-sequence";
++    sequence.textContent = String(item.sequence).padStart(2, "0");
++    const label = document.createElement("span");
++    label.textContent = item.label;
++    button.append(sequence, label);
++    button.onclick = () => { stopLane(lane); showLane(lane, index); };
++    entry.append(button);
++    return entry;
++  }));
++}
++
++function showLane(lane, position) {
++  if (!lane.trace) return;
++  lane.index = Math.max(0, Math.min(position, lane.trace.events.length - 1));
++  const item = lane.trace.events[lane.index];
++  get(lane.key + "-step").value = lane.index + 1;
++  get(lane.key + "-count").textContent = (lane.index + 1) + " / " + lane.trace.events.length;
++  get(lane.key + "-previous").disabled = lane.index === 0;
++  get(lane.key + "-next").disabled = lane.index === lane.trace.events.length - 1;
++  get(lane.key + "-event-title").textContent = item.label;
++  get(lane.key + "-event-data").textContent = JSON.stringify(item.data ?? {}, null, 2);
++  get(lane.key + "-events").querySelector("[aria-current='step']")?.removeAttribute("aria-current");
++  get(lane.key + "-events").children[lane.index].firstChild.setAttribute("aria-current", "step");
++}
++
++async function loadLane(lane) {
++  const run = lane.runs.find(entry => entry.trace === lane.selector.value);
++  stopLane(lane);
++  const token = ++lane.generation;
++  if (!run) {
++    resetLane(lane, "没有可用运行记录");
++    return;
++  }
++  resetLane(lane, "正在加载轨迹…");
++  try {
++    const path = run.trace.split("/").map(encodeURIComponent).join("/");
++    const response = await fetch("/api/traces/" + path);
++    if (!response.ok) throw new Error("Trace request failed");
++    const trace = await response.json();
++    if (token !== lane.generation) return;
++    if (!valid(trace) || trace.architecture !== lane.architecture) throw new Error("Invalid trace");
++    lane.trace = trace;
++    lane.stats = run.stats && typeof run.stats === "object" && !Array.isArray(run.stats) ? run.stats : {};
++    get(lane.key + "-step").max = trace.events.length;
++    get(lane.key + "-step").disabled = false;
++    get(lane.key + "-play").disabled = false;
++    get(lane.key + "-output").textContent = displayValue(finalOutput(trace));
++    renderMetrics(lane);
++    renderTimeline(lane);
++    showLane(lane, 0);
++  } catch {
++    if (token !== lane.generation) return;
++    resetLane(lane, "无法加载有效轨迹");
++  }
++}
++
++async function initializeComparison() {
++  get("single-view").hidden = true;
++  get("comparison-view").hidden = false;
++  const lanes = [
++    createLane("stategraph", kinds[0]),
++    createLane("handoff", kinds[1]),
++  ];
++  try {
++    const response = await fetch("/api/comparison/runs");
++    if (!response.ok) throw new Error("Run listing request failed");
++    const runs = await response.json();
++    if (!Array.isArray(runs)) throw new Error("Invalid run listing");
++    for (const lane of lanes) {
++      lane.runs = runs.filter(run => run && run.architecture === lane.architecture
++        && typeof run.trace === "string");
++      if (!lane.runs.length) {
++        lane.selector.append(new Option("没有可用运行记录", ""));
++        lane.selector.disabled = true;
++        get(lane.key + "-event-title").textContent = "没有可用运行记录";
++        continue;
++      }
++      for (const run of lane.runs) {
++        lane.selector.append(new Option(String(run.name || run.trace), run.trace));
++      }
++    }
++    await Promise.all(lanes.map(loadLane));
++    if (lanes.every(lane => !lane.runs.length)) {
++      get("compare-status").textContent = "未找到可比较的架构运行轨迹。";
++    }
++  } catch {
++    get("compare-status").textContent = "无法读取本地比较记录。请检查轨迹目录后重新加载页面。";
++  }
++}
++
++if (window.location.pathname === "/replay/compare") initializeComparison();
++else initializeReplay();
+ </script>
+ </html>
+diff --git a/scripts/compare_architectures.py b/scripts/compare_architectures.py
+index cee6225..0d71536 100755
+--- a/scripts/compare_architectures.py
++++ b/scripts/compare_architectures.py
+@@ -15,6 +15,12 @@ import time
+ 
+ 
+ ROOT = Path(__file__).resolve().parents[1]
++if str(ROOT) not in sys.path:
++    sys.path.insert(0, str(ROOT))
++
++from shared_sdk.trace import write_trace
++
++
+ ARCHITECTURES = {
+     "01-stategraph-agent": {
+         "display_name": "状态图 Agent",
+@@ -119,15 +125,31 @@ def _run_stategraph(input_directory: Path, output_directory: Path) -> dict[str,
+ 
+     graph = StateGraph()
+     graph.add_node("整理文件", organize)
+-    result = graph.invoke({
+-        "input_directory": str(input_directory),
+-        "output_directory": str(output_directory),
+-    })
++    try:
++        result = graph.invoke({
++            "input_directory": str(input_directory),
++            "output_directory": str(output_directory),
++        })
++    except Exception as exc:
++        events = graph.events
++        return {
++            "completed": False,
++            "tool_calls": tool_calls,
++            "execution_steps": sum(event["type"] == "node" for event in events),
++            "event_count": len(events),
++            "native_events": events,
++            "final_output": None,
++            "error_type": type(exc).__name__,
++        }
++    events = result.events
+     return {
+         "completed": result.status == "completed",
+         "tool_calls": tool_calls,
+         "execution_steps": result.steps,
+-        "event_count": len(result.events),
++        "event_count": len(events),
++        "native_events": events,
++        "final_output": result.state,
++        "error_type": None,
+     }
+ 
+ 
+@@ -149,28 +171,68 @@ def _run_handoff_runtime(input_directory: Path, output_directory: Path) -> dict[
+             Path(input_directory), Path(output_directory),
+         ),
+     ))
+-    runtime.run_plan("organizer", [
+-        {
+-            "kind": "tool",
+-            "name": "organize_files",
+-            "args": {
+-                "input_directory": str(input_directory),
+-                "output_directory": str(output_directory),
++    try:
++        results = runtime.run_plan("organizer", [
++            {
++                "kind": "tool",
++                "name": "organize_files",
++                "args": {
++                    "input_directory": str(input_directory),
++                    "output_directory": str(output_directory),
++                },
+             },
+-        },
+-        {"kind": "handoff", "target": "reviewer", "task": "检查文件整理结果"},
+-    ])
++            {"kind": "handoff", "target": "reviewer", "task": "检查文件整理结果"},
++        ])
++    except Exception as exc:
++        events = runtime.log.entries
++        return {
++            "completed": False,
++            "tool_calls": runtime.calls,
++            "execution_steps": sum(
++                entry["action"] in {"tool_call", "handoff"}
++                for entry in events
++            ),
++            "event_count": len(events),
++            "native_events": events,
++            "final_output": None,
++            "error_type": type(exc).__name__,
++        }
++    events = runtime.log.entries
+     return {
+         "completed": True,
+         "tool_calls": runtime.calls,
+         "execution_steps": sum(
+             entry["action"] in {"tool_call", "handoff"}
+-            for entry in runtime.log.entries
++            for entry in events
+         ),
+-        "event_count": len(runtime.log.entries),
++        "event_count": len(events),
++        "native_events": events,
++        "final_output": results,
++        "error_type": None,
+     }
+ 
+ 
++def _trace_events(architecture: str, native_events: list[dict[str, object]]) -> list[dict[str, object]]:
++    events = []
++    for event in native_events:
++        if architecture == "01-stategraph-agent":
++            kind = str(event["type"])
++            node = event.get("node")
++            label = f"{kind}: {node}" if node else kind
++        else:
++            kind = str(event["action"])
++            label = " · ".join(
++                str(value) for value in (event.get("actor"), kind, event.get("outcome"))
++                if value
++            )
++        events.append({
++            "kind": kind,
++            "label": label,
++            "data": {"native_event": event},
++        })
++    return events
++
++
+ def _write_json(path: Path, payload: dict[str, object]) -> None:
+     path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+ 
+@@ -189,7 +251,15 @@ def _run_one(architecture: str, input_directory: Path, run_directory: Path) -> d
+     input_manifest = _input_manifest(input_snapshot)
+     started_at = datetime.now(timezone.utc).isoformat()
+     started_ns = time.perf_counter_ns()
+-    execution = {"completed": False, "tool_calls": 0, "execution_steps": 0, "event_count": 0}
++    execution = {
++        "completed": False,
++        "tool_calls": 0,
++        "execution_steps": 0,
++        "event_count": 0,
++        "native_events": [],
++        "final_output": None,
++        "error_type": None,
++    }
+     error_type = None
+     try:
+         if architecture == "01-stategraph-agent":
+@@ -198,6 +268,8 @@ def _run_one(architecture: str, input_directory: Path, run_directory: Path) -> d
+             execution = _run_handoff_runtime(input_snapshot, output_directory)
+     except Exception as exc:
+         error_type = type(exc).__name__
++    if error_type is None:
++        error_type = execution["error_type"]
+     elapsed_ms = (time.perf_counter_ns() - started_ns) / 1_000_000
+     correct, output_manifest = _verify_outputs(input_snapshot, output_directory)
+     stats = {
+@@ -218,6 +290,26 @@ def _run_one(architecture: str, input_directory: Path, run_directory: Path) -> d
+         "error_type": error_type,
+     }
+     _write_json(run_directory / "stats.json", stats)
++    native_events = execution["native_events"]
++    if native_events:
++        trace_events = _trace_events(architecture, native_events)
++        trace_events[-1]["data"].update({
++            "final_output": execution["final_output"],
++            "output_files": output_manifest,
++            "metrics": {
++                key: stats[key]
++                for key in (
++                    "completion_status",
++                    "output_correctness",
++                    "tool_calls",
++                    "execution_steps",
++                    "event_count",
++                    "elapsed_ms",
++                    "model_calls",
++                )
++            },
++        })
++        write_trace(run_directory / "trace.json", architecture, trace_events)
+     return stats
+ 
+ 
+diff --git a/scripts/smoke_local_run_comparison.py b/scripts/smoke_local_run_comparison.py
+new file mode 100644
+index 0000000..8120310
+--- /dev/null
++++ b/scripts/smoke_local_run_comparison.py
+@@ -0,0 +1,365 @@
++#!/usr/bin/env python3
++"""Run the local architecture comparison and verify its replay comparison entry."""
++
++from __future__ import annotations
++
++from http.client import HTTPConnection
++import hashlib
++import json
++import os
++from pathlib import Path
++from queue import Empty, Queue
++import re
++import subprocess
++import sys
++from tempfile import TemporaryDirectory
++from threading import Thread
++from time import monotonic
++from urllib.parse import quote
++
++
++ROOT = Path(__file__).resolve().parents[1]
++COMPARATOR = ROOT / "scripts" / "compare_architectures.py"
++ARCHITECTURES = ("01-stategraph-agent", "02-agent-handoff-runtime")
++METRIC_KEYS = (
++    "completion_status",
++    "output_correctness",
++    "tool_calls",
++    "execution_steps",
++    "event_count",
++    "elapsed_ms",
++    "model_calls",
++)
++
++
++def _request(port: int, path: str) -> tuple[int, bytes]:
++    connection = HTTPConnection("127.0.0.1", port, timeout=10)
++    try:
++        connection.request("GET", path)
++        response = connection.getresponse()
++        return response.status, response.read()
++    finally:
++        connection.close()
++
++
++def _start_viewer(directory: Path) -> tuple[subprocess.Popen[str], int]:
++    process = subprocess.Popen(
++        [
++            sys.executable,
++            "-m",
++            "replay_viewer",
++            "--traces",
++            str(directory),
++            "--port",
++            "0",
++        ],
++        cwd=ROOT,
++        stdout=subprocess.PIPE,
++        stderr=subprocess.STDOUT,
++        text=True,
++        encoding="utf-8",
++        bufsize=1,
++    )
++    assert process.stdout is not None
++    lines: Queue[str | None] = Queue()
++
++    def collect_output() -> None:
++        assert process.stdout is not None
++        for line in process.stdout:
++            lines.put(line)
++        lines.put(None)
++
++    Thread(target=collect_output, daemon=True).start()
++    deadline = monotonic() + 10
++    output: list[str] = []
++    try:
++        while monotonic() < deadline:
++            try:
++                line = lines.get(timeout=min(0.1, deadline - monotonic()))
++            except Empty:
++                if process.poll() is not None:
++                    raise RuntimeError("Replay viewer exited before announcing its address: " + "".join(output))
++                continue
++            if line is None:
++                break
++            output.append(line)
++            match = re.search(r"Replay viewer at http://127\.0\.0\.1:(\d+)/", line)
++            if match:
++                return process, int(match.group(1))
++        raise RuntimeError("Replay viewer did not announce its address: " + "".join(output))
++    except Exception:
++        _stop_viewer(process)
++        raise
++
++
++def _stop_viewer(process: subprocess.Popen[str]) -> None:
++    if process.poll() is not None:
++        return
++    process.terminate()
++    try:
++        process.wait(timeout=5)
++    except subprocess.TimeoutExpired:
++        process.kill()
++        process.wait()
++
++
++def _json_request(port: int, path: str) -> object:
++    status, body = _request(port, path)
++    if status != 200:
++        raise RuntimeError(f"GET {path} returned HTTP {status}: {body.decode('utf-8', errors='replace')}")
++    try:
++        return json.loads(body)
++    except json.JSONDecodeError as error:
++        raise RuntimeError(f"GET {path} did not return valid JSON") from error
++
++
++def _snapshot(directory: Path) -> dict[str, str]:
++    return {
++        path.relative_to(directory).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
++        for path in sorted(directory.rglob("*"))
++        if path.is_file() and not path.is_symlink()
++    }
++
++
++def _trace_names(listing: object) -> list[str]:
++    if isinstance(listing, dict):
++        listing = listing.get("traces")
++    if not isinstance(listing, list):
++        raise RuntimeError("Trace listing is not an array")
++    names = []
++    for entry in listing:
++        if isinstance(entry, str):
++            names.append(entry)
++        elif isinstance(entry, dict) and isinstance(entry.get("name"), str):
++            names.append(entry["name"])
++        else:
++            raise RuntimeError("Trace listing contains an entry without a trace name")
++    return names
++
++
++def _strings(value: object) -> set[str]:
++    if isinstance(value, str):
++        return {value}
++    if isinstance(value, dict):
++        return {item for nested in value.values() for item in _strings(nested)}
++    if isinstance(value, list):
++        return {item for nested in value for item in _strings(nested)}
++    return set()
++
++
++def _verify_trace(architecture: str, trace: object, stats: object) -> int:
++    if not isinstance(trace, dict) or not isinstance(stats, dict):
++        raise RuntimeError(f"Trace and stats for {architecture} must be JSON objects")
++    if trace.get("version") != 1 or trace.get("architecture") != architecture:
++        raise RuntimeError(f"Trace envelope does not identify {architecture}")
++    events = trace.get("events")
++    if not isinstance(events, list) or not events:
++        raise RuntimeError(f"Trace for {architecture} has no events")
++    if [event.get("sequence") for event in events if isinstance(event, dict)] != list(range(1, len(events) + 1)):
++        raise RuntimeError(f"Trace for {architecture} does not have its own ordered sequence")
++
++    terminal = events[-1]
++    if not isinstance(terminal, dict) or not isinstance(terminal.get("data"), dict):
++        raise RuntimeError(f"Trace for {architecture} has no terminal record data")
++    data = terminal["data"]
++    metrics = data.get("metrics")
++    if not isinstance(metrics, dict):
++        raise RuntimeError(f"Terminal record for {architecture} omitted recorded metrics")
++    for key in METRIC_KEYS:
++        if key not in stats or metrics.get(key) != stats[key]:
++            raise RuntimeError(f"Trace metric {key} for {architecture} did not match stats.json")
++
++    final_output = data.get("final_output", data.get("output"))
++    output_files = stats.get("output_files")
++    if final_output is None or not isinstance(output_files, list):
++        raise RuntimeError(f"Terminal record for {architecture} omitted its final output")
++    output_paths = {entry.get("path") for entry in output_files if isinstance(entry, dict)}
++    if not output_paths or not output_paths.issubset(_strings(final_output)):
++        raise RuntimeError(f"Final output record for {architecture} did not contain the recorded output paths")
++    return len(events)
++
++
++def _create_inputs(directory: Path) -> dict[str, bytes]:
++    files = {
++        "batch/records.csv": b"kind,value\nfixture,17\n",
++        "batch/summary.md": "# Synthetic smoke fixture\nlocal replay verification\n".encode("utf-8"),
++        "notes/readme.txt": b"Synthetic input for the local run comparison smoke check.\n",
++        "opaque/sample.bin": b"fixture\x00payload\xff",
++    }
++    for relative_path, contents in files.items():
++        path = directory / relative_path
++        path.parent.mkdir(parents=True, exist_ok=True)
++        path.write_bytes(contents)
++    return files
++
++
++def _run_comparator(input_directory: Path, output_directory: Path, scratch: Path) -> None:
++    result = subprocess.run(
++        [
++            sys.executable,
++            str(COMPARATOR),
++            "--task",
++            "local-file-sort",
++            "--architectures",
++            *ARCHITECTURES,
++            "--input-dir",
++            str(input_directory),
++            "--output-dir",
++            str(output_directory),
++        ],
++        cwd=ROOT,
++        env={**os.environ, "PYTHONUTF8": "1"},
++        capture_output=True,
++        text=True,
++        encoding="utf-8",
++        timeout=45,
++    )
++    if result.returncode != 0:
++        details = (result.stdout + result.stderr).replace(str(scratch), "<TMPDIR>")
++        raise RuntimeError("Architecture comparator failed:\n" + details)
++
++
++def _verify_results(output_directory: Path, source_files: dict[str, bytes]) -> dict[str, dict[str, object]]:
++    comparison = json.loads((output_directory / "comparison.json").read_text(encoding="utf-8"))
++    if comparison.get("architectures") != list(ARCHITECTURES):
++        raise RuntimeError("comparison.json did not record the two expected architectures")
++    if comparison.get("input_digests_equal") is not True or comparison.get("winner") is not None:
++        raise RuntimeError("comparison.json did not preserve equal inputs and neutral winner status")
++
++    expected_outputs = {
++        "table/batch/records.csv": source_files["batch/records.csv"],
++        "markdown/batch/summary.md": source_files["batch/summary.md"],
++        "text/notes/readme.txt": source_files["notes/readme.txt"],
++        "other/opaque/sample.bin": source_files["opaque/sample.bin"],
++    }
++    records = {}
++    for architecture in ARCHITECTURES:
++        run_directory = output_directory / architecture
++        stats = json.loads((run_directory / "stats.json").read_text(encoding="utf-8"))
++        trace_path = run_directory / "trace.json"
++        trace = json.loads(trace_path.read_text(encoding="utf-8"))
++        if comparison.get("results", {}).get(architecture) != stats:
++            raise RuntimeError(f"comparison.json did not preserve the recorded stats for {architecture}")
++        if stats.get("architecture") != architecture:
++            raise RuntimeError(f"stats.json did not identify {architecture}")
++        if stats.get("completion_status") != "已完成" or stats.get("output_correctness") != "正确":
++            raise RuntimeError(f"The real local task did not complete correctly for {architecture}")
++        if not isinstance(stats.get("elapsed_ms"), (int, float)) or stats["elapsed_ms"] <= 0:
++            raise RuntimeError(f"Measured elapsed time is missing for {architecture}")
++        if {entry.get("path") for entry in stats.get("output_files", [])} != set(expected_outputs):
++            raise RuntimeError(f"Recorded output manifest is incomplete for {architecture}")
++        for relative_path, expected_contents in expected_outputs.items():
++            actual_contents = (run_directory / "output" / relative_path).read_bytes()
++            if actual_contents != expected_contents:
++                raise RuntimeError(f"Actual output differed from its input for {architecture}: {relative_path}")
++        event_count = _verify_trace(architecture, trace, stats)
++        records[architecture] = {"stats": stats, "trace": trace, "event_count": event_count}
++    return records
++
++
++def _verify_viewer(output_directory: Path, records: dict[str, dict[str, object]]) -> dict[str, object]:
++    process, port = _start_viewer(output_directory)
++    try:
++        before_requests = _snapshot(output_directory)
++        status, page = _request(port, "/replay/compare")
++        if status != 200:
++            raise RuntimeError(f"GET /replay/compare returned HTTP {status}")
++        page_text = page.decode("utf-8", errors="replace")
++        range_controls = re.findall(r"<input\b[^>]*\btype=[\"']range[\"'][^>]*>", page_text, re.IGNORECASE)
++        control_ids = [
++            match.group(1)
++            for control in range_controls
++            if (match := re.search(r"\bid=[\"']([^\"']+)[\"']", control, re.IGNORECASE))
++        ]
++        comparison_control_ids = {"stategraph-step", "handoff-step"}
++        if (len(control_ids) != len(range_controls)
++                or len(set(control_ids)) != len(control_ids)
++                or not comparison_control_ids.issubset(control_ids)):
++            raise RuntimeError("Comparison page did not expose independent step controls for both traces")
++        if any(architecture not in page_text for architecture in ARCHITECTURES):
++            raise RuntimeError("Comparison page did not identify both architecture lanes")
++
++        runs = _json_request(port, "/api/comparison/runs")
++        if not isinstance(runs, list):
++            raise RuntimeError("Comparison run listing is not an array")
++        listed_runs = {}
++        for run in runs:
++            if not isinstance(run, dict) or run.get("architecture") not in ARCHITECTURES:
++                raise RuntimeError("Comparison run listing contains an invalid architecture entry")
++            architecture = run["architecture"]
++            if architecture in listed_runs:
++                raise RuntimeError(f"Comparison run listing contains a duplicate for {architecture}")
++            if run.get("trace") != f"{architecture}/trace.json":
++                raise RuntimeError(f"Comparison run listing has an unexpected trace path for {architecture}")
++            if run.get("stats") != records[architecture]["stats"]:
++                raise RuntimeError(f"Comparison run listing changed the recorded stats for {architecture}")
++            listed_runs[architecture] = run
++        if set(listed_runs) != set(ARCHITECTURES):
++            raise RuntimeError("Comparison run listing did not expose both recorded architectures")
++
++        names = _trace_names(_json_request(port, "/api/traces"))
++        if set(names) != {f"{architecture}/trace.json" for architecture in ARCHITECTURES}:
++            raise RuntimeError("Trace listing did not expose the two nested architecture traces")
++        loaded: dict[str, object] = {}
++        for name in names:
++            trace = _json_request(port, "/api/traces/" + quote(name, safe="/"))
++            if isinstance(trace, dict) and trace.get("architecture") in ARCHITECTURES:
++                architecture = trace["architecture"]
++                if architecture in loaded:
++                    raise RuntimeError(f"Viewer listed more than one trace for {architecture}")
++                loaded[architecture] = trace
++        if set(loaded) != set(ARCHITECTURES):
++            raise RuntimeError("Viewer trace API did not expose both architecture traces")
++        for architecture in ARCHITECTURES:
++            if loaded[architecture] != records[architecture]["trace"]:
++                raise RuntimeError(f"Viewer response changed the recorded trace for {architecture}")
++            _verify_trace(architecture, loaded[architecture], records[architecture]["stats"])
++        after_requests = _snapshot(output_directory)
++        if after_requests != before_requests:
++            raise RuntimeError("Viewer requests changed files in the comparison result directory")
++        return {
++            "page": "/replay/compare",
++            "trace_names": names,
++            "comparison_runs": len(listed_runs),
++            "independent_step_controls": len(comparison_control_ids),
++        }
++    finally:
++        _stop_viewer(process)
++
++
++def main() -> int:
++    with TemporaryDirectory(prefix="local-run-comparison-smoke-") as temporary:
++        scratch = Path(temporary)
++        input_directory = scratch / "input"
++        output_directory = scratch / "results"
++        input_directory.mkdir()
++        source_files = _create_inputs(input_directory)
++        _run_comparator(input_directory, output_directory, scratch)
++        records = _verify_results(output_directory, source_files)
++        viewer = _verify_viewer(output_directory, records)
++        evidence = {
++            "result": "passed",
++            "task": "local-file-sort",
++            "architectures": {
++                architecture: {
++                    "trace_events": records[architecture]["event_count"],
++                    "completion_status": records[architecture]["stats"]["completion_status"],
++                    "output_correctness": records[architecture]["stats"]["output_correctness"],
++                    "elapsed_ms": records[architecture]["stats"]["elapsed_ms"],
++                    "output_files": len(records[architecture]["stats"]["output_files"]),
++                }
++                for architecture in ARCHITECTURES
++            },
++            "viewer": viewer,
++            "result_files_unchanged_after_viewer_requests": True,
++        }
++        print(json.dumps(evidence, ensure_ascii=False, indent=2))
++    return 0
++
++
++if __name__ == "__main__":
++    try:
++        raise SystemExit(main())
++    except (OSError, RuntimeError, ValueError, json.JSONDecodeError) as error:
++        print(f"Smoke failed: {error}", file=sys.stderr)
++        raise SystemExit(1)
+diff --git a/tests/test_architecture_comparison.py b/tests/test_architecture_comparison.py
+index 226a71c..c2a17b0 100644
+--- a/tests/test_architecture_comparison.py
++++ b/tests/test_architecture_comparison.py
+@@ -63,6 +63,30 @@ class ArchitectureComparisonTests(TestCase):
+                 self.assertEqual(stats["tool_calls"], 1)
+                 self.assertEqual(stats["model_calls"], 0)
+                 self.assertGreater(stats["elapsed_ms"], 0)
++                trace = json.loads((run_directory / "trace.json").read_text(encoding="utf-8"))
++                self.assertEqual(trace["version"], 1)
++                self.assertEqual(trace["architecture"], architecture)
++                events = trace["events"]
++                self.assertTrue(events)
++                self.assertEqual(
++                    [event.get("sequence") for event in events],
++                    list(range(1, len(events) + 1)),
++                )
++                self.assertTrue(all(
++                    isinstance(event.get("kind"), str) and event["kind"].strip()
++                    and isinstance(event.get("label"), str) and event["label"].strip()
++                    and isinstance(event.get("data"), dict)
++                    for event in events
++                ))
++                serialized_events = json.dumps(events, ensure_ascii=False, sort_keys=True)
++                for metric in (
++                    "completion_status", "output_correctness", "tool_calls", "execution_steps",
++                    "event_count", "elapsed_ms", "model_calls",
++                ):
++                    self.assertIn(f'"{metric}"', serialized_events)
++                    self.assertIn(
++                        json.dumps(stats[metric], ensure_ascii=False), serialized_events,
++                    )
+                 input_manifest = stats["input_files"]
+                 output_manifest = stats["output_files"]
+                 self.assertEqual(
+@@ -74,6 +98,8 @@ class ArchitectureComparisonTests(TestCase):
+                     expected_output_paths,
+                 )
+                 for entry in output_manifest:
++                    self.assertIn(entry["path"], serialized_events)
++                    self.assertIn(entry["sha256"], serialized_events)
+                     relative_path = Path(entry["path"])
+                     input_relative_path = Path(*relative_path.parts[1:])
+                     self.assertEqual(
+diff --git a/tests/test_replay.py b/tests/test_replay.py
+index 55b3138..fbbb59c 100644
+--- a/tests/test_replay.py
++++ b/tests/test_replay.py
+@@ -75,6 +75,14 @@ class ReplayTests(TestCase):
+         finally:
+             conn.close()
+ 
++    def add_comparison_run(self, architecture, stats):
++        run_directory = self.traces / architecture
++        run_directory.mkdir(parents=True)
++        trace_path = run_directory / "trace.json"
++        write_trace(trace_path, architecture, [{"kind": "demo", "label": architecture}])
++        (run_directory / "stats.json").write_text(json.dumps(stats), encoding="utf-8")
++        return load_trace(trace_path)
++
+     def test_static_page_and_security_headers(self):
+         status, headers, body = self.request("/")
+         self.assertEqual(status, 200)
+@@ -110,6 +118,58 @@ class ReplayTests(TestCase):
+                 if generated:
+                     self.assertGreater(len(trace["events"]), 1)
+ 
++    def test_discovers_and_loads_nested_traces(self):
++        traces = {
++            architecture: self.add_comparison_run(architecture, {"elapsed_ms": index})
++            for index, architecture in enumerate(ARCHITECTURES, start=1)
++        }
++
++        status, _, body = self.request("/api/traces")
++        self.assertEqual(status, 200)
++        names = json.loads(body)
++        expected_names = [f"{architecture}/trace.json" for architecture in ARCHITECTURES]
++        self.assertEqual(names, expected_names)
++
++        for architecture, filename in zip(ARCHITECTURES, names):
++            with self.subTest(architecture=architecture):
++                status, _, body = self.request("/api/traces/" + filename)
++                self.assertEqual(status, 200)
++                self.assertEqual(json.loads(body), traces[architecture])
++
++    def test_lists_comparison_runs_with_stats_and_nested_trace_names(self):
++        stats_by_architecture = {
++            architecture: {"elapsed_ms": index, "tool_calls": index + 1}
++            for index, architecture in enumerate(ARCHITECTURES, start=1)
++        }
++        for architecture, stats in stats_by_architecture.items():
++            self.add_comparison_run(architecture, stats)
++
++        status, _, body = self.request("/api/comparison/runs")
++        self.assertEqual(status, 200)
++        self.assertEqual(
++            json.loads(body),
++            [
++                {
++                    "name": architecture,
++                    "architecture": architecture,
++                    "trace": f"{architecture}/trace.json",
++                    "stats": stats_by_architecture[architecture],
++                }
++                for architecture in ARCHITECTURES
++            ],
++        )
++
++    def test_comparison_replay_page_has_independent_step_controls(self):
++        status, headers, body = self.request("/replay/compare")
++
++        self.assertEqual(status, 200)
++        self.assertIn("text/html", headers["Content-Type"])
++        self.assertIn(b'id="stategraph-step"', body)
++        self.assertIn(b'id="handoff-step"', body)
++        self.assertIn(b'id="stategraph-play"', body)
++        self.assertIn(b'id="handoff-play"', body)
++        self.assertGreaterEqual(body.count(b'type="range"'), 2)
++
+     def test_malformed_trace_is_rejected(self):
+         (self.traces / "bad.json").write_text("{", encoding="utf-8")
+         self.assertEqual(self.request("/api/traces/bad.json")[0], 422)

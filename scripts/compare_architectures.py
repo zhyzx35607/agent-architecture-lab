@@ -36,7 +36,12 @@ TASK_NAME = "local-file-sort"
 
 class ChineseArgumentParser(argparse.ArgumentParser):
     def format_help(self) -> str:
-        return super().format_help().replace("usage:", "用法：", 1).replace("options:", "选项：", 1)
+        return (
+            super().format_help()
+            .replace("usage:", "用法：", 1)
+            .replace("options:", "选项：", 1)
+            .replace("show this help message and exit", "显示此帮助信息并退出")
+        )
 
 
 def _files(directory: Path) -> list[Path]:

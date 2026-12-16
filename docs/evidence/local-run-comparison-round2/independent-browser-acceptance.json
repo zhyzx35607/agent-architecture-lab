@@ -1,0 +1,110 @@
+{
+  "result": "通过",
+  "acceptance": "已保存真实实验轨迹的独立无头浏览器验收",
+  "recorded_at_utc": "2026-12-16T05:12:27.424658+00:00",
+  "platform": "Linux",
+  "browser": "Chromium",
+  "entry": "/replay/compare",
+  "experiment_task": "local-file-sort",
+  "same_task_and_input_manifest": true,
+  "event_labels_in_source_order": {
+    "01-stategraph-agent": [
+      "start: 整理文件",
+      "node: 整理文件",
+      "completed"
+    ],
+    "02-agent-handoff-runtime": [
+      "organizer · register_agent · ok",
+      "reviewer · register_agent · ok",
+      "runtime · register_tool · ok",
+      "organizer · tool_call · ok",
+      "organizer · handoff · ok"
+    ]
+  },
+  "independent_controls_verified": true,
+  "tool_call_inspected": {
+    "architecture": "02-agent-handoff-runtime",
+    "event": "organizer · tool_call · ok",
+    "tool": "organize_files"
+  },
+  "visible_final_outputs": {
+    "01-stategraph-agent": {
+      "input_directory": "<RUN_ROOT>/01-stategraph-agent/input",
+      "output_directory": "<RUN_ROOT>/01-stategraph-agent/output",
+      "result": {
+        "file_count": 3,
+        "files": [
+          {
+            "source": "inventory.csv",
+            "category": "table",
+            "output": "table/inventory.csv"
+          },
+          {
+            "source": "meeting-notes.md",
+            "category": "markdown",
+            "output": "markdown/meeting-notes.md"
+          },
+          {
+            "source": "readme.txt",
+            "category": "text",
+            "output": "text/readme.txt"
+          }
+        ]
+      }
+    },
+    "02-agent-handoff-runtime": [
+      {
+        "file_count": 3,
+        "files": [
+          {
+            "source": "inventory.csv",
+            "category": "table",
+            "output": "table/inventory.csv"
+          },
+          {
+            "source": "meeting-notes.md",
+            "category": "markdown",
+            "output": "markdown/meeting-notes.md"
+          },
+          {
+            "source": "readme.txt",
+            "category": "text",
+            "output": "text/readme.txt"
+          }
+        ]
+      },
+      "reviewer accepted: 检查文件整理结果"
+    ]
+  },
+  "visible_recorded_elapsed_ms": {
+    "01-stategraph-agent": 102.976,
+    "02-agent-handoff-runtime": 73.941
+  },
+  "visible_metrics": {
+    "01-stategraph-agent": {
+      "完成状态": "已完成",
+      "输出正确性": "正确",
+      "工具调用": "1",
+      "执行步骤": "1",
+      "事件数量": "3",
+      "记录耗时": "102.976 ms",
+      "模型调用": "0"
+    },
+    "02-agent-handoff-runtime": {
+      "完成状态": "已完成",
+      "输出正确性": "正确",
+      "工具调用": "1",
+      "执行步骤": "2",
+      "事件数量": "5",
+      "记录耗时": "73.941 ms",
+      "模型调用": "0"
+    }
+  },
+  "checks": [
+    "真实比较入口加载了已保存的第二轮两份轨迹。",
+    "两侧事件标签各自保持原始序号顺序，没有构造跨架构步骤配对。",
+    "两侧下一步与滑块互相独立，单侧操作不推进另一侧。",
+    "界面可查看交接运行时的显式工具调用及其工具名称。",
+    "两侧最终输出和各自 stats.json 的实测耗时均可见且数值一致。"
+  ]
+}

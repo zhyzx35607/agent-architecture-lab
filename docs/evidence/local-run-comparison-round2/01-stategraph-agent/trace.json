@@ -1,0 +1,92 @@
+{
+  "version": 1,
+  "architecture": "01-stategraph-agent",
+  "events": [
+    {
+      "kind": "start",
+      "label": "start: 整理文件",
+      "data": {
+        "native_event": {
+          "sequence": 0,
+          "type": "start",
+          "node": "整理文件",
+          "step": 0
+        }
+      },
+      "sequence": 1
+    },
+    {
+      "kind": "node",
+      "label": "node: 整理文件",
+      "data": {
+        "native_event": {
+          "sequence": 1,
+          "type": "node",
+          "node": "整理文件",
+          "step": 1
+        }
+      },
+      "sequence": 2
+    },
+    {
+      "kind": "completed",
+      "label": "completed",
+      "data": {
+        "native_event": {
+          "sequence": 2,
+          "type": "completed",
+          "node": null,
+          "step": 1
+        },
+        "final_output": {
+          "input_directory": "<RUN_ROOT>/01-stategraph-agent/input",
+          "output_directory": "<RUN_ROOT>/01-stategraph-agent/output",
+          "result": {
+            "file_count": 3,
+            "files": [
+              {
+                "source": "inventory.csv",
+                "category": "table",
+                "output": "table/inventory.csv"
+              },
+              {
+                "source": "meeting-notes.md",
+                "category": "markdown",
+                "output": "markdown/meeting-notes.md"
+              },
+              {
+                "source": "readme.txt",
+                "category": "text",
+                "output": "text/readme.txt"
+              }
+            ]
+          }
+        },
+        "output_files": [
+          {
+            "path": "markdown/meeting-notes.md",
+            "sha256": "b26c0c9040ee040cdfe5fc6dcc2a146119f40e5497ffda79ab9046da14960eaf"
+          },
+          {
+            "path": "table/inventory.csv",
+            "sha256": "f0f09ab9194b95427309f5c4daa968e29ff05a17ebbd39af5ed1ed1c32d73033"
+          },
+          {
+            "path": "text/readme.txt",
+            "sha256": "2e7a3cfc2188ba60ead6616410f178a626a1cc892227e4ceef56febb3977feed"
+          }
+        ],
+        "metrics": {
+          "completion_status": "已完成",
+          "output_correctness": "正确",
+          "tool_calls": 1,
+          "execution_steps": 1,
+          "event_count": 3,
+          "elapsed_ms": 102.976,
+          "model_calls": 0
+        }
+      },
+      "sequence": 3
+    }
+  ]
+}

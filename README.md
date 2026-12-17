@@ -403,6 +403,19 @@ python -m workflow_studio serve
 
 例如比较“01 状态图 Agent”和“02 Agent 交接运行时”时，可选择控制流程、工具能力两个维度，记录当前任务更适合哪种控制方式，并说明角色交接或工具调用方面的取舍。
 
+### 预览并导出 Agent 流程图
+
+从仓库根目录可将 Workflow Canvas 的 YAML 工作流转换为 Mermaid 流程图。省略 `--mermaid-output` 时，Mermaid 源码输出到终端标准输出；指定该参数时，源码写入指定文件且标准输出保持为空：
+
+命令依赖 PyYAML；可使用前文安装 Workflow Studio 依赖时创建的 Python 环境运行，也可在当前环境执行 `python -m pip install -r workflow_studio/requirements.txt`。
+
+```console
+python -m agent_architecture_lab.workflow_canvas graph agent_architecture_lab/workflow_canvas/example.yaml
+python -m agent_architecture_lab.workflow_canvas graph agent_architecture_lab/workflow_canvas/example.yaml --mermaid-output workflow.mmd
+```
+
+空流程会显示明确提示；连线引用了不存在的节点时，诊断会指出缺失的节点标识，便于修正 YAML 中的节点或连线配置。
+
 ### 一键验证比较页
 
 完成依赖安装后，可运行下面的一键冒烟检查。脚本会临时启动 Workflow Studio，检查比较页入口、方案目录、四类比较数据、差异高亮和本地样例指标，结束后自动停止服务。检查过程不会调用模型或付费服务。

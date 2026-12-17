@@ -26,6 +26,36 @@
 
 每个实验都可以单独运行。在实验目录执行 `python demo.py` 可运行离线示例；添加 `--trace path.json` 可保存事件轨迹。浏览器研究原型中的 URL 对应 `MockBrowser` 内存页面，演示使用本地模拟数据。
 
+## 快速开始
+
+仓库根目录需要 Python 3.12。核心原型只使用标准库，Workflow Studio 需要先安装 `workflow_studio/requirements.txt` 中的 PyYAML。完整的 Ubuntu 和 Windows 安装步骤见[安装与离线快速体验](#安装与离线快速体验)。
+
+### 一键运行八个离线原型
+
+```console
+python3.12 scripts/smoke_offline_demos_recovery.py --output-dir results/offline-demos
+```
+
+Windows PowerShell 将命令中的 `python3.12` 换成 `py -3.12`。命令退出码为 `0` 且显示 `Offline demos passed: 8/8` 时，八个原型、输出和事件轨迹均已通过检查。
+
+### 启动 Workflow Studio
+
+完成依赖安装后，在仓库根目录运行以下命令并打开终端显示的地址：
+
+```console
+python -m workflow_studio serve
+```
+
+服务默认监听 `http://127.0.0.1:8766/`。画布工作流保存在项目目录的 `.workflow-studio/canvas-workflows/`，主编辑器工作流保存在 `workflows/`。
+
+### 常用命令
+
+- `python -m workflow_studio run-csv --workflow workflows/offline-ticket-triage.yaml --csv workflow_studio/support-tickets.csv --map ticket=description --output batch-results.csv` 按 CSV 每行运行工作流。
+- `python -m workflow_studio try-step --workflow workflows/step-playground-text.yaml --step triage_ticket --input-json '{"ticket":"发票被重复扣款了。"}'` 试跑单个步骤。
+- `python run_checks.py` 运行仓库级检查；安装测试依赖后再运行 `python -m pytest -q`。
+
+更多浏览器、HTTP 和人工确认冒烟命令见[检查与回放](#检查与回放)以及下方的 Workflow Canvas 节点示例。
+
 ## 安装与离线快速体验
 
 ### 冷安装：Ubuntu 24.04 LTS 与 Windows 10/11
@@ -633,6 +663,56 @@ python -m workflow_studio.step_playground_smoke
 ### 连线画布与人工确认
 
 画布支持编辑提示、工具、路由、条件、顺序列表循环、审核、人工编辑、人工确认、文件写入和输出节点。节点位置、输入连线和配置都可以导入或导出为 YAML。人工确认节点会暂停工作流，在运行详情中展示待审核字段；审核者可以直接批准、修改后批准或拒绝。待审核运行会持久保存，刷新页面或重启 Workflow Studio 后仍可从运行列表恢复并继续处理。
+
+## Workflow Canvas 节点详情
+
+画布使用 YAML 表达有向图。每个节点需要唯一的 `id` 和 `type`，连线使用 `from`、`to` 和目标字段名 `input`。模板中的 `{{input_name}}`、`{{node_id.field}}` 会从工作流输入、前序节点输出或连线字段中取值。
+
+| 节点类型 | 主要配置 | 执行行为 |
+| --- | --- | --- |
+| `prompt` | `template`，可选 `model` | 渲染模板。配置 `model` 且存在 `OPENAI_API_KEY` 时调用 OpenAI 兼容服务；否则离线返回渲染后的文本。 |
+| `tool` | `tool` | 执行本地工具。目前支持 `classify_ticket` 和 `prepare_application`。 |
+| `router` | 可选 `field`，`routes` 映射 | 从 `triage` 或 `input` 读取字段，将字段值映射为路由值并在输出中写入 `route`。 |
+| `reviewer` | 可选 `criteria` 字段列表 | 检查 `triage` 或 `input` 中的必填字段是否都有非空值，返回 `approved`、`feedback` 和原始对象。默认检查 `category`、`priority`。 |
+| `condition` | `field`、`operator`、`value` | 支持 `equals`、`greater_than`、`contains`。比较结果的路线是 `true` 或 `default`。 |
+| `list_iteration` | `items`、`item_variable`、`subflow` | 按顺序处理数组或多行文本。子流程可使用当前项变量和从 1 开始的 `iteration_index`，首版不支持嵌套循环。 |
+| `approval` | `instructions`、`editable_fields` | 暂停等待人工批准。审核者可以提交原字段、修改后字段或拒绝，拒绝后不再执行下游节点。 |
+| `human_edit` | `instructions`、`editable_fields` | 暂停等待人工编辑字段。继续后下游使用提交的新值，该节点没有批准或拒绝分支。 |
+| `file_write` | `path`、`template` | 将渲染后的模板写入项目目录内的相对路径，禁止越出项目目录，节点输出为写入文本。 |
+| `output` | `template` | 渲染模板并作为工作流结果返回。 |
+
+条件节点必须各有一个成立出口和一个默认出口。YAML 中将 `true` 写成字符串 `'true'`，默认出口写成 `default`：
+
+```yaml
+edges:
+  - from: amount_condition
+    to: large_order
+    input: route
+    when: 'true'
+  - from: amount_condition
+    to: regular_order
+    input: route
+    when: default
+```
+
+以下是一个可离线运行的最小工具和输出连线。`input` 会把工具结果以 `triage` 字段传给目标节点，输出模板也可以直接引用 `classify.category`：
+
+```yaml
+name: 工单分类
+nodes:
+  - id: classify
+    type: tool
+    tool: classify_ticket
+  - id: result
+    type: output
+    template: '分类：{{triage.category}}，优先级：{{triage.priority}}'
+edges:
+  - from: classify
+    to: result
+    input: triage
+```
+
+`list_iteration` 的子流程沿用相同的 `nodes` 和 `edges` 格式。`items: names` 可读取数组或换行分隔的文本；子流程模板通过 `{{name}}` 和 `{{iteration_index}}` 访问当前项。`approval` 和 `human_edit` 需要从可恢复的画布运行入口启动，以便在暂停后从运行详情继续。
 
 #### 为画布工作流输入添加填写提示
 

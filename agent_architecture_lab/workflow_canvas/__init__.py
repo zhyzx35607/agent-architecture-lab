@@ -7,9 +7,11 @@ from .engine import (
     topological_order,
     validate_workflow,
 )
+from .graph import export_mermaid
 
 __all__ = [
     "dump_workflow",
+    "export_mermaid",
     "load_workflow",
     "run_workflow",
     "topological_order",

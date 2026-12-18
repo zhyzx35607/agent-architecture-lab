@@ -25,6 +25,14 @@ METRICS = {
     "elapsed_ms": "实测耗时（毫秒）",
     "model_calls": "模型调用",
 }
+RUN_METRIC_LABELS = {
+    "tool_calls": "操作调用",
+    "execution_steps": "执行步骤",
+    "event_count": "事件数",
+    "model_calls": "模型调用",
+    "elapsed_ms": "耗时（毫秒）",
+}
+RUN_METRIC_ORDER = tuple(RUN_METRIC_LABELS)
 
 
 def _require(condition: bool, message: str) -> None:
@@ -82,7 +90,41 @@ def _check_trends(history: Path, records: dict[tuple[str, str], dict[str, Any]])
     stdout = _run("architecture_run_trends.py", "--history-dir", history, "--export-csv", export)
     for architecture in ARCHITECTURES:
         display_name = records[architecture, RUN_IDS[-1]]["display_name"]
-        _check_section(stdout, f"{display_name}（{architecture}）", "\n\n", [f"历史记录：{len(RUN_IDS)} 次"])
+        architecture_records = [records[architecture, run_id] for run_id in RUN_IDS]
+        expected_lines = [
+            f"历史记录：{len(RUN_IDS)} 次",
+            "完成率：100.0%    产物正确率：100.0%",
+            "指标汇总（有效记录数 / 平均值 / 最小值 / 最大值）",
+        ]
+        for metric, label in METRICS.items():
+            values = [record[metric] for record in architecture_records]
+            expected_lines.append(
+                f"  {label}：{_format_number(len(values), metric)} / "
+                f"{_format_number(sum(values) / len(values), metric)} / "
+                f"{_format_number(min(values), metric)} / {_format_number(max(values), metric)}"
+            )
+
+        expected_lines.extend([
+            "按时间记录",
+            "  时间（UTC） | 任务 | 完成状态 | 产物正确性 | "
+            + " | ".join(RUN_METRIC_LABELS[metric] for metric in RUN_METRIC_ORDER),
+        ])
+        for record in architecture_records:
+            run_values = [
+                _format_number(record[metric], metric)
+                for metric in RUN_METRIC_ORDER
+            ]
+            expected_lines.append(
+                "  "
+                + " | ".join([
+                    record["recorded_at_utc"],
+                    record["task"],
+                    record["completion_status"],
+                    record["output_correctness"],
+                    *run_values,
+                ])
+            )
+        _check_section(stdout, f"{display_name}（{architecture}）", "\n\n", expected_lines)
 
     with export.open(encoding="utf-8-sig", newline="") as source:
         rows = list(csv.DictReader(source))
@@ -100,9 +142,22 @@ def _check_trends(history: Path, records: dict[tuple[str, str], dict[str, Any]])
 
 def _check_section(report: str, heading: str, boundary: str, expected_lines: list[str]) -> None:
     section = report.partition(f"\n{heading}\n")[2].partition(boundary)[0]
-    lines = {line.strip() for line in section.splitlines()}
+    lines = [line.strip() for line in section.splitlines()]
+    position = 0
     for line in expected_lines:
-        _require(line in lines, f"{heading} 缺少预期内容：{line}")
+        expected = line.strip()
+        try:
+            position = lines.index(expected, position) + 1
+        except ValueError as error:
+            raise RuntimeError(f"{heading} 缺少预期内容或顺序不符：{expected}") from error
+
+
+def _format_number(value: int | float, metric: str) -> str:
+    if metric == "elapsed_ms":
+        return f"{value:.3f}"
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    return str(value)
 
 
 def _check_run_compare(history: Path, records: dict[tuple[str, str], dict[str, Any]]) -> None:
@@ -145,21 +200,50 @@ def _check_scorecard(history: Path, records: dict[tuple[str, str], dict[str, Any
     stdout_lines = [
         f"历史运行次数：{count}",
         "总体判定：达标",
-        f"模型调用：有效记录 {count} 条，平均值 0，最小值 0，最大值 0",
     ]
     markdown_lines = [
         f"- 历史记录数：{count}",
         "- 判定：达标",
-        f"| 模型调用 | {count} | 0 | 0 | 0 | 仅供参考 | 不参与判定 |",
     ]
     for label in ("完成率", "产物正确率"):
         stdout_lines.append(f"{label}：实际 100.0%，目标 100.0%，达标（达标记录 {count} / {count}）")
         markdown_lines.append(f"| {label} | 100.0% | 100.0% | 达标 | {count} / {count} |")
+    markdown_lines.append(
+        "目标率以全部历史运行记录为分母，缺失状态按未达标计入。无运行记录时实际值与判定为无数据。"
+    )
 
     for architecture in ARCHITECTURES:
         display_name = records[architecture, RUN_IDS[-1]]["display_name"]
-        _check_section(stdout, f"{display_name}（{architecture}）", "\n\n", stdout_lines)
-        _check_section(markdown, f"## {display_name}（`{architecture}`）", "\n## ", markdown_lines)
+        architecture_stdout_lines = list(stdout_lines)
+        architecture_markdown_lines = list(markdown_lines)
+        architecture_stdout_lines.append("参考指标（仅供参考，不参与判定）：")
+        for metric, label in METRICS.items():
+            values = [records[architecture, run_id][metric] for run_id in RUN_IDS]
+            average = sum(values) / len(values)
+            formatted_average = _format_number(average, metric)
+            formatted_minimum = _format_number(min(values), metric)
+            formatted_maximum = _format_number(max(values), metric)
+            architecture_stdout_lines.append(
+                f"{label}：有效记录 {count} 条，平均值 {formatted_average}，"
+                f"最小值 {formatted_minimum}，最大值 {formatted_maximum}"
+            )
+            architecture_markdown_lines.append(
+                f"| {label} | {count} | {formatted_average} | {formatted_minimum} | "
+                f"{formatted_maximum} | 仅供参考 | 不参与判定 |"
+            )
+
+        _check_section(
+            stdout,
+            f"{display_name}（{architecture}）",
+            "\n\n",
+            architecture_stdout_lines,
+        )
+        _check_section(
+            markdown,
+            f"## {display_name}（`{architecture}`）",
+            "\n## ",
+            architecture_markdown_lines,
+        )
 
 
 def main() -> None:

@@ -366,7 +366,20 @@ python -m pip install pytest ruff==0.12.12
 python scripts/smoke_architecture_ci_recovery.py
 ```
 
-脚本使用仓库中的 `examples/architecture_comparison/input` 样例，实际调用架构比较命令两次，在临时目录生成两次运行记录。检查确认两个架构收到的输入摘要一致、运行均完成、产物正确，且模型调用次数为零。脚本还核对趋势 CSV 中的运行记录、运行比较中的状态和指标差值，以及评分卡的记录数和达标判定。运行比较与评分卡均通过终端输出和 Markdown 报告验证。
+脚本使用仓库中的 `examples/architecture_comparison/input` 样例，实际调用架构比较命令两次，在系统临时目录生成两次运行记录。每次比较输出目录名就是运行 ID，目录中包含 `comparison.json`。检查确认两个架构收到的输入摘要一致、运行均完成、产物正确，且模型调用次数为零。脚本还核对趋势报告与 CSV 中的每条运行记录、运行比较中的状态和指标差值，以及各架构评分卡中的记录数、真实指标汇总和达标判定。运行比较与评分卡均通过终端输出和 Markdown 报告验证。
+
+查看自己保存的两次运行时，将运行 ID 替换为历史目录下对应的子目录名。以下示例把比较结果保存在系统临时目录，并通过真实 CLI 生成历史、比较报告和评分卡：
+
+```bash
+ARCHITECTURE_HISTORY="$(mktemp -d "$TMPDIR/architecture-history-XXXXXX")"
+python scripts/compare_architectures.py --input-dir examples/architecture_comparison/input --output-dir "$ARCHITECTURE_HISTORY/run-1"
+python scripts/compare_architectures.py --input-dir examples/architecture_comparison/input --output-dir "$ARCHITECTURE_HISTORY/run-2"
+python scripts/architecture_run_trends.py --history-dir "$ARCHITECTURE_HISTORY" --export-csv "$ARCHITECTURE_HISTORY/trends.csv"
+python scripts/architecture_run_compare.py run-1 run-2 --history-dir "$ARCHITECTURE_HISTORY" --export-markdown "$ARCHITECTURE_HISTORY/comparison.md"
+python scripts/architecture_run_scorecard.py --history-dir "$ARCHITECTURE_HISTORY" --export-markdown "$ARCHITECTURE_HISTORY/scorecard.md"
+```
+
+评分卡的完成率和产物正确率均以该架构的全部历史运行记录为分母，缺失对应状态的记录按未达标计入。耗时、调用次数等参考指标只统计有效记录，不参与达标判定。冒烟脚本退出时会自动清理临时运行记录。
 
 GitHub Actions 的“验证架构历史、运行比较与评分卡集成流程”步骤执行同一脚本。查询当前提交的官方工作流运行时，先确认 `headSha` 等于本地 `HEAD`，再将匹配运行的 `databaseId` 填入下方 `RUN_ID`。以工作流及全部必需作业的 `status` 为 `completed`、`conclusion` 为 `success` 确认复验结果，包括 Ubuntu 和 Windows 的 Python 3.12 作业。[Agent Architecture Lab CI](https://github.com/zhyzx35607/agent-architecture-lab/actions/workflows/ci.yml)
 

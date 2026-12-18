@@ -398,13 +398,44 @@ python -m ruff check replay_viewer scripts/compare_architectures.py scripts/smok
 
 当前无法读取该次作业日志，因此不能把推测写成日志确认的原因。本地用 Ruff `0.12.12` 执行上述检查通过，而未固定版本的较新 Ruff `0.17.7` 对同一组文件报告了 30 项 lint 诊断；这复现了版本漂移风险，但不是对原始日志的直接核实。为避免 CI 随包源上的最新 Ruff 规则漂移，检查环境固定安装 `ruff==0.12.12`。恢复检查另外通过 `scripts/smoke_comparison_ci_recovery.py` 两次实际调用现有比较 CLI，分别验证仓库脱敏样例和生成的嵌套混合文件样例；CI 会上传命令、CLI 日志、结果和 `summary.json` 作为 `comparison-ci-recovery-*` 产物。
 
-2026 年 12 月 16 日，GitHub Actions 运行 `#167`（run ID `49758633713`）在 `windows-latest` 与 `ubuntu-latest` 的 Python 3.12 作业中都失败于 `Lint architecture comparison recovery changes`；运行元数据记录的提交 SHA 为 `28fb32e99b0e42ffdac573f68fe7102fd6d3624a`。GitHub 作业日志下载接口返回 HTTP 403（`Must have admin rights to Repository`），因此无法取得或核实完整原始日志；以下失败命令来自该提交工作流 `.github/workflows/ci.yml` 中配置的 `run`，不是声称从原始日志读取：
+2026 年 12 月 16 日，GitHub Actions 运行 `#167`（run ID `49758633713`）在 `windows-latest` 与 `ubuntu-latest` 的 Python 3.12 作业中都失败于 `Lint architecture comparison recovery changes`。运行元数据记录的失败提交为 `28fb32e99b0e42ffdac573f68fe7102fd6d3624a`。该步骤在 `.github/workflows/ci.yml` 中配置的完整命令是：
 
 ```console
 python -m ruff check scripts/compare_architectures.py scripts/smoke_comparison_ci_recovery.py tests/test_architecture_comparison.py
 ```
 
-将失败 SHA 检出到独立临时工作树后，以固定的 Ruff `0.12.12` 执行上述原样命令，本地复现 `scripts/compare_architectures.py:10` 的 `F401`：`import os` 未使用（退出码 `1`）。根因是比较器不再使用该导入，但源码仍保留它；修复仅删除该无用导入，未收窄 lint 文件范围或关闭规则。修复后的同一命令通过（退出码 `0`）。这确认了源码上的可重复根因，但不替代受权限限制、无法取得的 GitHub 原始日志。
+GitHub 作业日志下载接口返回 HTTP 403（`Must have admin rights to Repository`），因此本次无法取得原始 Actions 日志；下列输出明确是分别在失败提交和修复提交上用同一命令进行的本地复现/验证，不是原始 Actions 日志。两次均使用 Python `3.12.3` 与工作流固定的 Ruff `0.12.12`。
+
+在失败提交 `28fb32e99b0e42ffdac573f68fe7102fd6d3624a` 上执行：
+
+```console
+$ python -m ruff check scripts/compare_architectures.py scripts/smoke_comparison_ci_recovery.py tests/test_architecture_comparison.py
+F401 [*] `os` imported but unused
+  --> scripts/compare_architectures.py:10:8
+   |
+ 8 | import hashlib
+ 9 | import json
+10 | import os
+   |        ^^
+11 | from pathlib import Path
+12 | import shutil
+   |
+help: Remove unused import: `os`
+
+Found 1 error.
+[*] 1 fixable with the `--fix` option.
+Exit code: 1
+```
+
+根因是 `scripts/compare_architectures.py` 不再使用 `os`，但仍保留 `import os`。修复提交 `52006572158a466981175fc2aa0cfd57d986d58a` 的具体差异仅为删除这一行未使用导入；没有缩小 lint 文件范围、关闭规则或改动检查命令。该修复提交对原步骤的同一命令输出为：
+
+```console
+$ python -m ruff check scripts/compare_architectures.py scripts/smoke_comparison_ci_recovery.py tests/test_architecture_comparison.py
+All checks passed!
+Exit code: 0
+```
+
+修复后的产品提交 `dfee9f8300f405d6b339ae67bea2a89ef3c439d3` 另有 GitHub Actions 官方成功运行 [#189（run ID `50243188261`）](https://github.com/zhyzx35607/agent-architecture-lab/actions/runs/50243188261)：运行 `status` 为 `completed`、`conclusion` 为 `success`，`head_sha` 为 `dfee9f8300f405d6b339ae67bea2a89ef3c439d3`，与本轮最终受审的产品代码提交一致。矩阵中的必需作业均成功：`verify (ubuntu-latest, 3.12)`（job `154960441418`）和 `verify (windows-latest, 3.12)`（job `154960441074`）均为 `completed` / `success`。本记录后续提交仅补充审查证据，不修改该已验证提交的产品代码。
 
 本地按工作流命令 `python scripts/smoke_comparison_ci_recovery.py --output-dir "${{ runner.temp }}/comparison-ci-recovery"` 通过 `scripts/smoke_comparison_ci_recovery.py` 实际调用现有比较 CLI 两次；本轮结果保留在 `/tmp/runner-temp-rerun/comparison-ci-recovery/`：
 

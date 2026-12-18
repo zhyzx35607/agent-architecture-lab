@@ -18,9 +18,6 @@ from threading import Thread
 import traceback
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(REPOSITORY_ROOT))
-
-from replay_viewer import make_server
 
 
 GROUP_LINE = re.compile(
@@ -374,6 +371,9 @@ def render_with_mermaid(graphs, module_map, output_root):
 
 
 def run_smoke(root):
+    sys.path.insert(0, str(REPOSITORY_ROOT))
+    from replay_viewer import make_server
+
     project = root / "中文 项目"
     package = project / "src/shop"
     package.mkdir(parents=True, exist_ok=True)

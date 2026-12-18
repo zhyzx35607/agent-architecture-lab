@@ -23,7 +23,12 @@ sys.path.insert(0, str(REPOSITORY_ROOT))
 from replay_viewer import make_server
 
 
-NODE_LINE = re.compile(r'^\s{4}(module_\d+)\["([^"\n]*)"\]$')
+GROUP_LINE = re.compile(
+    r'^\s{4}subgraph (module_group_[A-Za-z0-9_]+)\["([^"\n]*)"\]$'
+)
+NODE_LINE = re.compile(r'^( {4}| {8})(module_\d+)\["([^"\n]*)"\]$')
+END_LINE = re.compile(r'^\s{4}end$')
+COMMENT_LINE = re.compile(r'^\s{4}%%(?: .*)?$')
 EDGE_LINE = re.compile(r"^\s{4}(module_\d+)\s+-->\s+(module_\d+)\s*$")
 SVG_EDGE_ID = re.compile(r"L_(module_\d+)_(module_\d+)_\d+")
 TASK = "检查示例项目的 Python 模块和导入关系。"
@@ -60,28 +65,68 @@ def check_mermaid(text, module_map):
 
     node_lines = []
     edge_lines = []
+    groups = []
+    current_group = None
     for line in text.splitlines()[1:]:
         if not line.strip():
             continue
+        if COMMENT_LINE.fullmatch(line):
+            continue
+        group_match = GROUP_LINE.fullmatch(line)
+        if group_match:
+            assert current_group is None, f"Nested Mermaid subgraph: {line!r}"
+            group_id, label = group_match.groups()
+            assert all(group_id != group["id"] for group in groups), groups
+            current_group = {"id": group_id, "label": label, "nodes": []}
+            groups.append(current_group)
+            continue
+        if END_LINE.fullmatch(line):
+            assert current_group is not None, "Mermaid subgraph end without a subgraph"
+            current_group = None
+            continue
         node_match = NODE_LINE.fullmatch(line)
         if node_match:
-            node_lines.append(node_match.groups())
+            indent, node_id, label = node_match.groups()
+            expected_indent = "        " if current_group is not None else "    "
+            assert indent == expected_indent, f"Unexpected node indentation: {line!r}"
+            node_lines.append((node_id, label))
+            if current_group is not None:
+                current_group["nodes"].append(node_id)
             continue
         edge_match = EDGE_LINE.fullmatch(line)
-        assert edge_match, f"Unrecognized Mermaid statement: {line!r}"
+        assert edge_match and current_group is None, f"Unrecognized Mermaid statement: {line!r}"
         edge_lines.append(edge_match.groups())
+    assert current_group is None, "Mermaid subgraph is missing an end"
 
     nodes = sorted(module_map["nodes"], key=lambda node: (node["id"], node["path"]))
-    expected_labels = [
-        f'{escape_label(node["id"])}<br/>{escape_label(node["path"])}'
-        for node in nodes
-    ]
-    assert [label for _, label in node_lines] == expected_labels, node_lines
+    expected_labels = {
+        f"module_{index}": f'{escape_label(node["id"])}<br/>{escape_label(node["path"])}'
+        for index, node in enumerate(nodes)
+    }
+    assert dict(node_lines) == expected_labels, node_lines
+    assert len(node_lines) == len(nodes), node_lines
     assert len({node_id for node_id, _ in node_lines}) == len(nodes), node_lines
 
     node_ids = {node_id for node_id, _ in node_lines}
     module_ids = {node["id"]: f"module_{index}" for index, node in enumerate(nodes)}
     assert node_ids == set(module_ids.values()), node_lines
+
+    def group_prefix(module_id):
+        prefix = module_id.split(".", 1)[0]
+        return prefix or "root"
+
+    expected_groups = {}
+    for node in nodes:
+        prefix = group_prefix(node["id"])
+        expected_groups.setdefault(prefix, []).append(module_ids[node["id"]])
+    expected_group_order = sorted(expected_groups)
+    assert [group["label"] for group in groups] == [
+        escape_label(prefix) for prefix in expected_group_order
+    ], groups
+    assert len(groups) == len(expected_groups), groups
+    for group, prefix in zip(groups, expected_group_order):
+        assert group["nodes"] == expected_groups[prefix], group
+
     expected_edges = {
         (module_ids[edge["source"]], module_ids[edge["target"]])
         for edge in module_map["edges"]

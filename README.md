@@ -171,15 +171,19 @@ python -m replay_viewer --traces ./traces --workspace ./my-local-project
 
 ### 导出 Python 模块关系图为 Mermaid
 
-上面的现有比较 CLI 通过 `--mermaid-output` 将关系图写入 `comparisons/comparison.mmd`，不需要额外的渲染依赖。在浏览器比较工作区运行比较后，点击“导出 Mermaid”可下载当前报告的 `agent-comparison.mmd`。两处导出均读取实际报告的 `module_map`，生成不带 Markdown 代码围栏的 `flowchart TD` 文本；节点标签含模块名和相对文件路径，节点及有向导入边按稳定顺序输出。无法读取或解析的 Python 文件记录在报告的 `module_map.skipped` 中。
+上面的比较命令通过 `--mermaid-output` 将关系图写入 `comparisons/comparison.mmd`。在浏览器比较工作区运行比较后，点击“导出 Mermaid”可下载当前报告的 `agent-comparison.mmd`。两处导出均使用报告的 `module_map`，生成可直接渲染的 `flowchart TD` 源码。节点标签包含模块 ID 和相对文件路径。Mermaid `subgraph` 按模块 ID 中第一个点号前的部分分组，无点号时使用整个 ID，前缀为空时使用 `root`。例如，仓库中的 `01-stategraph-agent.demo` 归入 `01-stategraph-agent`。分组、节点和有向导入边按稳定顺序输出。
 
-Windows PowerShell 使用同一 CLI；包含中文或空格的路径请加引号：
+在默认终端输出中，无可分析模块时会显示“未发现可分析的 Python 模块”，导出的 Mermaid 文件包含注释 `%% 未发现可绘制的 Python 模块依赖关系`。有模块但没有本地导入边时，终端会显示“未发现项目内 Python 模块导入关系”，Mermaid 文件仍包含模块节点。无法读取或解析的 Python 文件记录在报告的 `module_map.skipped` 中。
+
+Windows PowerShell 使用同一 CLI，包含中文或空格的路径请加引号。
 
 ```powershell
 py -3.12 -m agent_architecture_lab.agent_comparison run --task "检查仓库入口并总结各自职责。" --personas architecture_mapper code_scout --workspace . --output-dir ".\results\人设比较" --mermaid-output ".\results\人设比较\comparison.mmd"
 ```
 
 #### 验证 CLI、HTTP 与真实 SVG 渲染
+
+在仓库根目录运行 `python scripts/smoke_module_dependency_map.py` 可验证 CLI 导出的分组、跨组导入关系和空状态提示。
 
 从仓库根目录运行下面的冒烟检查，会在中文样例项目路径中调用真实 CLI 和 HTTP 比较、重复导出并核对报告，再使用 Mermaid 12.4.1 和本机 Chromium 将两份导出分别渲染成 SVG，逐项核对所有节点标签、全部有向边及箭头方向，并要求浏览器错误为零。此检查不调用模型或付费服务，但每次运行都需要访问 npm 软件源以获取渲染模块。
 

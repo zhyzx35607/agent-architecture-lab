@@ -27,14 +27,65 @@ class MermaidExportTests(unittest.TestCase):
 
         expected = (
             'flowchart TD\n'
-            '    module_0["alpha<br/>src/alpha.py"]\n'
-            '    module_1["zeta<br/>src/zeta.py"]\n'
+            '    subgraph module_group_alpha["alpha"]\n'
+            '        module_0["alpha<br/>src/alpha.py"]\n'
+            '    end\n'
+            '    subgraph module_group_zeta["zeta"]\n'
+            '        module_1["zeta<br/>src/zeta.py"]\n'
+            '    end\n'
             '    module_0 --> module_1\n'
             '    module_1 --> module_0\n'
         )
 
         self.assertEqual(export_mermaid(module_map), expected)
         self.assertEqual(export_mermaid({"module_map": module_map}), expected)
+
+    def test_top_level_prefixes_group_nested_modules_before_edges(self):
+        module_map = {
+            "nodes": [
+                {"id": "tools.cli", "path": "tools/cli.py"},
+                {"id": "app.zeta", "path": "src/app/zeta.py"},
+                {"id": "app.alpha", "path": "src/app/alpha.py"},
+                {"id": "tools", "path": "tools/__init__.py"},
+            ],
+            "edges": [
+                {"source": "app.zeta", "target": "tools.cli", "line": 8},
+                {"source": "tools.cli", "target": "app.alpha", "line": 4},
+            ],
+        }
+
+        expected = (
+            "flowchart TD\n"
+            '    subgraph module_group_app["app"]\n'
+            '        module_0["app.alpha<br/>src/app/alpha.py"]\n'
+            '        module_1["app.zeta<br/>src/app/zeta.py"]\n'
+            "    end\n"
+            '    subgraph module_group_tools["tools"]\n'
+            '        module_2["tools<br/>tools/__init__.py"]\n'
+            '        module_3["tools.cli<br/>tools/cli.py"]\n'
+            "    end\n"
+            "    module_1 --> module_3\n"
+            "    module_3 --> module_0\n"
+        )
+
+        self.assertEqual(expected, export_mermaid(module_map))
+
+    def test_top_level_prefixes_keep_hyphens_and_remain_distinct(self):
+        module_map = {
+            "nodes": [
+                {"id": "api-v1.routes", "path": "api-v1/routes.py"},
+                {"id": "api-v2.routes", "path": "api-v2/routes.py"},
+                {"id": "01-stategraph-agent.main", "path": "main.py"},
+            ],
+            "edges": [],
+        }
+
+        graph = export_mermaid(module_map)
+
+        self.assertIn('subgraph module_group__01_stategraph_agent["01-stategraph-agent"]', graph)
+        self.assertIn('subgraph module_group_api_v1["api-v1"]', graph)
+        self.assertIn('subgraph module_group_api_v2["api-v2"]', graph)
+        self.assertEqual(graph.count("    end\n"), 3)
 
     def test_ids_and_output_are_stable_when_input_order_changes(self):
         nodes = [
@@ -62,17 +113,27 @@ class MermaidExportTests(unittest.TestCase):
         self.assertEqual(
             export_mermaid(module_map),
             'flowchart TD\n'
-            '    module_0["pkg&lt;&amp;&gt;&quot;\\name part<br/>'
-            'src/a&amp;b&lt;&quot;x&quot;&gt; module.py"]\n',
+            '    subgraph module_group_pkg_____name_part["pkg&lt;&amp;&gt;&quot;\\name part"]\n'
+            '        module_0["pkg&lt;&amp;&gt;&quot;\\name part<br/>'
+            'src/a&amp;b&lt;&quot;x&quot;&gt; module.py"]\n'
+            '    end\n',
         )
 
     def test_empty_module_map_exports_flowchart_header(self):
-        self.assertEqual(export_mermaid({"nodes": [], "edges": []}), "flowchart TD\n")
+        self.assertEqual(
+            export_mermaid({"nodes": [], "edges": []}),
+            "flowchart TD\n"
+            "    %% 未发现可绘制的 Python 模块依赖关系\n",
+        )
 
     def test_absent_module_maps_export_flowchart_header(self):
         for report in ({}, {"id": "no-module-map"}, {"module_map": None}):
             with self.subTest(report=report):
-                self.assertEqual("flowchart TD\n", export_mermaid(report))
+                self.assertEqual(
+                    "flowchart TD\n"
+                    "    %% 未发现可绘制的 Python 模块依赖关系\n",
+                    export_mermaid(report),
+                )
 
     def test_edge_line_is_optional(self):
         module_map = {
@@ -82,7 +143,9 @@ class MermaidExportTests(unittest.TestCase):
 
         self.assertEqual(
             'flowchart TD\n'
-            '    module_0["alpha<br/>alpha.py"]\n'
+            '    subgraph module_group_alpha["alpha"]\n'
+            '        module_0["alpha<br/>alpha.py"]\n'
+            '    end\n'
             '    module_0 --> module_0\n',
             export_mermaid(module_map),
         )
@@ -156,9 +219,11 @@ class MermaidExportCliTests(unittest.TestCase):
             self.assertEqual("检查中文模块关系", report["task"])
             expected = (
                 "flowchart TD\n"
-                '    module_0["app.main<br/>src/app/main.py"]\n'
-                '    module_1["app.价格<br/>src/app/价格.py"]\n'
-                '    module_2["app.价格&amp;税<br/>src/app/价格&amp;税.py"]\n'
+                '    subgraph module_group_app["app"]\n'
+                '        module_0["app.main<br/>src/app/main.py"]\n'
+                '        module_1["app.价格<br/>src/app/价格.py"]\n'
+                '        module_2["app.价格&amp;税<br/>src/app/价格&amp;税.py"]\n'
+                "    end\n"
                 "    module_0 --> module_1\n"
             ).encode("utf-8")
             self.assertEqual(expected, output.read_bytes())

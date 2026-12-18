@@ -128,31 +128,60 @@ def _load_exports(output_dir, mermaid_path):
 
 
 def _check_exports(report, markdown, graph):
+    if report.get("task") != TASK:
+        raise RuntimeError("JSON 报告中的任务与正式 CLI 输入不一致")
+
     module_map = report.get("module_map")
     if not isinstance(module_map, dict):
         raise RuntimeError("JSON 报告中没有模块依赖图")
-    actual_modules = {node["id"]: node["path"] for node in module_map.get("nodes", [])}
-    if actual_modules != EXPECTED_MODULES:
-        raise RuntimeError(f"JSON 报告中的模块列表不完整：{actual_modules!r}")
-    actual_edges = {
-        (edge["source"], edge["target"], edge["line"])
-        for edge in module_map.get("edges", [])
-    }
-    if actual_edges != EXPECTED_EDGES:
-        raise RuntimeError(f"JSON 报告中的导入边列表不完整：{actual_edges!r}")
+    nodes = module_map.get("nodes")
+    if not isinstance(nodes, list):
+        raise RuntimeError("JSON 报告中的模块列表不是数组")
+    actual_modules = [
+        (node.get("id"), node.get("path"))
+        for node in nodes
+        if isinstance(node, dict)
+    ]
+    if len(actual_modules) != len(nodes) or sorted(actual_modules) != sorted(
+        EXPECTED_MODULES.items()
+    ):
+        raise RuntimeError(f"JSON 报告中的模块列表不完整或含有重复项：{actual_modules!r}")
+
+    edges = module_map.get("edges")
+    if not isinstance(edges, list):
+        raise RuntimeError("JSON 报告中的导入边列表不是数组")
+    actual_edges = [
+        (edge.get("source"), edge.get("target"), edge.get("line"))
+        for edge in edges
+        if isinstance(edge, dict)
+    ]
+    if len(actual_edges) != len(edges) or sorted(actual_edges) != sorted(EXPECTED_EDGES):
+        raise RuntimeError(f"JSON 报告中的导入边列表不完整或含有重复项：{actual_edges!r}")
     if module_map.get("skipped") != []:
         raise RuntimeError(f"JSON 报告意外跳过了模块：{module_map.get('skipped')!r}")
     agents = report.get("agents", [])
-    if len(agents) != 2 or not all(agent.get("status") == "complete" for agent in agents):
+    expected_agents = ["architecture_mapper", "code_scout"]
+    if [agent.get("name") for agent in agents] != expected_agents or not all(
+        agent.get("status") == "complete" for agent in agents
+    ):
         raise RuntimeError("正式 CLI 未完成全部指定人设的分析")
 
-    for module_id, path in EXPECTED_MODULES.items():
-        if f"- `{module_id}` — `{path}`" not in markdown:
-            raise RuntimeError(f"Markdown 报告缺少模块 {module_id!r}")
-    for source, target, line in EXPECTED_EDGES:
-        entry = f"- `{source}` → `{target}`（第 {line} 行）"
-        if entry not in markdown:
-            raise RuntimeError(f"Markdown 报告缺少导入边 {entry!r}")
+    module_section = markdown.split("### 模块\n\n", 1)[1].split("\n\n", 1)[0]
+    markdown_modules = sorted(module_section.splitlines())
+    expected_markdown_modules = sorted(
+        f"- `{module_id}` — `{path}`" for module_id, path in EXPECTED_MODULES.items()
+    )
+    if markdown_modules != expected_markdown_modules:
+        raise RuntimeError(f"Markdown 报告中的模块列表不完整或含有重复项：{markdown_modules!r}")
+
+    edge_section = markdown.split("### 本地导入关系\n\n", 1)[1].split("\n\n", 1)[0]
+    markdown_edges = sorted(edge_section.splitlines())
+    expected_markdown_edges = sorted(
+        f"- `{source}` → `{target}`（第 {line} 行）"
+        for source, target, line in EXPECTED_EDGES
+    )
+    if markdown_edges != expected_markdown_edges:
+        raise RuntimeError(f"Markdown 报告中的导入边不完整或含有重复项：{markdown_edges!r}")
 
     if not graph.startswith("flowchart TD\n"):
         raise RuntimeError("Mermaid 导出不是可读的流程图")
@@ -160,20 +189,29 @@ def _check_exports(report, markdown, graph):
         module_id: f"module_{index}"
         for index, module_id in enumerate(sorted(EXPECTED_MODULES))
     }
-    for module_id, path in EXPECTED_MODULES.items():
-        label = f'{node_ids[module_id]}["{module_id}<br/>{path}"]'
-        if label not in graph:
-            raise RuntimeError(f"Mermaid 导出缺少模块 {module_id!r}")
-    expected_mermaid_edges = {
+    expected_mermaid_nodes = sorted(
+        f'{node_ids[module_id]}["{module_id}<br/>{path}"]'
+        for module_id, path in EXPECTED_MODULES.items()
+    )
+    actual_mermaid_nodes = sorted(
+        line.strip()
+        for line in graph.splitlines()
+        if line.strip().startswith("module_") and '["' in line
+    )
+    if actual_mermaid_nodes != expected_mermaid_nodes:
+        raise RuntimeError(
+            f"Mermaid 导出中的模块列表不完整或含有重复项：{actual_mermaid_nodes!r}"
+        )
+    expected_mermaid_edges = sorted(
         f"{node_ids[source]} --> {node_ids[target]}"
         for source, target, _ in EXPECTED_EDGES
-    }
-    actual_mermaid_edges = {
+    )
+    actual_mermaid_edges = sorted(
         line.strip() for line in graph.splitlines() if "-->" in line
-    }
+    )
     if actual_mermaid_edges != expected_mermaid_edges:
         raise RuntimeError(
-            f"Mermaid 导出中的导入边列表不完整：{actual_mermaid_edges!r}"
+            f"Mermaid 导出中的导入边不完整或含有重复项：{actual_mermaid_edges!r}"
         )
 
 

@@ -8,11 +8,34 @@ import sys
 from .core import export_mermaid, load_personas, run_comparison, write_report
 
 
+class _ChineseHelpFormatter(argparse.HelpFormatter):
+    def _format_usage(self, usage, actions, groups, prefix):
+        if prefix is None:
+            prefix = "用法："
+        elif prefix == "usage: ":
+            prefix = "用法："
+        return super()._format_usage(usage, actions, groups, prefix)
+
+
+class _ChineseArgumentParser(argparse.ArgumentParser):
+    def __init__(self, *args, **kwargs):
+        kwargs.setdefault("formatter_class", _ChineseHelpFormatter)
+        kwargs.setdefault("add_help", False)
+        super().__init__(*args, **kwargs)
+        self._positionals.title = "命令"
+        self._optionals.title = "选项"
+        self.add_argument("-h", "--help", action="help", help="显示帮助信息并退出")
+
+
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="运行本地 Agent 比较并导出项目模块关系图")
-    subparsers = parser.add_subparsers(dest="command", required=True)
+    parser = _ChineseArgumentParser(description="运行本地 Agent 比较并导出项目模块依赖图")
+    subparsers = parser.add_subparsers(
+        dest="command", required=True, title="命令", parser_class=_ChineseArgumentParser
+    )
     subparsers.add_parser("personas", help="列出已配置的人设")
-    run = subparsers.add_parser("run", help="在本地项目上运行所选人设")
+    run = subparsers.add_parser(
+        "run", help="在本地项目上运行所选人设并导出模块依赖图"
+    )
     run.add_argument("--task", required=True, help="比较任务")
     run.add_argument("--personas", nargs="+", required=True, help="至少两个已配置的人设")
     run.add_argument("--context", help="共享上下文")

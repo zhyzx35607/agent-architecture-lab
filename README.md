@@ -178,18 +178,18 @@ python3.12 -m agent_architecture_lab.agent_comparison run \
   --task "分析本仓库的 Python 模块及其本地导入关系。" \
   --personas architecture_mapper code_scout \
   --workspace . \
-  --output-dir results/dependency-graph \
-  --mermaid-output results/dependency-graph/module-map.mmd
+  --output-dir "results/模块依赖图" \
+  --mermaid-output "results/模块依赖图/module-map.mmd"
 ```
 
-Mermaid 依赖图保存在 `results/dependency-graph/module-map.mmd`；JSON 和 Markdown 比较报告分别保存在 `results/dependency-graph/<id>.json` 与 `results/dependency-graph/<id>.md`，其中 `<id>` 是 CLI 输出的比较 ID。人设生成文件（如有）位于 `results/dependency-graph/<id>/<persona>/`。在浏览器比较工作区运行比较后，点击“导出 Mermaid”可下载当前报告的 `agent-comparison.mmd`。CLI 和浏览器导出均使用报告的 `module_map`，生成可直接渲染的 `flowchart TD` 源码。节点标签包含模块 ID 和相对文件路径。Mermaid `subgraph` 按模块 ID 中第一个点号前的部分分组，无点号时使用整个 ID，前缀为空时使用 `root`。例如，仓库中的 `01-stategraph-agent.demo` 归入 `01-stategraph-agent`。分组、节点和有向导入边按稳定顺序输出。
+Mermaid 依赖图保存在 `results/模块依赖图/module-map.mmd`；JSON 和 Markdown 比较报告分别保存在 `results/模块依赖图/<id>.json` 与 `results/模块依赖图/<id>.md`，其中 `<id>` 是 CLI 输出的比较 ID。人设生成文件（如有）位于 `results/模块依赖图/<id>/<persona>/`。在浏览器比较工作区运行比较后，点击“导出 Mermaid”可下载当前报告的 `agent-comparison.mmd`。CLI 和浏览器导出均使用报告的 `module_map`，生成可直接渲染的 `flowchart TD` 源码。节点标签包含模块 ID 和相对文件路径。Mermaid `subgraph` 按模块 ID 中第一个点号前的部分分组，无点号时使用整个 ID，前缀为空时使用 `root`。例如，仓库中的 `01-stategraph-agent.demo` 归入 `01-stategraph-agent`。分组、节点和有向导入边按稳定顺序输出。
 
 在默认终端输出中，无可分析模块时会显示“未发现可分析的 Python 模块”，导出的 Mermaid 文件包含注释 `%% 未发现可绘制的 Python 模块依赖关系`。有模块但没有本地导入边时，终端会显示“未发现项目内 Python 模块导入关系”，Mermaid 文件仍包含模块节点。无法读取或解析的 Python 文件记录在报告的 `module_map.skipped` 中。
 
 Windows PowerShell 使用同一 CLI，包含中文或空格的路径请加引号。
 
 ```powershell
-py -3.12 -m agent_architecture_lab.agent_comparison run --task "检查仓库入口并总结各自职责。" --personas architecture_mapper code_scout --workspace . --output-dir ".\results\人设比较" --mermaid-output ".\results\人设比较\comparison.mmd"
+py -3.12 -m agent_architecture_lab.agent_comparison run --task "分析本仓库的 Python 模块及其本地导入关系。" --personas architecture_mapper code_scout --workspace . --output-dir ".\results\模块依赖图" --mermaid-output ".\results\模块依赖图\module-map.mmd"
 ```
 
 #### 验证 CLI、HTTP 与真实 SVG 渲染

@@ -298,6 +298,29 @@ def _mermaid_text(value):
             .replace('"', "&quot;"))
 
 
+def _mermaid_group_id(prefix, used_ids):
+    """Return a stable Mermaid subgraph ID for a module prefix."""
+    slug = re.sub(r"[^A-Za-z0-9_]", "_", prefix)
+    if not slug:
+        slug = "root"
+    if slug[0].isdigit():
+        slug = f"_{slug}"
+    base = f"module_group_{slug}"
+    group_id = base
+    suffix = 2
+    while group_id in used_ids:
+        group_id = f"{base}_{suffix}"
+        suffix += 1
+    used_ids.add(group_id)
+    return group_id
+
+
+def _mermaid_group_prefix(module_id):
+    """Extract a displayable top-level package prefix from a module ID."""
+    prefix = module_id.split(".", 1)[0]
+    return prefix or "root"
+
+
 def export_mermaid(report_or_module_map):
     """Render a report's local module map as a Mermaid flowchart."""
     if not isinstance(report_or_module_map, dict):
@@ -353,10 +376,25 @@ def export_mermaid(report_or_module_map):
     normalized_edges.sort()
 
     lines = ["flowchart TD"]
-    lines.extend(
-        f'    {node_ids[module_id]}["{_mermaid_text(module_id)}<br/>{_mermaid_text(path)}"]'
-        for module_id, path in normalized_nodes
-    )
+    if not normalized_nodes:
+        lines.append("    %% 未发现可绘制的 Python 模块依赖关系")
+        return "\n".join(lines) + "\n"
+
+    grouped_nodes = {}
+    for module_id, path in normalized_nodes:
+        prefix = _mermaid_group_prefix(module_id)
+        grouped_nodes.setdefault(prefix, []).append((module_id, path))
+
+    group_ids = set()
+    for prefix in sorted(grouped_nodes):
+        lines.append(
+            f'    subgraph {_mermaid_group_id(prefix, group_ids)}["{_mermaid_text(prefix)}"]'
+        )
+        lines.extend(
+            f'        {node_ids[module_id]}["{_mermaid_text(module_id)}<br/>{_mermaid_text(path)}"]'
+            for module_id, path in grouped_nodes[prefix]
+        )
+        lines.append("    end")
     lines.extend(f"    {node_ids[source]} --> {node_ids[target]}"
                  for source, target, _ in normalized_edges)
     return "\n".join(lines) + "\n"

@@ -61,9 +61,11 @@ class MermaidExportHttpTests(unittest.TestCase):
         )
         self.assertEqual(
             "flowchart TD\n"
-            '    module_0["app.main<br/>src/app/main.py"]\n'
-            '    module_1["app.价格<br/>src/app/价格.py"]\n'
-            '    module_2["app.价格&amp;税<br/>src/app/价格&amp;税.py"]\n'
+            '    subgraph module_group_app["app"]\n'
+            '        module_0["app.main<br/>src/app/main.py"]\n'
+            '        module_1["app.价格<br/>src/app/价格.py"]\n'
+            '        module_2["app.价格&amp;税<br/>src/app/价格&amp;税.py"]\n'
+            "    end\n"
             "    module_0 --> module_1\n",
             body.decode("utf-8"),
         )

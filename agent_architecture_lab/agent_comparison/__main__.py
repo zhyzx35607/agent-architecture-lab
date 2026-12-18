@@ -22,7 +22,7 @@ def main(argv=None):
     run.add_argument("--max-tool-calls", type=int, default=10, help="每个人设的工具调用上限")
     run.add_argument("--output-dir", type=Path, default=Path("comparison-runs"), help="报告输出目录")
     run.add_argument("--mermaid-output", type=Path,
-                     help="将 Python 模块关系图导出到 Mermaid 文件")
+                     help="将按顶层模块分组的 Python 依赖图导出到 Mermaid 文件")
     run.add_argument("--json", action="store_true", help="以 JSON 输出完整报告")
     args = parser.parse_args(argv)
     if args.command == "personas":
@@ -30,7 +30,7 @@ def main(argv=None):
                           for persona in load_personas()], ensure_ascii=False, indent=2))
         return 0
     if args.context is not None and args.context_file is not None:
-        parser.error("choose --context or --context-file")
+        parser.error("不能同时使用 --context 和 --context-file，请选择其中一个。")
     try:
         context = args.context_file.read_text(encoding="utf-8") if args.context_file else args.context
         report = run_comparison(
@@ -50,7 +50,7 @@ def main(argv=None):
             mermaid_path.write_text(export_mermaid(report["module_map"]), encoding="utf-8",
                                     newline="\n")
     except (OSError, ValueError, json.JSONDecodeError) as exc:
-        print(f"comparison failed: {exc}", file=sys.stderr)
+        print(f"比较失败：{exc}", file=sys.stderr)
         return 2
     if args.json:
         print(json.dumps(report, ensure_ascii=False, indent=2))
@@ -58,7 +58,7 @@ def main(argv=None):
         print(f"比较报告 {report['id']} · {len(report['agents'])} 个人设")
         for agent in report["agents"]:
             print(f"\n{agent['name']} · {agent['status']} · {agent['elapsed_seconds']:.3f} 秒")
-            print(agent["answer"] or agent.get("error", "No answer"))
+            print(agent["answer"] or agent.get("error", "暂无回答。"))
             tool_events = [event for event in agent["events"] if event["kind"] == "tool_call"]
             print("工具活动：")
             if tool_events:
@@ -79,7 +79,9 @@ def main(argv=None):
                 print("  无生成文件。")
         module_map = report["module_map"]
         print(f"\n模块关系图：{len(module_map['nodes'])} 个模块，{len(module_map['edges'])} 条本地导入关系")
-        if not module_map["edges"]:
+        if not module_map["nodes"]:
+            print("未发现可分析的 Python 模块。")
+        elif not module_map["edges"]:
             print("未发现项目内 Python 模块导入关系。")
         print(f"JSON 报告：{json_path}")
         print(f"Markdown 报告：{markdown_path}")

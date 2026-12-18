@@ -353,6 +353,28 @@ python scripts/smoke_comparison_ci_recovery.py --output-dir ./comparison-recover
 
 这与上面的 `bash scripts/smoke_architecture_comparison.sh` 不同：Shell 冒烟脚本结束时会清理临时结果；如需排查该 Shell 冒烟，可直接运行比较器并指定 `--output-dir`，再检查 `comparison.json` 和各架构目录中的 `stats.json`。
 
+### 架构历史、比较与评分卡集成复验
+
+从仓库根目录用 Python 3.12 执行。下面的 Ubuntu 命令在 `${TMPDIR:-/tmp}` 中创建新的虚拟环境，并安装工作流使用的 Python 依赖。
+
+```bash
+ARCHITECTURE_CHECK_VENV="$(mktemp -d "${TMPDIR:-/tmp}/agent-architecture-ci-XXXXXX")"
+python3.12 -m venv "$ARCHITECTURE_CHECK_VENV"
+source "$ARCHITECTURE_CHECK_VENV/bin/activate"
+python -m pip install -r workflow_studio/requirements.txt
+python -m pip install pytest ruff==0.12.12
+python scripts/smoke_architecture_ci_recovery.py
+```
+
+脚本使用仓库中的 `examples/architecture_comparison/input` 样例，实际调用架构比较命令两次，在临时目录生成两次运行记录。检查确认两个架构收到的输入摘要一致、运行均完成、产物正确，且模型调用次数为零。脚本还核对趋势 CSV 中的运行记录、运行比较中的状态和指标差值，以及评分卡的记录数和达标判定。运行比较与评分卡均通过终端输出和 Markdown 报告验证。
+
+GitHub Actions 的“验证架构历史、运行比较与评分卡集成流程”步骤执行同一脚本。查询当前提交的官方工作流运行时，先确认 `headSha` 等于本地 `HEAD`，再将匹配运行的 `databaseId` 填入下方 `RUN_ID`。以工作流及全部必需作业的 `status` 为 `completed`、`conclusion` 为 `success` 确认复验结果，包括 Ubuntu 和 Windows 的 Python 3.12 作业。[Agent Architecture Lab CI](https://github.com/zhyzx35607/agent-architecture-lab/actions/workflows/ci.yml)
+
+```bash
+gh run list --workflow 'Agent Architecture Lab CI' --commit "$(git rev-parse HEAD)" --json databaseId,headSha,status,conclusion,url
+gh run view RUN_ID --json headSha,status,conclusion,jobs,url
+```
+
 ### 架构比较 CI 故障恢复记录
 
 GitHub Actions 运行 `#166`（run ID `49743510848`）在 Linux 与 Windows 作业的架构比较 lint 步骤失败；对应提交为 `b619c4c96988b5987970ab86460ae742a533233f`。失败检查使用的命令是：

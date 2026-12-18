@@ -171,7 +171,18 @@ python -m replay_viewer --traces ./traces --workspace ./my-local-project
 
 ### 导出 Python 模块关系图为 Mermaid
 
-上面的比较命令通过 `--mermaid-output` 将关系图写入 `comparisons/comparison.mmd`。在浏览器比较工作区运行比较后，点击“导出 Mermaid”可下载当前报告的 `agent-comparison.mmd`。两处导出均使用报告的 `module_map`，生成可直接渲染的 `flowchart TD` 源码。节点标签包含模块 ID 和相对文件路径。Mermaid `subgraph` 按模块 ID 中第一个点号前的部分分组，无点号时使用整个 ID，前缀为空时使用 `root`。例如，仓库中的 `01-stategraph-agent.demo` 归入 `01-stategraph-agent`。分组、节点和有向导入边按稳定顺序输出。
+上面的比较命令通过 `--mermaid-output` 将关系图写入 `comparisons/comparison.mmd`。若要直接分析当前仓库的实际 Python 本地导入关系，可在仓库根目录运行以下 CLI 命令；`--workspace .` 指定扫描当前仓库，两个本地人设负责执行比较，图数据来自扫描结果：
+
+```console
+python3.12 -m agent_architecture_lab.agent_comparison run \
+  --task "分析本仓库的 Python 模块及其本地导入关系。" \
+  --personas architecture_mapper code_scout \
+  --workspace . \
+  --output-dir results/dependency-graph \
+  --mermaid-output results/dependency-graph/module-map.mmd
+```
+
+本次 Mermaid 依赖图保存在 `results/dependency-graph/module-map.mmd`；JSON 和 Markdown 比较报告分别保存在 `results/dependency-graph/<id>.json` 与 `results/dependency-graph/<id>.md`，其中 `<id>` 是 CLI 输出的比较 ID。人设生成文件（如有）位于 `results/dependency-graph/<id>/<persona>/`。在浏览器比较工作区运行比较后，点击“导出 Mermaid”可下载当前报告的 `agent-comparison.mmd`。CLI 和浏览器导出均使用报告的 `module_map`，生成可直接渲染的 `flowchart TD` 源码。节点标签包含模块 ID 和相对文件路径。Mermaid `subgraph` 按模块 ID 中第一个点号前的部分分组，无点号时使用整个 ID，前缀为空时使用 `root`。例如，仓库中的 `01-stategraph-agent.demo` 归入 `01-stategraph-agent`。分组、节点和有向导入边按稳定顺序输出。
 
 在默认终端输出中，无可分析模块时会显示“未发现可分析的 Python 模块”，导出的 Mermaid 文件包含注释 `%% 未发现可绘制的 Python 模块依赖关系`。有模块但没有本地导入边时，终端会显示“未发现项目内 Python 模块导入关系”，Mermaid 文件仍包含模块节点。无法读取或解析的 Python 文件记录在报告的 `module_map.skipped` 中。
 
@@ -184,6 +195,16 @@ py -3.12 -m agent_architecture_lab.agent_comparison run --task "检查仓库入�
 #### 验证 CLI、HTTP 与真实 SVG 渲染
 
 在仓库根目录运行 `python scripts/smoke_module_dependency_map.py` 可验证 CLI 导出的分组、跨组导入关系和空状态提示。
+
+先运行不依赖浏览器和 npm 的恢复检查：
+
+```console
+python scripts/smoke_dependency_export_recovery.py
+```
+
+此命令在系统临时目录下创建并保留 `中文模块项目/`，通过子进程运行正式 CLI，逐项核对 JSON、Markdown 和 Mermaid 导出的 5 个模块及 4 条跨模块、跨包有向导入边，并比较运行前后全部 Python 源文件的相对路径与原始字节。成功时显示“模块依赖导出恢复冒烟检查通过”；终端的“诊断产物保留在”给出完整目录，其中 `导出产物/` 包含 `module-dependencies.mmd`、比较报告及 `cli.stdout.txt`、`cli.stderr.txt`。默认遵循系统临时目录设置（包括有效的 `TMPDIR`）；也可用 `--output-dir "指定空目录"` 固定产物位置，非空目录会被拒绝，避免旧文件造成误判。Linux 与 Windows CI 均执行同一检查，并上传 `dependency-export-recovery-<平台>-python-3.12` 验证产物，产物缺失会导致检查失败。
+
+本次排查对应运行 `50328361445` 的 [Linux 失败任务](https://github.com/zhyzx35607/agent-architecture-lab/actions/runs/50328361445/job/155249138967)与 [Windows 失败任务](https://github.com/zhyzx35607/agent-architecture-lab/actions/runs/50328361445/job/155249139395)，二者均停在“检查模块依赖图导出代码”。对该运行提交 `27e8f6fc0b147978ac7cfb094c8fd36031009527` 的原文件使用 Ruff `0.12.12`，可本地复现 `scripts/smoke_mermaid_export.py:23` 的 `E402 Module level import not at top of file`：模块顶层修改 `sys.path` 后执行导入。当前实现已将路径设置与该导入一起移入 `run_smoke()`，官方原检查命令保留不变。这是两平台共享检查失败的复现证据，不是路径或换行问题的预设；历史原始任务日志仍需登录读取，本地复现不能替代原始日志，也不能替代最终提交 SHA 对应的双平台 CI 结果。
 
 从仓库根目录运行下面的冒烟检查，会在中文样例项目路径中调用真实 CLI 和 HTTP 比较、重复导出并核对报告，再使用 Mermaid 12.4.1 和本机 Chromium 将两份导出分别渲染成 SVG，逐项核对所有节点标签、全部有向边及箭头方向，并要求浏览器错误为零。此检查不调用模型或付费服务，但每次运行都需要访问 npm 软件源以获取渲染模块。
 

@@ -9,7 +9,7 @@ from agent_architecture_lab.workflow_canvas import (
     topological_order,
     validate_workflow,
 )
-from agent_architecture_lab.workflow_canvas.engine import ApprovalRequired, HumanEditRequired
+from agent_architecture_lab.workflow_canvas.engine import HumanEditRequired
 from agent_architecture_lab.workflow_retry import prepare_step_retry_checkpoint
 
 

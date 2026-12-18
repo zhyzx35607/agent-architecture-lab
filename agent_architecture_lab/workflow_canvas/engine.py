@@ -87,6 +87,16 @@ def missing_node_configuration(node):
     return missing
 
 
+def _missing_configuration_keys(node):
+    """Return required configuration keys that are not present on the node."""
+    if not isinstance(node, dict) or not isinstance(node.get("type"), str):
+        return []
+    return [
+        field for field in _REQUIRED_NODE_FIELDS.get(node["type"], ())
+        if field not in node
+    ]
+
+
 def validate_workflow(workflow, *, allow_missing_configuration=False):
     """Validate the compact canvas YAML format and its directed graph."""
     if not isinstance(workflow, dict):
@@ -114,7 +124,9 @@ def validate_workflow(workflow, *, allow_missing_configuration=False):
             value = node.get(coordinate, 0)
             if type(value) not in (int, float) or not math.isfinite(value):
                 raise ValueError(f"Node {identifier} {coordinate} position must be a number")
-        missing_configuration = set(missing_node_configuration(node)) if allow_missing_configuration else set()
+        missing_configuration = (
+            set(_missing_configuration_keys(node)) if allow_missing_configuration else set()
+        )
         if kind in {"prompt", "output"}:
             field = "template"
             if field in missing_configuration:
@@ -603,11 +615,6 @@ def run_workflow(workflow, inputs=None, on_event=lambda event: None, *, workspac
                         review_fields[field] = values[field]
                     if not pause_on_approval:
                         raise ValueError(f"Node {identifier} needs a persistent approval run")
-                    pending = {
-                        "step": identifier,
-                        "instructions": node["instructions"],
-                        "fields": review_fields,
-                    }
                     on_event({
                         "step": identifier, "type": kind, "status": "pending_approval",
                         "output": review_fields, "instructions": node["instructions"],

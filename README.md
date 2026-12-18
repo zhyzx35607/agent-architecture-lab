@@ -171,7 +171,7 @@ python -m replay_viewer --traces ./traces --workspace ./my-local-project
 
 ### 导出 Python 模块关系图为 Mermaid
 
-上面的比较命令通过 `--mermaid-output` 将关系图写入 `comparisons/comparison.mmd`。若要直接分析当前仓库的实际 Python 本地导入关系，可在仓库根目录运行以下 CLI 命令；`--workspace .` 指定扫描当前仓库，两个本地人设负责执行比较，图数据来自扫描结果：
+上面的比较命令通过 `--mermaid-output` 将关系图写入 `comparisons/comparison.mmd`。要导出当前仓库的 Python 本地导入关系，请在仓库根目录运行以下 CLI 命令。此 CLI 的 `run` 子命令要求提供任务和至少两个已配置人设，因此也会执行本地比较；图中的模块与导入边来自 `--workspace .` 指定目录的扫描结果，而不是人设回答。Mermaid 文件由受支持的 `--mermaid-output` 参数写入指定路径：
 
 ```console
 python3.12 -m agent_architecture_lab.agent_comparison run \
@@ -182,7 +182,7 @@ python3.12 -m agent_architecture_lab.agent_comparison run \
   --mermaid-output results/dependency-graph/module-map.mmd
 ```
 
-本次 Mermaid 依赖图保存在 `results/dependency-graph/module-map.mmd`；JSON 和 Markdown 比较报告分别保存在 `results/dependency-graph/<id>.json` 与 `results/dependency-graph/<id>.md`，其中 `<id>` 是 CLI 输出的比较 ID。人设生成文件（如有）位于 `results/dependency-graph/<id>/<persona>/`。在浏览器比较工作区运行比较后，点击“导出 Mermaid”可下载当前报告的 `agent-comparison.mmd`。CLI 和浏览器导出均使用报告的 `module_map`，生成可直接渲染的 `flowchart TD` 源码。节点标签包含模块 ID 和相对文件路径。Mermaid `subgraph` 按模块 ID 中第一个点号前的部分分组，无点号时使用整个 ID，前缀为空时使用 `root`。例如，仓库中的 `01-stategraph-agent.demo` 归入 `01-stategraph-agent`。分组、节点和有向导入边按稳定顺序输出。
+Mermaid 依赖图保存在 `results/dependency-graph/module-map.mmd`；JSON 和 Markdown 比较报告分别保存在 `results/dependency-graph/<id>.json` 与 `results/dependency-graph/<id>.md`，其中 `<id>` 是 CLI 输出的比较 ID。人设生成文件（如有）位于 `results/dependency-graph/<id>/<persona>/`。在浏览器比较工作区运行比较后，点击“导出 Mermaid”可下载当前报告的 `agent-comparison.mmd`。CLI 和浏览器导出均使用报告的 `module_map`，生成可直接渲染的 `flowchart TD` 源码。节点标签包含模块 ID 和相对文件路径。Mermaid `subgraph` 按模块 ID 中第一个点号前的部分分组，无点号时使用整个 ID，前缀为空时使用 `root`。例如，仓库中的 `01-stategraph-agent.demo` 归入 `01-stategraph-agent`。分组、节点和有向导入边按稳定顺序输出。
 
 在默认终端输出中，无可分析模块时会显示“未发现可分析的 Python 模块”，导出的 Mermaid 文件包含注释 `%% 未发现可绘制的 Python 模块依赖关系`。有模块但没有本地导入边时，终端会显示“未发现项目内 Python 模块导入关系”，Mermaid 文件仍包含模块节点。无法读取或解析的 Python 文件记录在报告的 `module_map.skipped` 中。
 

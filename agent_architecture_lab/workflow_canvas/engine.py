@@ -24,6 +24,16 @@ _TOOLS = {"classify_ticket", "prepare_application"}
 _FIELD = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*(?:\.[A-Za-z][A-Za-z0-9_-]*)*$")
 _CONDITION_OPERATORS = {"equals", "greater_than", "contains"}
 _MISSING = object()
+_REQUIRED_NODE_FIELDS = {
+    "prompt": ("template",),
+    "output": ("template",),
+    "approval": ("instructions", "editable_fields"),
+    "human_edit": ("instructions", "editable_fields"),
+    "file_write": ("path", "template"),
+    "tool": ("tool",),
+    "condition": ("field", "operator", "value"),
+    "list_iteration": ("items", "item_variable", "subflow"),
+}
 
 def _utc_timestamp():
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
@@ -51,7 +61,33 @@ class HumanEditRequired(Exception):
         self.outputs = outputs
 
 
-def validate_workflow(workflow):
+def missing_node_configuration(node):
+    """Return required configuration keys that are absent or blank."""
+    if not isinstance(node, dict) or not isinstance(node.get("type"), str):
+        return []
+    missing = []
+    for field in _REQUIRED_NODE_FIELDS.get(node["type"], ()):
+        value = node.get(field)
+        if value is None:
+            missing.append(field)
+        elif field == "value":
+            if node.get("operator") == "greater_than" and isinstance(value, str) and not value.strip():
+                missing.append(field)
+        elif field == "editable_fields":
+            if isinstance(value, list) and not value:
+                missing.append(field)
+        elif field == "subflow":
+            if isinstance(value, dict) and (
+                value.get("nodes") is None
+                or isinstance(value["nodes"], list) and not value["nodes"]
+            ):
+                missing.append(field)
+        elif isinstance(value, str) and not value.strip():
+            missing.append(field)
+    return missing
+
+
+def validate_workflow(workflow, *, allow_missing_configuration=False):
     """Validate the compact canvas YAML format and its directed graph."""
     if not isinstance(workflow, dict):
         raise ValueError("Workflow must be a YAML mapping")
@@ -72,54 +108,78 @@ def validate_workflow(workflow):
             raise ValueError(f"Duplicate node id: {identifier}")
         identifiers.add(identifier)
         kind = node.get("type")
-        if kind not in _TYPES:
+        if not isinstance(kind, str) or kind not in _TYPES:
             raise ValueError(f"Node {identifier} has an unsupported type")
         for coordinate in ("x", "y"):
             value = node.get(coordinate, 0)
             if type(value) not in (int, float) or not math.isfinite(value):
                 raise ValueError(f"Node {identifier} {coordinate} position must be a number")
+        missing_configuration = set(missing_node_configuration(node)) if allow_missing_configuration else set()
         if kind in {"prompt", "output"}:
             field = "template"
-            if not isinstance(node.get(field), str) or not node[field].strip():
+            if field in missing_configuration:
+                pass
+            elif not isinstance(node.get(field), str) or not node[field].strip():
                 raise ValueError(f"Node {identifier} needs a {field}")
         if kind == "prompt" and "model" in node and (
             not isinstance(node["model"], str) or not node["model"].strip()
         ):
             raise ValueError(f"Node {identifier} model must be a non-empty string")
         if kind == "approval":
-            if not isinstance(node.get("instructions"), str) or not node["instructions"].strip():
+            if "instructions" in missing_configuration:
+                pass
+            elif not isinstance(node.get("instructions"), str) or not node["instructions"].strip():
                 raise ValueError(f"Node {identifier} needs approval instructions")
             fields = node.get("editable_fields")
-            if (not isinstance(fields, list) or not fields
+            if "editable_fields" in missing_configuration:
+                pass
+            elif (not isinstance(fields, list) or not fields
                     or any(not isinstance(field, str) or not _ID.fullmatch(field) for field in fields)
                     or len(fields) != len(set(fields))):
                 raise ValueError(f"Node {identifier} editable_fields must be a non-empty list of unique field names")
         if kind == "human_edit":
-            if not isinstance(node.get("instructions"), str) or not node["instructions"].strip():
+            if "instructions" in missing_configuration:
+                pass
+            elif not isinstance(node.get("instructions"), str) or not node["instructions"].strip():
                 raise ValueError(f"人工编辑节点 {identifier} 需要填写说明文字")
-            validate_editable_fields(node.get("editable_fields"), identifier)
+            if "editable_fields" in missing_configuration:
+                pass
+            else:
+                validate_editable_fields(node.get("editable_fields"), identifier)
         if kind == "file_write":
             for field in ("path", "template"):
+                if field in missing_configuration:
+                    continue
                 if not isinstance(node.get(field), str) or not node[field].strip():
                     raise ValueError(f"Node {identifier} needs a non-empty {field}")
-        if kind == "tool" and node.get("tool") not in _TOOLS:
+        if kind == "tool" and "tool" not in missing_configuration and (
+            not isinstance(node.get("tool"), str) or node["tool"] not in _TOOLS
+        ):
             raise ValueError(f"Node {identifier} needs a supported tool ({', '.join(sorted(_TOOLS))})")
         if kind == "condition":
-            if not isinstance(node.get("field"), str) or not _FIELD.fullmatch(node["field"]):
+            if "field" in missing_configuration:
+                pass
+            elif not isinstance(node.get("field"), str) or not _FIELD.fullmatch(node["field"]):
                 raise ValueError(f"条件节点 {identifier} 需要比较字段，可填写如 application.amount")
-            if node.get("operator") not in _CONDITION_OPERATORS:
+            if "operator" in missing_configuration:
+                pass
+            elif not isinstance(node.get("operator"), str) or node["operator"] not in _CONDITION_OPERATORS:
                 raise ValueError(f"条件节点 {identifier} 的比较规则无效")
+            if "value" in missing_configuration:
+                continue
             value = node.get("value")
-            if node["operator"] == "greater_than":
+            if node.get("operator") == "greater_than":
                 _number(value, identifier, "比较值")
-            elif node["operator"] == "contains" and not isinstance(value, str):
+            elif node.get("operator") == "contains" and not isinstance(value, str):
                 raise ValueError(f"条件节点 {identifier} 的“包含”比较值必须是文本")
-            elif node["operator"] == "equals" and (
+            elif node.get("operator") == "equals" and (
                 value is None or not isinstance(value, (str, int, float, bool))
             ):
                 raise ValueError(f"条件节点 {identifier} 的比较值必须是文本、数字或布尔值")
-            elif node["operator"] == "equals" and isinstance(value, (int, float)) and not isinstance(value, bool):
+            elif node.get("operator") == "equals" and isinstance(value, (int, float)) and not isinstance(value, bool):
                 _number(value, identifier, "比较值")
+            elif "operator" in missing_configuration and not isinstance(value, (str, int, float, bool)):
+                raise ValueError(f"条件节点 {identifier} 的比较值必须是文本、数字或布尔值")
         if kind == "router":
             if "field" in node and not isinstance(node["field"], str):
                 raise ValueError(f"Node {identifier} router field must be a name")
@@ -135,20 +195,33 @@ def validate_workflow(workflow):
             raise ValueError(f"Node {identifier} criteria must be a list of required field names")
         if kind == "list_iteration":
             source = node.get("items")
-            if not isinstance(source, str) or not _FIELD.fullmatch(source):
+            if "items" not in missing_configuration and (
+                not isinstance(source, str) or not _FIELD.fullmatch(source)
+            ):
                 raise ValueError(f"列表循环节点 {identifier} 需要列表来源字段，例如 names")
             item_variable = node.get("item_variable")
-            if not isinstance(item_variable, str) or not _ID.fullmatch(item_variable):
+            if "item_variable" not in missing_configuration and (
+                not isinstance(item_variable, str) or not _ID.fullmatch(item_variable)
+            ):
                 raise ValueError(f"列表循环节点 {identifier} 需要有效的当前项变量名")
             if item_variable == "iteration_index":
                 raise ValueError(f"列表循环节点 {identifier} 的当前项变量不能使用 iteration_index")
             subflow = node.get("subflow")
+            if "subflow" in missing_configuration and not isinstance(subflow, dict):
+                continue
             if not isinstance(subflow, dict):
                 raise ValueError(f"列表循环节点 {identifier} 需要子流程图")
             subflow_name = subflow.get("name", f"{identifier} 子流程")
             if not isinstance(subflow_name, str) or not subflow_name.strip():
                 raise ValueError(f"列表循环节点 {identifier} 的子流程需要名称")
             subflow_nodes = subflow.get("nodes")
+            if "subflow" in missing_configuration:
+                subflow_edges = subflow.get("edges", [])
+                if not isinstance(subflow_edges, list):
+                    raise ValueError("Workflow edges must be a list")
+                if subflow_edges:
+                    raise ValueError(f"列表循环节点 {identifier} 的子流程连线需要已有节点")
+                continue
             if not isinstance(subflow_nodes, list) or any(
                 isinstance(child, dict) and child.get("type") == "list_iteration" for child in subflow_nodes
             ):
@@ -157,7 +230,7 @@ def validate_workflow(workflow):
                 "name": subflow_name,
                 "nodes": subflow_nodes,
                 "edges": subflow.get("edges", []),
-            })
+            }, allow_missing_configuration=allow_missing_configuration)
 
     edges = workflow.get("edges", [])
     if not isinstance(edges, list):
@@ -167,9 +240,9 @@ def validate_workflow(workflow):
         if not isinstance(edge, dict):
             raise ValueError("Each edge must be a YAML mapping")
         source, target = edge.get("from"), edge.get("to")
-        if source not in identifiers:
+        if not isinstance(source, str) or source not in identifiers:
             raise ValueError(f"Edge references missing source node: {source}")
-        if target not in identifiers:
+        if not isinstance(target, str) or target not in identifiers:
             raise ValueError(f"Edge references missing target node: {target}")
         port = edge.get("input", "input")
         if not isinstance(port, str) or not _ID.fullmatch(port):
@@ -220,7 +293,7 @@ def topological_order(workflow):
     return ordered
 
 
-def load_workflow(source):
+def load_workflow(source, *, allow_missing_configuration=False):
     """Load and validate workflow YAML from a string or filesystem path."""
     if isinstance(source, Path):
         text = source.read_text(encoding="utf-8")
@@ -232,7 +305,7 @@ def load_workflow(source):
             text = source
     else:
         raise TypeError("Workflow source must be YAML text or a Path")
-    return validate_workflow(yaml.safe_load(text))
+    return validate_workflow(yaml.safe_load(text), allow_missing_configuration=allow_missing_configuration)
 
 
 def dump_workflow(workflow):

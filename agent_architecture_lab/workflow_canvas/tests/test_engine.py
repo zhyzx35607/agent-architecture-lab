@@ -34,8 +34,59 @@ class WorkflowCanvasTests(unittest.TestCase):
                       {"id": "second", "type": "output", "template": "two"}],
             "edges": [{"from": "first", "to": "second"}, {"from": "second", "to": "first"}],
         }
-        with self.assertRaisesRegex(ValueError, "cycle involving: first, second"):
-            validate_workflow(cyclic)
+        for allow_missing_configuration in (False, True):
+            with self.subTest(allow_missing_configuration=allow_missing_configuration):
+                with self.assertRaisesRegex(ValueError, "cycle involving: first, second"):
+                    validate_workflow(cyclic, allow_missing_configuration=allow_missing_configuration)
+
+    def test_strict_validation_rejects_missing_required_configuration(self):
+        workflow = {
+            "name": "Incomplete",
+            "nodes": [{"id": "draft", "type": "prompt"}],
+            "edges": [],
+        }
+
+        with self.assertRaisesRegex(ValueError, "Node draft needs a template"):
+            validate_workflow(workflow)
+
+        self.assertIs(validate_workflow(workflow, allow_missing_configuration=True), workflow)
+
+    def test_details_validation_accepts_missing_configuration_for_all_configurable_types(self):
+        kinds = [
+            "prompt", "output", "approval", "human_edit", "file_write", "tool",
+            "condition", "list_iteration",
+        ]
+        workflow = {
+            "name": "Incomplete canvas",
+            "nodes": [{"id": kind, "type": kind} for kind in kinds],
+            "edges": [
+                {"from": "condition", "to": "prompt", "when": "true"},
+                {"from": "condition", "to": "output", "when": "default"},
+            ],
+        }
+
+        self.assertIs(validate_workflow(workflow, allow_missing_configuration=True), workflow)
+        self.assertEqual(workflow["nodes"], [{"id": kind, "type": kind} for kind in kinds])
+
+    def test_details_validation_rejects_invalid_present_fields_when_other_fields_are_missing(self):
+        cases = [
+            ("prompt", {"template": "   "}, "needs a template"),
+            ("approval", {"editable_fields": []}, "editable_fields"),
+            ("human_edit", {"instructions": "   "}, "需要填写说明文字"),
+            ("file_write", {"path": None}, "needs a non-empty path"),
+            ("tool", {"tool": "unknown"}, "needs a supported tool"),
+            ("condition", {"operator": "contains", "value": 42}, "必须是文本"),
+            ("list_iteration", {"subflow": None}, "需要子流程图"),
+        ]
+        for kind, configuration, message in cases:
+            with self.subTest(kind=kind):
+                workflow = {
+                    "name": "Invalid configuration",
+                    "nodes": [{"id": "pending", "type": kind, **configuration}],
+                    "edges": [],
+                }
+                with self.assertRaisesRegex(ValueError, message):
+                    validate_workflow(workflow, allow_missing_configuration=True)
 
     def test_offline_sample_runs_every_configured_component(self):
         events = []

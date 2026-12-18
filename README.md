@@ -668,6 +668,22 @@ python -m workflow_studio.step_playground_smoke
 
 画布使用 YAML 表达有向图。每个节点需要唯一的 `id` 和 `type`，连线使用 `from`、`to` 和目标字段名 `input`。模板中的 `{{input_name}}`、`{{node_id.field}}` 会从工作流输入、前序节点输出或连线字段中取值。
 
+### 查看节点配置与连线
+
+启动 Workflow Studio 后，打开 `http://127.0.0.1:8766/canvas`，选择节点即可在详情区查看当前配置 JSON，以及进入、离开该节点的连线。缺少必填配置时，详情区会用中文提示缺少的字段；仍可在原有配置表单中编辑节点。
+
+也可以从仓库根目录使用 CLI，以 JSON 输出 YAML 中指定节点的详情。例如查看内置示例中的 `classify_ticket` 节点：
+
+```console
+python -m agent_architecture_lab.workflow_canvas node-details agent_architecture_lab/workflow_canvas/example.yaml --node classify_ticket
+```
+
+原有 Mermaid 预览与导出仍可通过前文的 `graph` 命令完成。以下烟测覆盖 CLI、真实画布的节点详情与 Mermaid 导出。运行前需已安装 Playwright 与 Chromium；可用 `CHROME_BIN` 指定浏览器，脚本不会下载浏览器：
+
+```console
+python scripts/smoke_architecture_node_details.py
+```
+
 | 节点类型 | 主要配置 | 执行行为 |
 | --- | --- | --- |
 | `prompt` | `template`，可选 `model` | 渲染模板。配置 `model` 且存在 `OPENAI_API_KEY` 时调用 OpenAI 兼容服务；否则离线返回渲染后的文本。 |

@@ -223,6 +223,59 @@ py -3.12 scripts/smoke_architecture_export.py --output-dir ".\results\架构导�
 | `python run_checks.py` | 历史 Windows 作业退出码 1 | 本地 8 个原型及共享组件共 314 项测试通过，退出码 0 |
 | `python scripts/smoke_architecture_export.py` | 主分支缺少该入口 | 真实 CLI、HTTP 及两份 SVG 渲染通过，每图 5 个节点、2 条有向边，浏览器错误为 0 |
 
+### 比较两个版本的 Python 模块关系
+
+`diff` 子命令会将两份模块关系分析结果写成 Markdown，可直接比较 Git 仓库中的两个提交，也可比较已有 JSON 分析报告。比较提交时从仓库根目录运行：
+
+```console
+python -m agent_architecture_lab.agent_comparison diff \
+  --repo . --before HEAD~1 --after HEAD \
+  --output "results/架构差异/模块差异.md"
+```
+
+也可传入两份 JSON 分析报告。每份 JSON 须是原始模块关系对象，或包含 `module_map` 的报告对象；模块关系对象包含 `nodes` 和 `edges`，节点包含字符串 `id`、`path`，有向边包含字符串 `source`、`target`。例如：
+
+```json
+{
+  "nodes": [
+    {"id": "app.main", "path": "src/app/main.py"},
+    {"id": "app.store", "path": "src/app/store.py"}
+  ],
+  "edges": [{"source": "app.main", "target": "app.store"}],
+  "skipped": []
+}
+```
+
+完整报告可将上述对象放入 `module_map` 字段。通过 JSON 报告比较时，Markdown 输出路径同样可包含中文：
+
+```console
+python -m agent_architecture_lab.agent_comparison diff \
+  --before-report "结果/版本甲/分析报告.json" \
+  --after-report "结果/版本乙/分析报告.json" \
+  --output "结果/架构差异/模块差异.md"
+```
+
+报告以 Markdown 汇总变化，并保留版本标签、模块路径和依赖方向。例如：
+
+```markdown
+# 模块差异报告
+
+比较范围：`v1` → `v2`
+
+## 新增依赖关系
+- `app.main` → `app.format`
+
+## 删除依赖关系
+- `app.main` → `app.store`
+
+## 受影响模块
+- `app.format`（路径：（无） → `src/app/format.py`；变更：新增模块、新增依赖 `app.main` → `app.format`）
+- `app.main`（路径：`src/app/main.py` → `src/app/main.py`；变更：新增依赖 `app.main` → `app.format`、删除依赖 `app.main` → `app.store`）
+- `app.store`（路径：`src/app/store.py` → （无）；变更：删除模块、删除依赖 `app.main` → `app.store`）
+```
+
+仓库根目录下运行 `python scripts/smoke_architecture_diff.py` 可验证此 CLI。
+
 ## 同一任务比较两种架构
 
 人设比较针对同一架构里的不同适配器；下面的命令则直接运行仓库现有的状态图和 Agent 交接入口，让它们处理同一批本地文件：

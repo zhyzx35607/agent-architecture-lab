@@ -1,0 +1,7 @@
+Metadata-Version: 2.4
+Name: agent-architecture-lab
+Version: 0.1.0
+Summary: 本地 Agent 架构分析与工作流实验室
+Requires-Python: >=3.10
+License-File: LICENSE
+Dynamic: license-file

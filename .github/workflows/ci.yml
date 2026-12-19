@@ -32,7 +32,7 @@ jobs:
       - name: Lint architecture comparison, run history, and scorecard changes
         run: python -m ruff check architecture_backend/run_trends.py architecture_backend/run_compare.py architecture_backend/scorecard.py scripts/architecture_run_trends.py scripts/smoke_architecture_run_trends.py scripts/smoke_architecture_trend_csv.py tests/test_architecture_run_trends.py scripts/architecture_run_compare.py scripts/smoke_architecture_run_compare.py tests/test_architecture_run_compare.py scripts/architecture_run_scorecard.py scripts/smoke_architecture_scorecard.py tests/test_architecture_run_scorecard.py scripts/compare_architectures.py scripts/smoke_comparison_ci_recovery.py scripts/smoke_comparison_report_export.py tests/test_architecture_comparison.py scripts/smoke_architecture_metrics_export.py tests/test_architecture_run_metrics_export.py agent_architecture_lab/workflow_canvas/__main__.py agent_architecture_lab/workflow_canvas/graph.py agent_architecture_lab/workflow_canvas/tests/test_graph_cli.py scripts/smoke_architecture_graph.py
       - name: 检查模块依赖图导出代码
-        run: python -m ruff check agent_architecture_lab/agent_comparison/core.py agent_architecture_lab/agent_comparison/__main__.py agent_architecture_lab/tests/test_mermaid_export.py tests/test_mermaid_export_http.py scripts/smoke_mermaid_export.py scripts/smoke_module_dependency_map.py
+        run: python -m ruff check agent_architecture_lab/agent_comparison/core.py agent_architecture_lab/agent_comparison/__main__.py agent_architecture_lab/tests/test_mermaid_export.py tests/test_mermaid_export_http.py scripts/smoke_mermaid_export.py scripts/smoke_module_dependency_map.py scripts/smoke_architecture_ci_recovery.py
       - name: Smoke test offline demo recovery
         run: python scripts/smoke_offline_demos_recovery.py --output-dir "${{ runner.temp }}/offline-demos-recovery"
       - name: Smoke test architecture comparison recovery
@@ -157,6 +157,8 @@ jobs:
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/playwright-browsers
       - name: 验证真实项目的模块分组依赖图命令行导出
         run: python scripts/smoke_module_dependency_map.py
+      - name: Smoke test architecture CI recovery with Unicode paths
+        run: python scripts/smoke_architecture_ci_recovery.py --output-dir "${{ runner.temp }}/architecture-ci-recovery"
       - name: Smoke test architecture exports
         run: python scripts/smoke_architecture_export.py --output-dir "${{ runner.temp }}/architecture-export"
         env:
@@ -173,6 +175,13 @@ jobs:
         with:
           name: comparison-ci-recovery-${{ matrix.os }}-python-${{ matrix.python-version }}
           path: ${{ runner.temp }}/comparison-ci-recovery
+          if-no-files-found: ignore
+      - name: Upload architecture CI recovery evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: architecture-ci-recovery-${{ matrix.os }}-python-${{ matrix.python-version }}
+          path: ${{ runner.temp }}/architecture-ci-recovery
           if-no-files-found: ignore
       - name: Upload architecture export evidence
         if: always()

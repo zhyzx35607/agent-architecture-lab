@@ -181,6 +181,32 @@ Windows PowerShell 使用同一 CLI，包含中文或空格的路径请加引号
 py -3.12 -m agent_architecture_lab.agent_comparison run --task "检查仓库入口并总结各自职责。" --personas architecture_mapper code_scout --workspace . --output-dir ".\results\人设比较" --mermaid-output ".\results\人设比较\comparison.mmd"
 ```
 
+#### 中文路径 CI 恢复冒烟检查
+
+`scripts/smoke_architecture_ci_recovery.py` 专门验证人设比较的中文项目路径、中文 Python 模块依赖及 UTF-8 Mermaid 导出。它会创建 `中文项目/src/订单服务/` 样例，以子进程真实调用公开 CLI，检查两个离线人设完成、3 个模块节点、`订单服务.入口 → 订单服务.价格` 有向导入关系，以及 JSON、Markdown 和 Mermaid 中的中文内容；Mermaid 文件还必须使用 LF 换行。此检查不调用模型或付费服务，只依赖 Python 标准库，不需要 Node.js、Chromium 或 Playwright；它不替代下一节的 HTTP 与真实 SVG 渲染检查。
+
+在已安装 pytest 的 Python 3.12 环境中，从仓库根目录执行以下验收命令；检查环境的安装方法见[检查与回放](#检查与回放)。Ubuntu：
+
+```bash
+python -m pytest -q && python scripts/smoke_architecture_ci_recovery.py
+```
+
+Windows PowerShell 5.1 不支持 `&&`，应仅在 pytest 成功后运行冒烟检查：
+
+```powershell
+py -3.12 -m pytest -q
+if ($LASTEXITCODE -ne 0) { throw "pytest 检查失败，退出码：$LASTEXITCODE" }
+py -3.12 scripts/smoke_architecture_ci_recovery.py
+```
+
+若使用[检查与回放](#检查与回放)中创建的 Windows 检查虚拟环境，将两处 `py -3.12` 换为 `& $python`，即可直接使用已安装依赖的解释器，无需激活脚本。
+
+成功时会显示 `Architecture CI recovery smoke passed: real CLI, Unicode module map, and UTF-8 Mermaid export.`，并打印 `Retained artifacts` 与 `Audit summary` 的绝对路径；失败时返回非零退出码，并保留执行阶段已产生的诊断文件。默认产物保存在系统临时目录中新建的 `architecture-ci-recovery-*` 目录，遵循 Python `tempfile` 的有效 `TMPDIR`、`TEMP`、`TMP` 设置，不写入仓库。也可用 `--output-dir` 指定不存在或为空的目录；已有非空目录会被拒绝，避免覆盖上次证据。
+
+产物包含 `cli.command.json`、`cli.stdout.txt`、`cli.stderr.txt`、`summary.json`、中文项目样例、`比较产物/` 下的 JSON/Markdown 报告及人设生成文件，以及 `exports/模块关系图.mmd`。`summary.json` 记录每项断言结果与运行产物范围；其中 `diff_scope.repository_files` 仅记录冒烟开始时的未提交路径，不是提交或 PR 的完整差异清单。CI 在 Ubuntu 与 Windows Python 3.12 矩阵中运行同一脚本，将结果写入 `${{ runner.temp }}/architecture-ci-recovery`，并通过 `architecture-ci-recovery-<系统>-python-3.12` 产物保留；不能仅凭本地通过就声称某个提交的 Windows CI 已通过。
+
+2026 年 12 月 19 日，在 Linux、Python `3.12.3` 环境中实际执行上述 Ubuntu 验收组合命令，退出码为 `0`：pytest 报告 `388 passed, 66 subtests passed in 77.40s (0:01:17)`，随后冒烟脚本显示上述成功提示。完整终端记录保留在本轮 `$TMPDIR/readme-prescribed-validation-20261219T112300Z.log`，冒烟产物和逐项断言保留在 `$TMPDIR/architecture-ci-recovery-wpdf68cm/summary.json`（本轮 `$TMPDIR` 为 `/data/factory-tmp/auto-20280202-architecture-ci-recovery`）。这是当前工作树的本地实测结果，不是官方失败首因的确认，也不是 Windows CI 通过记录；远程结果必须按对应提交 SHA 单独核实。
+
 #### 验证 CLI、HTTP 与真实 SVG 渲染
 
 在仓库根目录运行 `python scripts/smoke_module_dependency_map.py` 可验证 CLI 导出的分组、跨组导入关系和空状态提示。
@@ -773,6 +799,7 @@ python scripts/smoke_comparison_ci_recovery.py
 python scripts/smoke_offline_demos_recovery.py --output-dir "${TMPDIR:-/tmp}/offline-demos-recovery"
 python run_checks.py
 python -m pytest -q
+python scripts/smoke_architecture_ci_recovery.py
 ruff check .
 ```
 
@@ -789,12 +816,13 @@ $python = Join-Path $checkVenv "Scripts\python.exe"
 & $python scripts/smoke_offline_demos_recovery.py --output-dir (Join-Path $env:TEMP "offline-demos-recovery")
 & $python run_checks.py
 & $python -m pytest -q
+& $python scripts/smoke_architecture_ci_recovery.py
 & (Join-Path $checkVenv "Scripts\ruff.exe") check .
 ```
 
 PowerShell 若阻止激活脚本，可直接用 `& $python` 执行上述 pip 和 Python 命令；这里的 `$python` 指向系统临时目录中的检查虚拟环境。离线冒烟检查应显示 `Offline demos passed: 8/8` 并以退出码 `0` 结束。`run_checks.py` 会运行各原型的测试和离线示例、校验轨迹，运行共享 SDK、回放器、画布序列化及工具计划测试并统计源代码覆盖；测试总数必须不少于 200。可追加 `--traces ./traces` 保存生成的轨迹。该命令会更新[架构矩阵](docs/architecture-matrix.md)，运行前可先提交或保存已有修改。`python -m pytest -q` 运行 Workflow Studio 等服务端模块的全套测试。
 
-`scripts/smoke_ci_architecture_recovery.py` 检查首页模板创建离线画布工作流、完成运行，以及 Workflow Studio 重启后恢复结果；它验证的是画布运行恢复，不是架构比较。架构比较的 CI 恢复冒烟入口单独使用 `scripts/smoke_comparison_ci_recovery.py`，不要将两项检查混为一谈。
+`scripts/smoke_ci_architecture_recovery.py` 检查首页模板创建离线画布工作流、完成运行，以及 Workflow Studio 重启后恢复结果；它验证的是画布运行恢复，不是架构比较。`scripts/smoke_comparison_ci_recovery.py` 验证状态图与交接架构处理相同文件的比较；`scripts/smoke_architecture_ci_recovery.py` 则验证人设比较 CLI 的中文路径、模块依赖和 Mermaid 导出。三项检查用途不同，不应混为一谈。
 
 GitHub Actions 还会执行服务端、浏览器及示例检查，包括 Workflow Studio 检查和八个离线原型的冒烟检查。
 

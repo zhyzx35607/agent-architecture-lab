@@ -24,6 +24,7 @@
 | [08 事件驱动协作总线](08-event-driven-swarm-bus/) | 异步订阅、租约与因果追踪 | 背压、租约过期与循环限制 |
 | [Workflow Studio](workflow_studio/) | 本地可视化编辑与运行 | 项目文件工作流、连线画布、历史输入完整重跑与结果对比、失败步骤重试、运行记录星标与备注、人工编辑与确认、模型用量与费用估算、架构决策记录与 Markdown 评审清单 |
 | [Python 模块依赖环分析](#检查模块依赖环路) | 通过正式 CLI 识别模块依赖环路 | 显示环路模块与路径，并导出 Markdown 报告 |
+| [Python 模块依赖路径查询](#查询模块依赖路径) | 通过正式 CLI 查询两个本地模块间的依赖路径 | 区分直接与间接依赖，报告稳定选择的最短路径及等长最短路径数量 |
 
 每个实验都可以单独运行。在实验目录执行 `python demo.py` 可运行离线示例；添加 `--trace path.json` 可保存事件轨迹。浏览器研究原型中的 URL 对应 `MockBrowser` 内存页面，演示使用本地模拟数据。
 
@@ -143,6 +144,7 @@ python -m workflow_studio serve --directory "C:\path\to\my-project"
 | 查看架构运行趋势 | [运行历史趋势](#运行历史趋势) | 汇总历史比较中的完成率、正确率和运行指标 |
 | 检查架构运行评分卡 | [架构运行评分卡](#架构运行评分卡) | 将完成率和产物正确率与默认目标对照，并导出 Markdown |
 | 检查 Python 模块依赖环 | [依赖环路分析](#检查模块依赖环路) | 查看环路模块、闭环路径，并导出 Markdown 报告 |
+| 查询 Python 模块依赖路径 | [模块依赖路径查询](#查询模块依赖路径) | 查询有向依赖链，识别直接或间接依赖，并统计等长最短路径 |
 | 离线工单批处理 | [工作流](workflows/offline-ticket-triage.yaml)、[样例 CSV](workflow_studio/support-tickets.csv) | 每行工单的分类结果，运行方式见[CSV 批量运行](#已发布工作流与-csv-批量运行) |
 | 人工编辑通知 | [运行说明](examples/human_edit_step/README.md) | 暂停等待修改维护日期，继续后写出通知文件 |
 | 订单条件分流 | [运行说明](examples/conditional_branches/README.md) | 根据订单金额选择命中或默认路线 |
@@ -221,6 +223,40 @@ python -m agent_architecture_lab.agent_comparison cycles \
 ```console
 python scripts/smoke_dependency_cycles.py
 ```
+
+### 查询模块依赖路径
+
+`path` 会扫描 `--workspace` 指定的本地 Python 项目，然后按有向导入关系查询起点模块到终点模块的最短路径。边的方向是“源模块 → 目标模块”，表示“源模块依赖目标模块”；因此只有沿此方向可达才算存在依赖路径，反向依赖不会被当作正向路径。一个导入边是直接依赖，多条边组成的是间接依赖。若存在多条等长最短路径，命令会稳定地选出按模块 ID 字典序最小的一条作为示例路径，并报告等长最短路径总数；结果不枚举所有路径。
+
+下面用 shell here-doc 建立真实的临时 Python 项目。扫描在每次 `path` 查询时自动执行，不需要单独运行扫描命令：
+
+```bash
+PROJECT_DIR="$(mktemp -d)"
+mkdir -p "$PROJECT_DIR/src/shop"
+cat > "$PROJECT_DIR/src/shop/api.py" <<'PY'
+from shop.auth import authorize
+from shop.orders import submit
+PY
+cat > "$PROJECT_DIR/src/shop/auth.py" <<'PY'
+from shop.core import validate
+PY
+cat > "$PROJECT_DIR/src/shop/orders.py" <<'PY'
+from shop.core import validate
+PY
+cat > "$PROJECT_DIR/src/shop/core.py" <<'PY'
+def validate():
+    return True
+PY
+
+python -m agent_architecture_lab.agent_comparison path \
+  --workspace "$PROJECT_DIR" --start shop.api --end shop.orders
+python -m agent_architecture_lab.agent_comparison path \
+  --workspace "$PROJECT_DIR" --start shop.api --end shop.core
+```
+
+第一条查询是一条边的直接依赖 `shop.api → shop.orders`。第二条查询是两条边的间接依赖；此项目中有两条等长最短路径：`shop.api → shop.auth → shop.core` 和 `shop.api → shop.orders → shop.core`。终端会显示稳定选出的第一条，以及“共有 2 条等长最短路径”的提示。`--start` 与 `--end` 接受扫描得到的模块 ID；`src` 目录会被省略，因此本例 ID 是 `shop.api` 等，而不是文件路径。
+
+若起点或终点不存在，终端分别显示“起点模块不存在”或“终点模块不存在”；若两个模块都存在但沿依赖方向不可达，则显示“沿依赖方向从起点到终点不可达”，这和查询反向依赖不是一回事。起点与终点相同会显示零条边，并说明它们是同一模块，不属于直接或间接依赖。工作区必须是存在的普通目录且不能是符号链接；无效工作区会显示“依赖路径分析失败：工作区必须是存在的普通目录（不接受符号链接）”，命令以非零状态退出。模块不存在或路径不可达是有效查询结果，会分别给出中文说明，不会混同为扫描失败。
 
 #### 中文路径 CI 恢复冒烟检查
 

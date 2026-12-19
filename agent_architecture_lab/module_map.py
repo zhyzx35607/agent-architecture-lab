@@ -1,7 +1,7 @@
 import ast
 import os
 import tokenize
-from collections import defaultdict
+from collections import defaultdict, deque
 from pathlib import Path
 
 
@@ -164,6 +164,54 @@ def rank_coupling_hotspots(module_map: dict, limit: int = 10) -> list[dict]:
         row["path"],
     ))
     return rows[:limit]
+
+
+def find_dependency_path(module_map: dict, start: str, end: str) -> dict:
+    known_modules = {node["id"] for node in module_map["nodes"]}
+    if start not in known_modules:
+        return {"status": "missing_start", "path": [], "shortest_paths": 0}
+    if end not in known_modules:
+        return {"status": "missing_end", "path": [], "shortest_paths": 0}
+    if start == end:
+        return {"status": "same", "path": [start], "shortest_paths": 1}
+
+    dependencies = {module_id: set() for module_id in known_modules}
+    for edge in module_map["edges"]:
+        source = edge["source"]
+        target = edge["target"]
+        if source in known_modules and target in known_modules:
+            dependencies[source].add(target)
+
+    distances = {start: 0}
+    path_counts = {start: 1}
+    parents = {start: None}
+    pending = deque([start])
+
+    while pending:
+        source = pending.popleft()
+        next_distance = distances[source] + 1
+        for target in sorted(dependencies[source]):
+            if target not in distances:
+                distances[target] = next_distance
+                path_counts[target] = path_counts[source]
+                parents[target] = source
+                pending.append(target)
+            elif distances[target] == next_distance:
+                path_counts[target] += path_counts[source]
+
+    if end not in distances:
+        return {"status": "unreachable", "path": [], "shortest_paths": 0}
+    path = []
+    current = end
+    while current is not None:
+        path.append(current)
+        current = parents[current]
+    path.reverse()
+    return {
+        "status": "found",
+        "path": path,
+        "shortest_paths": path_counts[end],
+    }
 
 
 def find_dependency_cycles(module_map: dict) -> list[dict]:

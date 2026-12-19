@@ -5,11 +5,74 @@ from tempfile import TemporaryDirectory
 from agent_architecture_lab.module_map import (
     analyze_modules,
     find_dependency_cycles,
+    find_dependency_path,
     rank_coupling_hotspots,
 )
 
 
 class ModuleMapTests(unittest.TestCase):
+    def test_find_dependency_path_returns_stable_shortest_path_and_count(self):
+        module_map = {
+            "nodes": [{"id": module_id, "path": f"{module_id}.py"}
+                      for module_id in ["start", "z", "b", "end"]],
+            "edges": [
+                {"source": "start", "target": "z", "line": 1},
+                {"source": "z", "target": "end", "line": 1},
+                {"source": "start", "target": "b", "line": 1},
+                {"source": "b", "target": "end", "line": 1},
+                {"source": "start", "target": "b", "line": 2},
+                {"source": "b", "target": "start", "line": 1},
+                {"source": "end", "target": "end", "line": 1},
+            ],
+        }
+
+        self.assertEqual(find_dependency_path(module_map, "start", "end"), {
+            "status": "found",
+            "path": ["start", "b", "end"],
+            "shortest_paths": 2,
+        })
+
+    def test_find_dependency_path_reports_missing_and_unreachable_modules(self):
+        module_map = {
+            "nodes": [
+                {"id": "a", "path": "a.py"},
+                {"id": "b", "path": "b.py"},
+            ],
+            "edges": [],
+        }
+
+        self.assertEqual(find_dependency_path(module_map, "missing", "b"), {
+            "status": "missing_start", "path": [], "shortest_paths": 0,
+        })
+        self.assertEqual(find_dependency_path(module_map, "a", "missing"), {
+            "status": "missing_end", "path": [], "shortest_paths": 0,
+        })
+        self.assertEqual(find_dependency_path(module_map, "a", "b"), {
+            "status": "unreachable", "path": [], "shortest_paths": 0,
+        })
+
+    def test_find_dependency_path_handles_same_module_and_long_paths(self):
+        self.assertEqual(find_dependency_path({
+            "nodes": [{"id": "same", "path": "same.py"}],
+            "edges": [{"source": "same", "target": "same", "line": 1}],
+        }, "same", "same"), {
+            "status": "same", "path": ["same"], "shortest_paths": 1,
+        })
+
+        module_ids = [f"module_{index:04d}" for index in range(2000)]
+        module_map = {
+            "nodes": [{"id": module_id, "path": f"{module_id}.py"}
+                      for module_id in module_ids],
+            "edges": [
+                {"source": source, "target": target, "line": 1}
+                for source, target in zip(module_ids, module_ids[1:])
+            ],
+        }
+
+        self.assertEqual(find_dependency_path(module_map, module_ids[0], module_ids[-1]), {
+            "status": "found", "path": module_ids, "shortest_paths": 1,
+        })
+
     def test_find_dependency_cycles_lists_simple_cycles_in_stable_order(self):
         module_map = {
             "nodes": [{"id": module_id, "path": f"{module_id}.py"} for module_id in [

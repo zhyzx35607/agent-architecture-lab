@@ -1,0 +1,2 @@
+[console_scripts]
+agent-architecture = agent_architecture_lab.agent_comparison.__main__:main

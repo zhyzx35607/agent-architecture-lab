@@ -8,10 +8,38 @@ import sys
 from agent_architecture_lab.module_map import (
     analyze_modules,
     find_dependency_cycles,
+    find_dependency_path,
     rank_coupling_hotspots,
 )
 
 from .core import export_mermaid, load_personas, run_comparison, write_report
+
+
+class ChineseHelpFormatter(argparse.HelpFormatter):
+    def add_usage(self, usage, actions, groups, prefix=None):
+        if prefix is None:
+            prefix = "用法："
+        return super().add_usage(usage, actions, groups, prefix)
+
+    def start_section(self, heading):
+        if heading == "options":
+            heading = "选项"
+        elif heading == "positional arguments":
+            heading = "位置参数"
+        super().start_section(heading)
+
+
+class ChineseArgumentParser(argparse.ArgumentParser):
+    def __init__(self, *args, **kwargs):
+        kwargs.setdefault("add_help", False)
+        kwargs.setdefault("formatter_class", ChineseHelpFormatter)
+        super().__init__(*args, **kwargs)
+        self.add_argument(
+            "-h", "--help", action="help", help="显示此帮助信息并退出"
+        )
+
+    def format_usage(self):
+        return super().format_usage().replace("usage:", "用法：", 1)
 
 
 def _positive_int(value):
@@ -25,8 +53,10 @@ def _positive_int(value):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="运行本地 Agent 比较并导出项目模块关系图")
-    subparsers = parser.add_subparsers(dest="command", required=True)
+    parser = ChineseArgumentParser(description="运行本地 Agent 比较并导出项目模块关系图")
+    subparsers = parser.add_subparsers(
+        dest="command", required=True, parser_class=ChineseArgumentParser
+    )
     subparsers.add_parser("personas", help="列出已配置的人设")
     run = subparsers.add_parser("run", help="在本地项目上运行所选人设")
     run.add_argument("--task", required=True, help="比较任务")
@@ -52,6 +82,11 @@ def main(argv=None):
                          help="要分析的本地项目目录")
     cycles.add_argument("--markdown-output", type=Path,
                         help="将依赖环报告写入 Markdown 文件")
+    path = subparsers.add_parser("path", help="查询本地项目中的模块依赖路径")
+    path.add_argument("--workspace", type=Path, default=Path.cwd(),
+                      help="要分析的本地项目目录")
+    path.add_argument("--start", required=True, help="起点模块 ID")
+    path.add_argument("--end", required=True, help="终点模块 ID")
     args = parser.parse_args(argv)
     if args.command == "personas":
         print(json.dumps([{key: persona[key] for key in ("name", "description")}
@@ -86,6 +121,50 @@ def main(argv=None):
                 print(f"Markdown 报告：{args.markdown_output}")
         except (OSError, ValueError) as exc:
             print(f"热点分析失败：{exc}", file=sys.stderr)
+            return 2
+        return 0
+    if args.command == "path":
+        try:
+            if args.workspace.is_symlink() or not args.workspace.is_dir():
+                raise ValueError(
+                    f"工作区必须是存在的普通目录（不接受符号链接）：{args.workspace}"
+                )
+            module_map = analyze_modules(args.workspace)
+            result = find_dependency_path(module_map, args.start, args.end)
+        except (OSError, ValueError) as exc:
+            print(f"依赖路径分析失败：{exc}", file=sys.stderr)
+            return 2
+
+        status = result["status"]
+        print("模块依赖路径分析")
+        print("依赖方向：source → target（源模块依赖目标模块）")
+        if status == "missing_start":
+            print(f"起点模块不存在：{args.start}")
+        elif status == "missing_end":
+            print(f"终点模块不存在：{args.end}")
+        elif status == "unreachable":
+            print(
+                f"沿依赖方向从起点到终点不可达：{args.start} → {args.end}。"
+                "不会将反向依赖视为可达路径。"
+            )
+        elif status == "same":
+            chain = " → ".join(result["path"])
+            print(f"依赖链：{chain}")
+            print("边数：0")
+            print("关系：起点与终点同名，是同一模块，不属于直接或间接依赖。")
+        elif status == "found":
+            dependency_path = result["path"]
+            edge_count = len(dependency_path) - 1
+            print(f"依赖链：{' → '.join(dependency_path)}")
+            print(f"边数：{edge_count}")
+            print(f"关系：{'直接依赖' if edge_count == 1 else '间接依赖'}")
+            if result["shortest_paths"] > 1:
+                print(
+                    f"共有 {result['shortest_paths']} 条等长最短路径；"
+                    "所示为稳定选择的一条最短链，但并非唯一。"
+                )
+        else:
+            print(f"依赖路径分析失败：未知状态 {status!r}", file=sys.stderr)
             return 2
         return 0
     if args.command == "cycles":

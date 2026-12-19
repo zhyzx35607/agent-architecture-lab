@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agent-architecture-lab"
+version = "0.1.0"
+description = "本地 Agent 架构分析与工作流实验室"
+requires-python = ">=3.10"
+
+[project.scripts]
+agent-architecture = "agent_architecture_lab.agent_comparison.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["agent_architecture_lab*"]
+
+[tool.setuptools.package-data]
+agent_architecture_lab = ["agent_comparison/personas/*.json"]

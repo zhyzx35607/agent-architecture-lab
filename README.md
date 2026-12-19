@@ -23,6 +23,7 @@
 | [07 分层记忆](07-hierarchical-memory-agent/) | 工作、情景、语义与程序记忆 | 租户隔离检索与事实校验 |
 | [08 事件驱动协作总线](08-event-driven-swarm-bus/) | 异步订阅、租约与因果追踪 | 背压、租约过期与循环限制 |
 | [Workflow Studio](workflow_studio/) | 本地可视化编辑与运行 | 项目文件工作流、连线画布、历史输入完整重跑与结果对比、失败步骤重试、运行记录星标与备注、人工编辑与确认、模型用量与费用估算、架构决策记录与 Markdown 评审清单 |
+| [Python 模块依赖环分析](#检查模块依赖环路) | 通过正式 CLI 识别模块依赖闭环 | 显示闭环模块与路径，并导出 Markdown 报告 |
 
 每个实验都可以单独运行。在实验目录执行 `python demo.py` 可运行离线示例；添加 `--trace path.json` 可保存事件轨迹。浏览器研究原型中的 URL 对应 `MockBrowser` 内存页面，演示使用本地模拟数据。
 
@@ -141,6 +142,7 @@ python -m workflow_studio serve --directory "C:\path\to\my-project"
 | 同一任务比较两种架构 | [文件整理示例](#同一任务比较两种架构) | 两套真实架构的整理产物、正确性与调用统计 |
 | 查看架构运行趋势 | [运行历史趋势](#运行历史趋势) | 汇总历史比较中的完成率、正确率和运行指标 |
 | 检查架构运行评分卡 | [架构运行评分卡](#架构运行评分卡) | 将完成率和产物正确率与默认目标对照，并导出 Markdown |
+| 检查 Python 模块依赖环 | [依赖环路分析](#检查模块依赖环路) | 查看环路模块、闭环路径，并导出 Markdown 报告 |
 | 离线工单批处理 | [工作流](workflows/offline-ticket-triage.yaml)、[样例 CSV](workflow_studio/support-tickets.csv) | 每行工单的分类结果，运行方式见[CSV 批量运行](#已发布工作流与-csv-批量运行) |
 | 人工编辑通知 | [运行说明](examples/human_edit_step/README.md) | 暂停等待修改维护日期，继续后写出通知文件 |
 | 订单条件分流 | [运行说明](examples/conditional_branches/README.md) | 根据订单金额选择命中或默认路线 |

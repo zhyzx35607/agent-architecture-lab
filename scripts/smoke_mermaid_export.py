@@ -274,7 +274,7 @@ def render_with_mermaid(graphs, module_map, output_root):
             cwd=render_root,
             env=environment,
             stdout=subprocess.DEVNULL,
-            timeout=120,
+            timeout=300,
             check=True,
         )
         with tarfile.open(render_root / "mermaid-12.4.1.tgz", "r:gz") as archive:

@@ -5,7 +5,11 @@ import json
 from pathlib import Path
 import sys
 
-from agent_architecture_lab.module_map import analyze_modules, rank_coupling_hotspots
+from agent_architecture_lab.module_map import (
+    analyze_modules,
+    find_dependency_cycles,
+    rank_coupling_hotspots,
+)
 
 from .core import export_mermaid, load_personas, run_comparison, write_report
 
@@ -43,6 +47,11 @@ def main(argv=None):
                           help="显示的热点数量，必须为正整数")
     hotspots.add_argument("--markdown-output", type=Path,
                           help="将热点表格写入 Markdown 文件")
+    cycles = subparsers.add_parser("cycles", help="分析本地项目的模块依赖环")
+    cycles.add_argument("--workspace", type=Path, default=Path.cwd(),
+                         help="要分析的本地项目目录")
+    cycles.add_argument("--markdown-output", type=Path,
+                        help="将依赖环报告写入 Markdown 文件")
     args = parser.parse_args(argv)
     if args.command == "personas":
         print(json.dumps([{key: persona[key] for key in ("name", "description")}
@@ -77,6 +86,39 @@ def main(argv=None):
                 print(f"Markdown 报告：{args.markdown_output}")
         except (OSError, ValueError) as exc:
             print(f"热点分析失败：{exc}", file=sys.stderr)
+            return 2
+        return 0
+    if args.command == "cycles":
+        try:
+            module_map = analyze_modules(args.workspace)
+            module_paths = {node["id"]: node["path"] for node in module_map["nodes"]}
+            found_cycles = find_dependency_cycles(module_map)
+            lines = ["# 模块依赖环分析", "", f"- 环数：{len(found_cycles)}", ""]
+            if not found_cycles:
+                print("未发现模块依赖环。")
+                lines.append("未发现模块依赖环。")
+            else:
+                print(f"发现 {len(found_cycles)} 个模块依赖环：")
+                for index, cycle in enumerate(found_cycles, start=1):
+                    print(f"\n依赖环 {index}：")
+                    lines.extend((f"## 依赖环 {index}", "", "模块："))
+                    for module_id in cycle["modules"]:
+                        source_path = module_paths[module_id]
+                        print(f"  - 模块 ID：{module_id}；源相对路径：{source_path}")
+                        lines.append(f"- 模块 ID：{module_id}；源相对路径：{source_path}")
+                    closed_path = " -> ".join(cycle["path"])
+                    print(f"  闭环路径：{closed_path}")
+                    lines.extend(("", f"闭环路径：{closed_path}", ""))
+            if args.markdown_output:
+                args.markdown_output.parent.mkdir(parents=True, exist_ok=True)
+                args.markdown_output.write_text(
+                    "\n".join(lines).rstrip() + "\n",
+                    encoding="utf-8",
+                    newline="\n",
+                )
+                print(f"Markdown 报告：{args.markdown_output}")
+        except (OSError, ValueError) as exc:
+            print(f"依赖环分析失败：{exc}", file=sys.stderr)
             return 2
         return 0
     if args.context is not None and args.context_file is not None:

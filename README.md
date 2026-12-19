@@ -199,6 +199,21 @@ python -m agent_architecture_lab.agent_comparison hotspots \
   --markdown-output reports/coupling-hotspots.md
 ```
 
+### 检查模块依赖环路
+
+`cycles` 会分析指定工作区内的 Python 模块依赖，并逐个列出发现的有向闭环。终端会显示每个闭环包含的模块 ID、源相对路径，以及从起点返回起点的闭环路径。添加 `--markdown-output` 可将同一份环路分析报告导出为 Markdown；没有发现环路时，终端和报告都会提示“未发现模块依赖环”。
+
+```console
+python -m agent_architecture_lab.agent_comparison cycles --workspace <项目目录> [--markdown-output <报告路径>]
+```
+
+例如，分析当前目录并导出报告：
+
+```console
+python -m agent_architecture_lab.agent_comparison cycles \
+  --workspace . --markdown-output reports/dependency-cycles.md
+```
+
 #### 中文路径 CI 恢复冒烟检查
 
 `scripts/smoke_architecture_ci_recovery.py` 专门验证人设比较的中文项目路径、中文 Python 模块依赖及 UTF-8 Mermaid 导出。它会创建 `中文项目/src/订单服务/` 样例，以子进程真实调用公开 CLI，检查两个离线人设完成、3 个模块节点、`订单服务.入口 → 订单服务.价格` 有向导入关系，以及 JSON、Markdown 和 Mermaid 中的中文内容；Mermaid 文件还必须使用 LF 换行。此检查不调用模型或付费服务，只依赖 Python 标准库，不需要 Node.js、Chromium 或 Playwright；它不替代下一节的 HTTP 与真实 SVG 渲染检查。

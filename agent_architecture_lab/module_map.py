@@ -164,3 +164,78 @@ def rank_coupling_hotspots(module_map: dict, limit: int = 10) -> list[dict]:
         row["path"],
     ))
     return rows[:limit]
+
+
+def find_dependency_cycles(module_map: dict) -> list[dict]:
+    module_ids = sorted({node["id"] for node in module_map["nodes"]})
+    known_modules = set(module_ids)
+    dependencies = {module_id: set() for module_id in module_ids}
+    dependents = {module_id: set() for module_id in module_ids}
+    for edge in module_map["edges"]:
+        source = edge["source"]
+        target = edge["target"]
+        if source in known_modules and target in known_modules:
+            dependencies[source].add(target)
+            dependents[target].add(source)
+
+    visited = set()
+    finished = []
+    for start in module_ids:
+        if start in visited:
+            continue
+        visited.add(start)
+        pending = [(start, iter(dependencies[start]))]
+        while pending:
+            current, targets = pending[-1]
+            target = next(targets, None)
+            if target is None:
+                finished.append(current)
+                pending.pop()
+            elif target not in visited:
+                visited.add(target)
+                pending.append((target, iter(dependencies[target])))
+
+    components = []
+    visited.clear()
+    for start in reversed(finished):
+        if start in visited:
+            continue
+        component = set()
+        visited.add(start)
+        pending = [start]
+        while pending:
+            current = pending.pop()
+            component.add(current)
+            for source in dependents[current]:
+                if source not in visited:
+                    visited.add(source)
+                    pending.append(source)
+        if len(component) > 1 or start in dependencies[start]:
+            components.append(component)
+
+    cycles = []
+    for component in components:
+        component_dependencies = {
+            module_id: sorted(dependencies[module_id] & component)
+            for module_id in component
+        }
+        for start in sorted(component):
+            if not any(source >= start for source in dependents[start] & component):
+                continue
+            path = [start]
+            visited = {start}
+            pending = [iter(component_dependencies[start])]
+            while pending:
+                target = next(pending[-1], None)
+                if target is None:
+                    pending.pop()
+                    visited.remove(path.pop())
+                elif target == start:
+                    cycles.append({"modules": path.copy(), "path": [*path, start]})
+                elif target > start and target not in visited:
+                    visited.add(target)
+                    path.append(target)
+                    pending.append(iter(component_dependencies[target]))
+
+    cycles.sort(key=lambda cycle: tuple(cycle["path"]))
+    return cycles

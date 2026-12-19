@@ -179,6 +179,67 @@ python -m replay_viewer --traces ./traces --workspace ./my-local-project
 
 在默认终端输出中，无可分析模块时会显示“未发现可分析的 Python 模块”，导出的 Mermaid 文件包含注释 `%% 未发现可绘制的 Python 模块依赖关系`。有模块但没有本地导入边时，终端会显示“未发现项目内 Python 模块导入关系”，Mermaid 文件仍包含模块节点。无法读取或解析的 Python 文件记录在报告的 `module_map.skipped` 中。
 
+需要只扫描项目并导出关系图时，可以使用独立命令 `export-mermaid`，也可以使用别名 `mermaid`。
+
+```console
+python -m agent_architecture_lab.agent_comparison export-mermaid --workspace <项目目录>
+python -m agent_architecture_lab.agent_comparison mermaid --workspace <项目目录> --output <关系图路径>
+```
+
+命令从 `--workspace` 指定的目录递归扫描 `.py` 文件。隐藏目录、`__pycache__`、`build`、`dist`、`node_modules`、虚拟环境和第三方依赖目录会被跳过，符号链接也不会跟随。`src/` 会从模块 ID 中去掉，`__init__.py` 表示所在的包。文件无法读取或存在语法错误时会记录为跳过项，其余文件继续生成关系图。省略 `--output` 时，完整 Mermaid 源码直接写入标准输出，便于管道传递或复制。指定 `--output` 时，命令创建所需的父目录并以 UTF-8、LF 换行写入文件。
+
+下面的示例创建一个临时项目，展示标准输出和文件输出两种用法。
+
+```bash
+project_dir="$(mktemp -d)"
+mkdir -p "$project_dir/src/shop"
+cat > "$project_dir/src/shop/api.py" <<'PY'
+from shop.auth import authorize
+from shop.orders import submit
+PY
+cat > "$project_dir/src/shop/auth.py" <<'PY'
+from shop.core import validate
+
+def authorize():
+    return validate()
+PY
+cat > "$project_dir/src/shop/orders.py" <<'PY'
+from shop.core import validate
+
+def submit():
+    return validate()
+PY
+cat > "$project_dir/src/shop/core.py" <<'PY'
+def validate():
+    return True
+PY
+
+# 省略 --output，Mermaid 源码直接显示在终端
+python -m agent_architecture_lab.agent_comparison export-mermaid \
+  --workspace "$project_dir"
+
+# 指定 --output，将 Mermaid 源码保存到文件
+python -m agent_architecture_lab.agent_comparison export-mermaid \
+  --workspace "$project_dir" \
+  --output "$project_dir/modules.mmd"
+cat "$project_dir/modules.mmd"
+```
+
+扫描结果中的模块 ID 为 `shop.api`、`shop.auth`、`shop.orders` 和 `shop.core`，因为示例的 `src/` 前缀会被移除。将终端输出或 `.mmd` 文件内容粘贴到 Markdown 的 Mermaid 代码块即可。
+
+````markdown
+```mermaid
+flowchart TD
+    shop_api["shop.api<br/>src/shop/api.py"]
+    shop_auth["shop.auth<br/>src/shop/auth.py"]
+    shop_orders["shop.orders<br/>src/shop/orders.py"]
+    shop_api --> shop_auth
+    shop_api --> shop_orders
+```
+````
+
+将这段 Markdown 提交到 GitHub 或 GitLab 后，在支持 Mermaid 的预览中查看图形。普通编辑器只显示源代码时，可把从 `flowchart TD` 开始的内容复制到在线编辑器，或使用编辑器提供的 Mermaid 预览功能。[Mermaid Live Editor](https://mermaid.live/)
+
 Windows PowerShell 使用同一 CLI，包含中文或空格的路径请加引号。
 
 ```powershell

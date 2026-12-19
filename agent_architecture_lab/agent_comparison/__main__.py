@@ -70,6 +70,19 @@ def main(argv=None):
     run.add_argument("--mermaid-output", type=Path,
                      help="将按顶层模块分组的 Python 依赖图导出到 Mermaid 文件")
     run.add_argument("--json", action="store_true", help="以 JSON 输出完整报告")
+    export_mermaid_command = subparsers.add_parser(
+        "export-mermaid",
+        aliases=["mermaid"],
+        help="直接扫描本地项目并导出 Mermaid 模块关系图",
+    )
+    export_mermaid_command.add_argument(
+        "--workspace", type=Path, default=Path.cwd(),
+        help="要扫描的本地项目目录",
+    )
+    export_mermaid_command.add_argument(
+        "--output", type=Path,
+        help="Mermaid 输出文件（默认输出到 stdout）",
+    )
     hotspots = subparsers.add_parser("hotspots", help="分析本地项目的模块耦合热点")
     hotspots.add_argument("--workspace", type=Path, default=Path.cwd(),
                           help="要分析的本地项目目录")
@@ -91,6 +104,22 @@ def main(argv=None):
     if args.command == "personas":
         print(json.dumps([{key: persona[key] for key in ("name", "description")}
                           for persona in load_personas()], ensure_ascii=False, indent=2))
+        return 0
+    if args.command in {"export-mermaid", "mermaid"}:
+        try:
+            if args.workspace.is_symlink() or not args.workspace.is_dir():
+                raise ValueError(
+                    f"工作区必须是存在的普通目录（不接受符号链接）：{args.workspace}"
+                )
+            graph = export_mermaid(analyze_modules(args.workspace))
+            if args.output:
+                args.output.parent.mkdir(parents=True, exist_ok=True)
+                args.output.write_text(graph, encoding="utf-8", newline="\n")
+            else:
+                sys.stdout.write(graph)
+        except (OSError, ValueError) as exc:
+            print(f"Mermaid 导出失败：{exc}", file=sys.stderr)
+            return 2
         return 0
     if args.command == "hotspots":
         try:

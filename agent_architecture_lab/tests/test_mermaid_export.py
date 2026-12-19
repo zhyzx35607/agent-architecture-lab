@@ -7,6 +7,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from agent_architecture_lab.agent_comparison.core import export_mermaid
+from agent_architecture_lab.module_map import analyze_modules
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -229,6 +230,142 @@ class MermaidExportCliTests(unittest.TestCase):
             self.assertEqual(expected, output.read_bytes())
             self.assertEqual(expected, export_mermaid(report).encode("utf-8"))
             self.assertNotIn(b"\r", output.read_bytes())
+
+
+class MermaidDirectExportCliTests(unittest.TestCase):
+    """Regression checks for direct module-map Mermaid export commands."""
+
+    def run_export(self, command, workspace=None, output=None, cwd=ROOT):
+        arguments = [
+            sys.executable,
+            "-m",
+            "agent_architecture_lab.agent_comparison",
+            command,
+        ]
+        if workspace is not None:
+            arguments.extend(("--workspace", str(workspace)))
+        if output is not None:
+            arguments.extend(("--output", str(output)))
+        environment = os.environ.copy()
+        environment.update({"PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"})
+        environment["PYTHONPATH"] = os.pathsep.join(
+            path for path in (str(ROOT), environment.get("PYTHONPATH", "")) if path
+        )
+        return subprocess.run(
+            arguments,
+            cwd=cwd,
+            env=environment,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=30,
+        )
+
+    def test_export_mermaid_empty_workspace_writes_empty_graph_to_stdout(self):
+        with TemporaryDirectory(prefix="mermaid-cli-empty-", dir=os.environ.get("TMPDIR")) as directory:
+            workspace = Path(directory) / "空项目"
+            workspace.mkdir()
+
+            completed = self.run_export("export-mermaid", workspace)
+
+            self.assertEqual(0, completed.returncode, completed.stderr)
+            self.assertEqual("", completed.stderr)
+            self.assertEqual(
+                "flowchart TD\n"
+                "    %% 未发现可绘制的 Python 模块依赖关系\n",
+                completed.stdout,
+            )
+
+    def test_mermaid_alias_exports_modules_without_local_dependencies(self):
+        with TemporaryDirectory(prefix="mermaid-cli-nodeps-", dir=os.environ.get("TMPDIR")) as directory:
+            workspace = Path(directory) / "中文项目"
+            package = workspace / "src" / "价格"
+            package.mkdir(parents=True)
+            (package / "__init__.py").write_text("", encoding="utf-8", newline="\n")
+            source = package / "计算.py"
+            source.write_text("PRICE = 10\n", encoding="utf-8", newline="\n")
+
+            completed = self.run_export("mermaid", workspace)
+
+            self.assertEqual(0, completed.returncode, completed.stderr)
+            self.assertEqual("", completed.stderr)
+            self.assertRegex(
+                completed.stdout,
+                r'(?m)^    subgraph module_group_[^\[]+\["价格"\]$',
+            )
+            self.assertIn('module_1["价格.计算<br/>src/价格/计算.py"]', completed.stdout)
+            self.assertNotIn(" --> ", completed.stdout)
+            self.assertNotIn("\r", completed.stdout)
+
+    def test_export_mermaid_writes_multidependency_graph_to_utf8_lf_file(self):
+        with TemporaryDirectory(prefix="mermaid-cli-deps-", dir=os.environ.get("TMPDIR")) as directory:
+            root = Path(directory)
+            workspace = root / "中文项目"
+            package = workspace / "src" / "shop"
+            package.mkdir(parents=True)
+            (package / "__init__.py").write_text("", encoding="utf-8", newline="\n")
+            (package / "checkout.py").write_text(
+                "from .prices import PRICE\nfrom .tax import TAX\n",
+                encoding="utf-8",
+                newline="\n",
+            )
+            (package / "prices.py").write_text(
+                "PRICE = 10\n", encoding="utf-8", newline="\n"
+            )
+            (package / "tax.py").write_text(
+                "TAX = 2\n", encoding="utf-8", newline="\n"
+            )
+            output = root / "导出" / "模块关系.mmd"
+
+            completed = self.run_export("export-mermaid", workspace, output)
+
+            self.assertEqual(0, completed.returncode, completed.stderr)
+            self.assertEqual("", completed.stdout)
+            self.assertEqual("", completed.stderr)
+            expected = export_mermaid(analyze_modules(workspace)).encode("utf-8")
+            self.assertEqual(expected, output.read_bytes())
+            self.assertNotIn(b"\r", output.read_bytes())
+            self.assertIn(b"module_1 --> module_2", expected)
+            self.assertIn(b"module_1 --> module_3", expected)
+
+    def test_export_mermaid_rejects_invalid_workspace(self):
+        with TemporaryDirectory(prefix="mermaid-cli-invalid-", dir=os.environ.get("TMPDIR")) as directory:
+            root = Path(directory)
+            valid_workspace = root / "有效工作区"
+            valid_workspace.mkdir()
+            file_workspace = root / "普通文件"
+            file_workspace.write_text("不是目录", encoding="utf-8")
+            symlink_workspace = root / "目录链接"
+            symlink_workspace.symlink_to(valid_workspace, target_is_directory=True)
+
+            invalid_workspaces = {
+                "missing": root / "不存在",
+                "regular file": file_workspace,
+                "symlink": symlink_workspace,
+            }
+            for name, workspace in invalid_workspaces.items():
+                with self.subTest(name=name):
+                    completed = self.run_export("export-mermaid", workspace)
+
+                    self.assertEqual(2, completed.returncode)
+                    self.assertEqual("", completed.stdout)
+                    self.assertIn("工作区", completed.stderr)
+                    self.assertIn("目录", completed.stderr)
+
+    def test_export_mermaid_defaults_workspace_to_current_directory(self):
+        with TemporaryDirectory(prefix="mermaid-cli-cwd-", dir=os.environ.get("TMPDIR")) as directory:
+            workspace = Path(directory) / "当前工作区"
+            workspace.mkdir()
+
+            completed = self.run_export("export-mermaid", cwd=workspace)
+
+            self.assertEqual(0, completed.returncode, completed.stderr)
+            self.assertEqual("", completed.stderr)
+            self.assertEqual(
+                "flowchart TD\n"
+                "    %% 未发现可绘制的 Python 模块依赖关系\n",
+                completed.stdout,
+            )
 
 
 if __name__ == "__main__":

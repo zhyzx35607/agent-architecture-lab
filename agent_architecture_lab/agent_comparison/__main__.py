@@ -5,7 +5,19 @@ import json
 from pathlib import Path
 import sys
 
+from agent_architecture_lab.module_map import analyze_modules, rank_coupling_hotspots
+
 from .core import export_mermaid, load_personas, run_comparison, write_report
+
+
+def _positive_int(value):
+    try:
+        parsed = int(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("必须是正整数") from exc
+    if parsed < 1:
+        raise argparse.ArgumentTypeError("必须是正整数")
+    return parsed
 
 
 def main(argv=None):
@@ -24,10 +36,48 @@ def main(argv=None):
     run.add_argument("--mermaid-output", type=Path,
                      help="将按顶层模块分组的 Python 依赖图导出到 Mermaid 文件")
     run.add_argument("--json", action="store_true", help="以 JSON 输出完整报告")
+    hotspots = subparsers.add_parser("hotspots", help="分析本地项目的模块耦合热点")
+    hotspots.add_argument("--workspace", type=Path, default=Path.cwd(),
+                          help="要分析的本地项目目录")
+    hotspots.add_argument("--limit", type=_positive_int, default=10,
+                          help="显示的热点数量，必须为正整数")
+    hotspots.add_argument("--markdown-output", type=Path,
+                          help="将热点表格写入 Markdown 文件")
     args = parser.parse_args(argv)
     if args.command == "personas":
         print(json.dumps([{key: persona[key] for key in ("name", "description")}
                           for persona in load_personas()], ensure_ascii=False, indent=2))
+        return 0
+    if args.command == "hotspots":
+        try:
+            rows = list(rank_coupling_hotspots(
+                analyze_modules(args.workspace), limit=args.limit
+            ))
+            table = [
+                "| 排名 | 模块路径 | 被依赖模块数 | 依赖模块数 | 总关联数 |",
+                "| ---: | --- | ---: | ---: | ---: |",
+            ]
+            for index, row in enumerate(rows, start=1):
+                path = row["path"].replace("|", "\\|")
+                table.append(
+                    f"| {index} | {path} | {row['depended_on_by']} | "
+                    f"{row['dependencies']} | {row['total_associations']} |"
+                )
+            if not rows:
+                table.append("|  | 未发现可分析的 Python 模块。 |  |  |  |")
+            print("模块耦合热点")
+            print("\n".join(table))
+            if args.markdown_output:
+                args.markdown_output.parent.mkdir(parents=True, exist_ok=True)
+                args.markdown_output.write_text(
+                    "# 模块耦合热点\n\n" + "\n".join(table) + "\n",
+                    encoding="utf-8",
+                    newline="\n",
+                )
+                print(f"Markdown 报告：{args.markdown_output}")
+        except (OSError, ValueError) as exc:
+            print(f"热点分析失败：{exc}", file=sys.stderr)
+            return 2
         return 0
     if args.context is not None and args.context_file is not None:
         parser.error("不能同时使用 --context 和 --context-file，请选择其中一个。")

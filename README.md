@@ -181,6 +181,24 @@ Windows PowerShell 使用同一 CLI，包含中文或空格的路径请加引号
 py -3.12 -m agent_architecture_lab.agent_comparison run --task "检查仓库入口并总结各自职责。" --personas architecture_mapper code_scout --workspace . --output-dir ".\results\人设比较" --mermaid-output ".\results\人设比较\comparison.mmd"
 ```
 
+### 查看模块耦合热点
+
+`hotspots` 会扫描项目内的 Python 模块导入关系，在终端表格中列出排名靠前的模块，并将同一结果导出为 Markdown。`fan-in`（被依赖模块数）表示导入该模块的不同本地模块数；`dependencies`（依赖模块数）表示该模块导入的不同本地模块数；`total` 是两者之和。每条模块间导入关系只计一次。
+
+结果先按 `total` 降序、`fan-in` 降序、`dependencies` 降序排列，再按模块 ID 和相对路径升序排列；最后的字典序规则使并列结果保持稳定。`--limit` 指定最多显示和导出的行数。
+
+```console
+python -m agent_architecture_lab.agent_comparison hotspots --workspace <项目目录> --limit 10 --markdown-output <报告路径>
+```
+
+例如，分析当前目录下的项目，并把前 10 个热点写入 Markdown 报告：
+
+```console
+python -m agent_architecture_lab.agent_comparison hotspots \
+  --workspace . --limit 10 \
+  --markdown-output reports/coupling-hotspots.md
+```
+
 #### 中文路径 CI 恢复冒烟检查
 
 `scripts/smoke_architecture_ci_recovery.py` 专门验证人设比较的中文项目路径、中文 Python 模块依赖及 UTF-8 Mermaid 导出。它会创建 `中文项目/src/订单服务/` 样例，以子进程真实调用公开 CLI，检查两个离线人设完成、3 个模块节点、`订单服务.入口 → 订单服务.价格` 有向导入关系，以及 JSON、Markdown 和 Mermaid 中的中文内容；Mermaid 文件还必须使用 LF 换行。此检查不调用模型或付费服务，只依赖 Python 标准库，不需要 Node.js、Chromium 或 Playwright；它不替代下一节的 HTTP 与真实 SVG 渲染检查。

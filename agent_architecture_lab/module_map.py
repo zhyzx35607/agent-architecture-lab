@@ -1,6 +1,7 @@
 import ast
 import os
 import tokenize
+from collections import defaultdict
 from pathlib import Path
 
 
@@ -127,3 +128,39 @@ def analyze_modules(root: Path) -> dict:
         for (source, target), line in sorted(edges.items())
     ]
     return {"nodes": nodes, "edges": edge_list, "skipped": sorted(skipped)}
+
+
+def rank_coupling_hotspots(module_map: dict, limit: int = 10) -> list[dict]:
+    if not isinstance(limit, int) or isinstance(limit, bool) or limit <= 0:
+        raise ValueError("limit must be a positive integer")
+
+    depended_on_by = defaultdict(set)
+    dependencies = defaultdict(set)
+    distinct_edges = {
+        (edge["source"], edge["target"]) for edge in module_map["edges"]
+    }
+    for source, target in distinct_edges:
+        depended_on_by[target].add(source)
+        dependencies[source].add(target)
+
+    rows = []
+    for node in module_map["nodes"]:
+        module_id = node["id"]
+        fan_in = len(depended_on_by[module_id])
+        fan_out = len(dependencies[module_id])
+        rows.append({
+            "id": module_id,
+            "path": node["path"],
+            "depended_on_by": fan_in,
+            "dependencies": fan_out,
+            "total_associations": fan_in + fan_out,
+        })
+
+    rows.sort(key=lambda row: (
+        -row["total_associations"],
+        -row["depended_on_by"],
+        -row["dependencies"],
+        row["id"],
+        row["path"],
+    ))
+    return rows[:limit]

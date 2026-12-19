@@ -2,10 +2,97 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from agent_architecture_lab.module_map import analyze_modules
+from agent_architecture_lab.module_map import analyze_modules, rank_coupling_hotspots
 
 
 class ModuleMapTests(unittest.TestCase):
+    def test_rank_coupling_hotspots_counts_distinct_edges_and_sorts_deterministically(self):
+        module_map = {
+            "nodes": [
+                {"id": "pkg.alpha", "path": "src/pkg/alpha.py"},
+                {"id": "pkg.beta", "path": "src/pkg/beta.py"},
+                {"id": "pkg.gamma", "path": "src/pkg/gamma.py"},
+                {"id": "pkg.delta", "path": "src/pkg/delta.py"},
+                {"id": "pkg.eta", "path": "src/pkg/eta.py"},
+                {"id": "pkg.theta", "path": "src/pkg/theta.py"},
+                {"id": "pkg.omega", "path": "src/pkg/omega.py"},
+            ],
+            "edges": [
+                {"source": "pkg.alpha", "target": "pkg.beta", "line": 1},
+                {"source": "pkg.alpha", "target": "pkg.beta", "line": 4},
+                {"source": "pkg.gamma", "target": "pkg.beta", "line": 1},
+                {"source": "pkg.beta", "target": "pkg.alpha", "line": 1},
+                {"source": "pkg.delta", "target": "pkg.alpha", "line": 1},
+                {"source": "pkg.eta", "target": "pkg.omega", "line": 1},
+                {"source": "pkg.theta", "target": "pkg.omega", "line": 1},
+                {"source": "pkg.eta", "target": "pkg.theta", "line": 1},
+                {"source": "pkg.theta", "target": "pkg.eta", "line": 1},
+            ],
+        }
+
+        self.assertEqual(rank_coupling_hotspots(module_map), [
+            {
+                "id": "pkg.alpha",
+                "path": "src/pkg/alpha.py",
+                "depended_on_by": 2,
+                "dependencies": 1,
+                "total_associations": 3,
+            },
+            {
+                "id": "pkg.beta",
+                "path": "src/pkg/beta.py",
+                "depended_on_by": 2,
+                "dependencies": 1,
+                "total_associations": 3,
+            },
+            {
+                "id": "pkg.eta",
+                "path": "src/pkg/eta.py",
+                "depended_on_by": 1,
+                "dependencies": 2,
+                "total_associations": 3,
+            },
+            {
+                "id": "pkg.theta",
+                "path": "src/pkg/theta.py",
+                "depended_on_by": 1,
+                "dependencies": 2,
+                "total_associations": 3,
+            },
+            {
+                "id": "pkg.omega",
+                "path": "src/pkg/omega.py",
+                "depended_on_by": 2,
+                "dependencies": 0,
+                "total_associations": 2,
+            },
+            {
+                "id": "pkg.delta",
+                "path": "src/pkg/delta.py",
+                "depended_on_by": 0,
+                "dependencies": 1,
+                "total_associations": 1,
+            },
+            {
+                "id": "pkg.gamma",
+                "path": "src/pkg/gamma.py",
+                "depended_on_by": 0,
+                "dependencies": 1,
+                "total_associations": 1,
+            },
+        ])
+
+        self.assertEqual(
+            [row["id"] for row in rank_coupling_hotspots(module_map, limit=3)],
+            ["pkg.alpha", "pkg.beta", "pkg.eta"],
+        )
+
+    def test_rank_coupling_hotspots_requires_positive_integer_limit(self):
+        with self.assertRaises(ValueError):
+            rank_coupling_hotspots({"nodes": [], "edges": []}, limit=0)
+        with self.assertRaises(ValueError):
+            rank_coupling_hotspots({"nodes": [], "edges": []}, limit=1.5)
+
     def test_src_layout_resolves_mutual_relative_imports_deterministically(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)

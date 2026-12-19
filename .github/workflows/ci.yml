@@ -34,7 +34,7 @@ jobs:
       - name: 检查模块依赖图导出代码
         run: python -m ruff check agent_architecture_lab/agent_comparison/core.py agent_architecture_lab/agent_comparison/__main__.py agent_architecture_lab/tests/test_mermaid_export.py tests/test_mermaid_export_http.py scripts/smoke_mermaid_export.py scripts/smoke_module_dependency_map.py
       - name: Lint architecture module diff
-        run: python -m ruff check agent_architecture_lab/module_diff.py tests/test_module_diff.py scripts/smoke_architecture_diff.py
+        run: python -m ruff check agent_architecture_lab/module_diff.py agent_architecture_lab/tests/test_module_diff.py scripts/smoke_architecture_diff.py
       - name: Smoke test offline demo recovery
         run: python scripts/smoke_offline_demos_recovery.py --output-dir "${{ runner.temp }}/offline-demos-recovery"
       - name: Smoke test architecture comparison recovery

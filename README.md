@@ -216,6 +216,12 @@ python -m agent_architecture_lab.agent_comparison cycles \
   --workspace . --markdown-output reports/dependency-cycles.md
 ```
 
+在仓库根目录运行以下冒烟检查，会创建临时 Python 项目，通过真实 `cycles` CLI 验证共享 `alpha`、`gamma` 模块的两个闭环 `alpha -> beta -> gamma -> alpha` 和 `alpha -> gamma -> alpha`，核对终端输出与 Markdown 报告，并验证移除 `gamma -> alpha` 导入边后的无环结果。
+
+```console
+python scripts/smoke_dependency_cycles.py
+```
+
 #### 中文路径 CI 恢复冒烟检查
 
 `scripts/smoke_architecture_ci_recovery.py` 专门验证人设比较的中文项目路径、中文 Python 模块依赖及 UTF-8 Mermaid 导出。它会创建 `中文项目/src/订单服务/` 样例，以子进程真实调用公开 CLI，检查两个离线人设完成、3 个模块节点、`订单服务.入口 → 订单服务.价格` 有向导入关系，以及 JSON、Markdown 和 Mermaid 中的中文内容；Mermaid 文件还必须使用 LF 换行。此检查不调用模型或付费服务，只依赖 Python 标准库，不需要 Node.js、Chromium 或 Playwright；它不替代下一节的 HTTP 与真实 SVG 渲染检查。

@@ -10,12 +10,18 @@ from tempfile import TemporaryDirectory
 ROOT = Path(__file__).resolve().parents[1]
 EXPECTED_CYCLE_MARKDOWN = (
     "# 模块依赖环分析\n\n"
-    "- 环数：1\n\n"
+    "- 环数：2\n\n"
     "## 依赖环 1\n\n"
     "模块：\n"
     "- 模块 ID：alpha；源相对路径：src/alpha.py\n"
-    "- 模块 ID：beta；源相对路径：src/beta.py\n\n"
-    "闭环路径：alpha -> beta -> alpha\n"
+    "- 模块 ID：beta；源相对路径：src/beta.py\n"
+    "- 模块 ID：gamma；源相对路径：src/gamma.py\n\n"
+    "闭环路径：alpha -> beta -> gamma -> alpha\n\n"
+    "## 依赖环 2\n\n"
+    "模块：\n"
+    "- 模块 ID：alpha；源相对路径：src/alpha.py\n"
+    "- 模块 ID：gamma；源相对路径：src/gamma.py\n\n"
+    "闭环路径：alpha -> gamma -> alpha\n"
 )
 EXPECTED_EMPTY_MARKDOWN = (
     "# 模块依赖环分析\n\n"
@@ -55,11 +61,11 @@ def _run_cli(project, markdown_path):
     )
 
 
-def _write_project(project, alpha_source, beta_source):
+def _write_project(project, sources):
     source = project / "src"
     source.mkdir(parents=True)
-    (source / "alpha.py").write_text(alpha_source, encoding="utf-8")
-    (source / "beta.py").write_text(beta_source, encoding="utf-8")
+    for filename, content in sources.items():
+        (source / filename).write_text(content, encoding="utf-8")
 
 
 def verify():
@@ -68,20 +74,36 @@ def verify():
 
         cyclic_project = temporary_root / "cyclic-project"
         cyclic_project.mkdir()
-        _write_project(cyclic_project, "import beta\n", "import alpha\n")
+        _write_project(
+            cyclic_project,
+            {
+                "alpha.py": "import beta\nimport gamma\n",
+                "beta.py": "import gamma\n",
+                "gamma.py": "import alpha\n",
+            },
+        )
         cycle_markdown = temporary_root / "cycles.md"
         completed = _run_cli(cyclic_project, cycle_markdown)
         assert completed.returncode == 0, completed.stderr or completed.stdout
-        assert "发现 1 个模块依赖环：" in completed.stdout, completed.stdout
+        assert "发现 2 个模块依赖环：" in completed.stdout, completed.stdout
         assert "模块 ID：alpha；源相对路径：src/alpha.py" in completed.stdout
         assert "模块 ID：beta；源相对路径：src/beta.py" in completed.stdout
-        assert "闭环路径：alpha -> beta -> alpha" in completed.stdout
+        assert "模块 ID：gamma；源相对路径：src/gamma.py" in completed.stdout
+        assert "闭环路径：alpha -> beta -> gamma -> alpha" in completed.stdout
+        assert "闭环路径：alpha -> gamma -> alpha" in completed.stdout
         assert cycle_markdown.is_file(), cycle_markdown
         assert cycle_markdown.read_text(encoding="utf-8") == EXPECTED_CYCLE_MARKDOWN
 
         dag_project = temporary_root / "dag-project"
         dag_project.mkdir()
-        _write_project(dag_project, "import beta\n", "VALUE = 1\n")
+        _write_project(
+            dag_project,
+            {
+                "alpha.py": "import beta\nimport gamma\n",
+                "beta.py": "import gamma\n",
+                "gamma.py": "VALUE = 1\n",
+            },
+        )
         empty_markdown = temporary_root / "empty-cycles.md"
         completed = _run_cli(dag_project, empty_markdown)
         assert completed.returncode == 0, completed.stderr or completed.stdout

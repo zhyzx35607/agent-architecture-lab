@@ -137,7 +137,7 @@ def main(argv=None):
 
         status = result["status"]
         print("模块依赖路径分析")
-        print("依赖方向：source → target（源模块依赖目标模块）")
+        print("依赖方向：源模块 → 目标模块（源模块依赖目标模块）")
         if status == "missing_start":
             print(f"起点模块不存在：{args.start}")
         elif status == "missing_end":

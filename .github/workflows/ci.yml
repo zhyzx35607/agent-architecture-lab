@@ -160,7 +160,7 @@ jobs:
       - name: 验证真实项目的模块分组依赖图命令行导出
         run: python scripts/smoke_module_dependency_map.py
       - name: Smoke test architecture module diff
-        run: python scripts/smoke_architecture_diff.py
+        run: python scripts/smoke_architecture_diff.py --output-dir "${{ runner.temp }}/architecture-diff"
       - name: Smoke test architecture exports
         run: python scripts/smoke_architecture_export.py --output-dir "${{ runner.temp }}/architecture-export"
         env:
@@ -184,6 +184,13 @@ jobs:
         with:
           name: architecture-export-${{ matrix.os }}-python-${{ matrix.python-version }}
           path: ${{ runner.temp }}/architecture-export
+          if-no-files-found: ignore
+      - name: Upload architecture module diff evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: architecture-module-diff-${{ matrix.os }}-python-${{ matrix.python-version }}
+          path: ${{ runner.temp }}/architecture-diff
           if-no-files-found: ignore
       - name: 上传 Windows 首页恢复截图
         if: always()

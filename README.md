@@ -274,7 +274,7 @@ python -m agent_architecture_lab.agent_comparison diff \
 - `app.store`（路径：`src/app/store.py` → （无）；变更：删除模块、删除依赖 `app.main` → `app.store`）
 ```
 
-仓库根目录下运行 `python scripts/smoke_architecture_diff.py` 可验证此 CLI。
+仓库根目录下运行 `python scripts/smoke_architecture_diff.py --output-dir "结果/架构差异冒烟"` 可验证此 CLI，并保留中文完成记录、Git 与 JSON 输入报告样例及 JSON 输入文件；输出目录须为空。CI 会上传 `architecture-module-diff-*` 冒烟证据。
 
 ## 同一任务比较两种架构
 

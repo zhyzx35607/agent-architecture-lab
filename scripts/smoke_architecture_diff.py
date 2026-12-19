@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import argparse
+from datetime import datetime, timezone
 import os
 import json
 import subprocess
@@ -99,10 +101,10 @@ def _run_diff(repo: Path, before: str, after: str, output: Path) -> str:
     return markdown
 
 
-def _run_report_diff(temporary_root: Path) -> str:
-    before_report = temporary_root / "版本前.json"
-    after_report = temporary_root / "版本后.json"
-    output = temporary_root / "报告输入差异.md"
+def _run_report_diff(output_dir: Path) -> str:
+    before_report = output_dir / "版本前.json"
+    after_report = output_dir / "版本后.json"
+    output = output_dir / "报告输入差异.md"
     before_map = {
         "nodes": [
             {"id": "中文包.入口", "path": "中文包/入口.py"},
@@ -143,8 +145,14 @@ def _run_report_diff(temporary_root: Path) -> str:
         raise RuntimeError("报告输入模式没有输出终端信息或 Markdown 报告")
     if str(before_report) not in markdown or str(after_report) not in markdown:
         raise RuntimeError("报告输入模式没有保留 before/after 报告标签")
-    if "中文包.读取器" not in markdown or "中文包.格式器" not in markdown:
-        raise RuntimeError("报告输入模式没有比较 module_map 中的有向关系")
+    expected_edges = (
+        "- `中文包.入口` → `中文包.格式器`",
+        "- `中文包.入口` → `中文包.读取器`",
+    )
+    if any(edge not in markdown for edge in expected_edges):
+        raise RuntimeError("报告输入模式没有保留新增、删除关系的方向")
+    if "中文包/入口.py" not in markdown or "中文包/格式器.py" not in markdown:
+        raise RuntimeError("报告输入模式没有保留中文模块路径")
     return markdown
 
 
@@ -185,22 +193,64 @@ def _check_unchanged_report(markdown: str) -> None:
         raise RuntimeError("无变化报告没有明确说明架构关系未变化")
 
 
-def main() -> int:
+def _prepare_output_dir(output_dir: Path | None, temporary_root: Path) -> Path:
+    if output_dir is None:
+        return temporary_root
+    destination = output_dir.expanduser().resolve()
+    destination.mkdir(parents=True, exist_ok=True)
+    if any(destination.iterdir()):
+        raise RuntimeError(f"冒烟证据输出目录必须为空：{destination}")
+    return destination
+
+
+def _write_completion_record(output_dir: Path) -> None:
+    completed_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    record = [
+        "# 架构差异端到端冒烟完成记录",
+        "",
+        f"- 完成时间（UTC）：{completed_at}",
+        "- 执行结果：通过",
+        "- Git 提交输入：通过；版本 `v1-baseline` → `v2-updated` 检出新增、删除模块及依赖关系。",
+        "- JSON 报告输入：通过；原始模块图与 `module_map` 封装报告均可比较。",
+        "- 中文路径：通过；验证仓库目录、模块文件、JSON 输入和 Markdown 输出。",
+        "- 版本标识：通过；Git 标签及 JSON 报告文件名均出现在报告中。",
+        "- 关系方向：通过；核对 `中文包.入口` → `中文包.读取器` 与 `中文包.入口` → `中文包.格式器`。",
+        "- 空变化：通过；`v2-updated` → `v3-docs-only` 的六项变化计数均为 0。",
+        "- 报告样例：`git-变化.md`、`git-无变化.md`、`报告输入差异.md`。",
+        "- JSON 输入：`版本前.json`、`版本后.json`。",
+    ]
+    (output_dir / "完成记录.md").write_text("\n".join(record) + "\n", encoding="utf-8")
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="端到端验证架构模块差异 CLI")
+    parser.add_argument(
+        "--output-dir",
+        type=Path,
+        help="保留完成记录、输入 JSON 与报告样例的空目录",
+    )
+    args = parser.parse_args(argv)
     with TemporaryDirectory(
         prefix="architecture-diff-smoke-",
         dir=os.environ.get("TMPDIR") or None,
     ) as temporary:
         temporary_root = Path(temporary)
+        output_dir = _prepare_output_dir(args.output_dir, temporary_root)
         repo = temporary_root / "中文架构仓库"
         _create_repository(repo)
 
-        changed = _run_diff(repo, "v1-baseline", "v2-updated", temporary_root / "changed.md")
+        changed = _run_diff(repo, "v1-baseline", "v2-updated", output_dir / "git-变化.md")
         _check_changed_report(changed)
-        unchanged = _run_diff(repo, "v2-updated", "v3-docs-only", temporary_root / "unchanged.md")
+        unchanged = _run_diff(
+            repo, "v2-updated", "v3-docs-only", output_dir / "git-无变化.md"
+        )
         _check_unchanged_report(unchanged)
-        _run_report_diff(temporary_root)
+        _run_report_diff(output_dir)
+        _write_completion_record(output_dir)
 
-    print("架构差异端到端冒烟检查通过：Git 提交及 JSON 报告输入均已验证。")
+    print("架构差异端到端冒烟检查通过：Git、JSON、中文路径、版本标签、关系方向及空变化均已验证。")
+    if args.output_dir:
+        print(f"完成记录与报告样例已保留：{args.output_dir.expanduser().resolve()}")
     return 0
 
 

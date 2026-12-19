@@ -2,10 +2,103 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from agent_architecture_lab.module_map import analyze_modules, rank_coupling_hotspots
+from agent_architecture_lab.module_map import (
+    analyze_modules,
+    find_dependency_cycles,
+    rank_coupling_hotspots,
+)
 
 
 class ModuleMapTests(unittest.TestCase):
+    def test_find_dependency_cycles_lists_simple_cycles_in_stable_order(self):
+        module_map = {
+            "nodes": [{"id": module_id, "path": f"{module_id}.py"} for module_id in [
+                "d", "c", "b", "a",
+            ]],
+            "edges": [
+                {"source": "b", "target": "a", "line": 1},
+                {"source": "c", "target": "b", "line": 1},
+                {"source": "a", "target": "c", "line": 1},
+                {"source": "c", "target": "a", "line": 1},
+                {"source": "b", "target": "c", "line": 1},
+                {"source": "a", "target": "b", "line": 1},
+                {"source": "a", "target": "b", "line": 2},
+                {"source": "d", "target": "d", "line": 1},
+            ],
+        }
+
+        self.assertEqual(find_dependency_cycles(module_map), [
+            {"modules": ["a", "b"], "path": ["a", "b", "a"]},
+            {"modules": ["a", "b", "c"], "path": ["a", "b", "c", "a"]},
+            {"modules": ["a", "c"], "path": ["a", "c", "a"]},
+            {"modules": ["a", "c", "b"], "path": ["a", "c", "b", "a"]},
+            {"modules": ["b", "c"], "path": ["b", "c", "b"]},
+            {"modules": ["d"], "path": ["d", "d"]},
+        ])
+
+    def test_find_dependency_cycles_returns_empty_for_acyclic_graph(self):
+        module_map = {
+            "nodes": [{"id": module_id, "path": f"{module_id}.py"} for module_id in [
+                "a", "b", "c",
+            ]],
+            "edges": [
+                {"source": "a", "target": "b", "line": 1},
+                {"source": "b", "target": "c", "line": 1},
+            ],
+        }
+
+        self.assertEqual(find_dependency_cycles(module_map), [])
+
+    def test_find_dependency_cycles_skips_dense_acyclic_regions(self):
+        module_ids = [f"module_{index:04d}" for index in range(200)]
+        module_map = {
+            "nodes": [{"id": module_id, "path": f"{module_id}.py"}
+                      for module_id in module_ids],
+            "edges": [
+                {"source": source, "target": target, "line": 1}
+                for index, source in enumerate(module_ids)
+                for target in module_ids[index + 1:]
+            ],
+        }
+
+        self.assertEqual(find_dependency_cycles(module_map), [])
+
+        module_map["nodes"].extend([
+            {"id": "cycle_a", "path": "cycle_a.py"},
+            {"id": "cycle_b", "path": "cycle_b.py"},
+        ])
+        module_map["edges"].extend([
+            {"source": "cycle_a", "target": "cycle_b", "line": 1},
+            {"source": "cycle_b", "target": "cycle_a", "line": 1},
+            {"source": "cycle_b", "target": module_ids[0], "line": 1},
+        ])
+
+        self.assertEqual(find_dependency_cycles(module_map), [
+            {"modules": ["cycle_a", "cycle_b"],
+             "path": ["cycle_a", "cycle_b", "cycle_a"]},
+        ])
+
+    def test_find_dependency_cycles_handles_long_dependency_paths(self):
+        module_ids = [f"module_{index:04d}" for index in range(2000)]
+        module_map = {
+            "nodes": [{"id": module_id, "path": f"{module_id}.py"}
+                      for module_id in module_ids],
+            "edges": [
+                {"source": source, "target": target, "line": 1}
+                for source, target in zip(module_ids, module_ids[1:])
+            ],
+        }
+
+        self.assertEqual(find_dependency_cycles(module_map), [])
+
+        module_map["edges"].append({
+            "source": module_ids[-1], "target": module_ids[0], "line": 1,
+        })
+
+        self.assertEqual(find_dependency_cycles(module_map), [
+            {"modules": module_ids, "path": [*module_ids, module_ids[0]]},
+        ])
+
     def test_rank_coupling_hotspots_counts_distinct_edges_and_sorts_deterministically(self):
         module_map = {
             "nodes": [

@@ -90,6 +90,10 @@ def main(argv=None):
         return 0
     if args.command == "cycles":
         try:
+            if args.workspace.is_symlink() or not args.workspace.is_dir():
+                raise ValueError(
+                    f"工作区必须是存在的普通目录（不接受符号链接）：{args.workspace}"
+                )
             module_map = analyze_modules(args.workspace)
             module_paths = {node["id"]: node["path"] for node in module_map["nodes"]}
             found_cycles = find_dependency_cycles(module_map)

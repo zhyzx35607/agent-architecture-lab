@@ -23,7 +23,7 @@
 | [07 分层记忆](07-hierarchical-memory-agent/) | 工作、情景、语义与程序记忆 | 租户隔离检索与事实校验 |
 | [08 事件驱动协作总线](08-event-driven-swarm-bus/) | 异步订阅、租约与因果追踪 | 背压、租约过期与循环限制 |
 | [Workflow Studio](workflow_studio/) | 本地可视化编辑与运行 | 项目文件工作流、连线画布、历史输入完整重跑与结果对比、失败步骤重试、运行记录星标与备注、人工编辑与确认、模型用量与费用估算、架构决策记录与 Markdown 评审清单 |
-| [Python 模块依赖环分析](#检查模块依赖环路) | 通过正式 CLI 识别模块依赖闭环 | 显示闭环模块与路径，并导出 Markdown 报告 |
+| [Python 模块依赖环分析](#检查模块依赖环路) | 通过正式 CLI 识别模块依赖环路 | 显示环路模块与路径，并导出 Markdown 报告 |
 
 每个实验都可以单独运行。在实验目录执行 `python demo.py` 可运行离线示例；添加 `--trace path.json` 可保存事件轨迹。浏览器研究原型中的 URL 对应 `MockBrowser` 内存页面，演示使用本地模拟数据。
 
@@ -203,7 +203,7 @@ python -m agent_architecture_lab.agent_comparison hotspots \
 
 ### 检查模块依赖环路
 
-`cycles` 会分析指定工作区内的 Python 模块依赖，并逐个列出发现的有向闭环。终端会显示每个闭环包含的模块 ID、源相对路径，以及从起点返回起点的闭环路径。添加 `--markdown-output` 可将同一份环路分析报告导出为 Markdown；没有发现环路时，终端和报告都会提示“未发现模块依赖环”。
+`cycles` 会分析指定工作区内的 Python 模块依赖，并逐个列出发现的有向闭环。终端会显示每个闭环包含的模块 ID、源相对路径，以及从起点返回起点的闭环路径。添加 `--markdown-output` 可将同一份环路分析报告导出为 Markdown；没有发现环路时，终端和报告都会提示“未发现模块依赖环”。工作区必须是存在的普通目录，路径错误会返回失败状态，避免把未扫描误报为无环。
 
 ```console
 python -m agent_architecture_lab.agent_comparison cycles --workspace <项目目录> [--markdown-output <报告路径>]

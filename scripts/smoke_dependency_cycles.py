@@ -112,6 +112,14 @@ def verify():
         assert empty_markdown.is_file(), empty_markdown
         assert empty_markdown.read_text(encoding="utf-8") == EXPECTED_EMPTY_MARKDOWN
 
+        missing_project = temporary_root / "missing-project"
+        invalid_markdown = temporary_root / "invalid-cycles.md"
+        completed = _run_cli(missing_project, invalid_markdown)
+        assert completed.returncode == 2, completed.stdout
+        assert "工作区必须是存在的普通目录" in completed.stderr, completed.stderr
+        assert "未发现模块依赖环。" not in completed.stdout, completed.stdout
+        assert not invalid_markdown.exists(), invalid_markdown
+
     assert not temporary_root.exists(), temporary_root
 
 

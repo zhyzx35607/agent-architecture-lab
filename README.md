@@ -1036,10 +1036,10 @@ python -m ruff check scripts/compare_architectures.py scripts/smoke_comparison_c
 python scripts/smoke_ci_architecture_recovery.py
 python scripts/smoke_comparison_ci_recovery.py
 python scripts/smoke_offline_demos_recovery.py --output-dir "${TMPDIR:-/tmp}/offline-demos-recovery"
+python scripts/smoke_architecture_change_review.py --output-dir "${TMPDIR:-/tmp}/architecture-dependency-review"
 python run_checks.py
 python -m pytest -q
-python scripts/smoke_architecture_ci_recovery.py
-ruff check .
+python scripts/smoke_architecture_ci_recovery.py --output-dir "${TMPDIR:-/tmp}/architecture-ci-recovery"
 ```
 
 Windows PowerShell：
@@ -1053,17 +1053,23 @@ $python = Join-Path $checkVenv "Scripts\python.exe"
 & $python scripts/smoke_ci_architecture_recovery.py
 & $python scripts/smoke_comparison_ci_recovery.py
 & $python scripts/smoke_offline_demos_recovery.py --output-dir (Join-Path $env:TEMP "offline-demos-recovery")
+& $python scripts/smoke_architecture_change_review.py --output-dir (Join-Path $env:TEMP "architecture-dependency-review")
 & $python run_checks.py
 & $python -m pytest -q
-& $python scripts/smoke_architecture_ci_recovery.py
-& (Join-Path $checkVenv "Scripts\ruff.exe") check .
+& $python scripts/smoke_architecture_ci_recovery.py --output-dir (Join-Path $env:TEMP "architecture-ci-recovery")
 ```
 
-PowerShell 若阻止激活脚本，可直接用 `& $python` 执行上述 pip 和 Python 命令；这里的 `$python` 指向系统临时目录中的检查虚拟环境。离线冒烟检查应显示 `Offline demos passed: 8/8` 并以退出码 `0` 结束。`run_checks.py` 会运行各原型的测试和离线示例、校验轨迹，运行共享 SDK、回放器、画布序列化及工具计划测试并统计源代码覆盖；测试总数必须不少于 200。可追加 `--traces ./traces` 保存生成的轨迹。该命令会更新[架构矩阵](docs/architecture-matrix.md)，运行前可先提交或保存已有修改。`python -m pytest -q` 运行 Workflow Studio 等服务端模块的全套测试。
+PowerShell 若阻止激活脚本，可直接用 `& $python` 执行上述 pip 和 Python 命令；这里的 `$python` 指向系统临时目录中的检查虚拟环境。离线冒烟检查应显示 `Offline demos passed: 8/8` 并以退出码 `0` 结束。`run_checks.py` 会运行各原型的测试和离线示例、校验轨迹，运行共享 SDK、回放器、画布序列化及工具计划测试并统计源代码覆盖；测试总数必须不少于 200。可追加 `--traces ./traces` 保存生成的轨迹。该命令会更新[架构矩阵](docs/architecture-matrix.md)，运行前可先提交或保存已有修改。`python -m pytest -q` 运行 Workflow Studio 等服务端模块的全套测试。CI 的 Ruff 检查使用 `.github/workflows/ci.yml` 中列出的两个定向文件清单；本地复现时照抄这两个 `python -m ruff check ...` 命令，不要改成 `ruff check .`。
 
 `scripts/smoke_ci_architecture_recovery.py` 检查首页模板创建离线画布工作流、完成运行，以及 Workflow Studio 重启后恢复结果；它验证的是画布运行恢复，不是架构比较。`scripts/smoke_comparison_ci_recovery.py` 验证状态图与交接架构处理相同文件的比较；`scripts/smoke_architecture_ci_recovery.py` 则验证人设比较 CLI 的中文路径、模块依赖和 Mermaid 导出。三项检查用途不同，不应混为一谈。
 
 GitHub Actions 还会执行服务端、浏览器及示例检查，包括 Workflow Studio 检查和八个离线原型的冒烟检查。
+
+#### 跨平台 CI 故障恢复记录
+
+GitHub Actions 运行 `#221`（run ID `50600428058`，失败提交 `94fa7cec5c4a0b00854a03b693783d69d8ab224e`）的 Ubuntu Python 3.12 job `156133874021` 与 Windows Python 3.12 job `156133874009`，都在 `python run_checks.py` 中失败。首个有效错误相同：`test_dependency_diff` 无法从 `agent_architecture_lab.module_map` 导入 `compare_dependency_architectures`；两端差异仅为 traceback 中的工作区路径，因此这是缺少该符号的共同源代码问题，不是 Windows/Linux 编码差异。当前基线 `be4af7a6ed09b6afac723c1bcfd6e0b493b58075` 已包含实现；不要再次实现依赖变更对比，也不要通过修改工作流绕过测试。
+
+遇到相同导入错误时，先更新到包含该实现的仓库版本，再按上面的顺序运行 `run_checks.py`、`python -m pytest -q` 和两个架构 smoke。`smoke_architecture_change_review.py` 会以真实 CLI 检查两版项目的依赖差异；`smoke_architecture_ci_recovery.py` 会创建中文临时项目并经正式 CLI 扫描、分析与导出。两个脚本都支持 `--output-dir`，会保留实际命令、标准输出、错误输出、退出码和结果文件；失败后换用新的空目录重跑，以保留本次诊断证据。Windows 尚未在本地验证时，需以最终提交 SHA 对应的 Windows Python 3.12 CI job 结果作为验收依据。
 
 启动本地回放服务器以查看一组 JSON 轨迹：
 

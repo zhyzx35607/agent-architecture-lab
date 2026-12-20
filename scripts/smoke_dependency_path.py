@@ -132,8 +132,14 @@ def verify():
 
         cycles = _run(project, "cycles")
         assert cycles.returncode == 0, cycles.stderr or cycles.stdout
-        assert "发现 1 个模块依赖环：" in cycles.stdout, cycles.stdout
-        assert "闭环路径：cycle_one -> cycle_two -> cycle_one" in cycles.stdout
+        assert "- 循环组数：1" in cycles.stdout, cycles.stdout
+        assert "cycle_one（src/cycle_one.py）" in cycles.stdout, cycles.stdout
+        assert "cycle_two（src/cycle_two.py）" in cycles.stdout, cycles.stdout
+        assert (
+            "代表闭环路径：cycle_one -> cycle_two -> cycle_one" in cycles.stdout
+        ), cycles.stdout
+        assert "src/cycle_one.py:1：cycle_one -> cycle_two" in cycles.stdout
+        assert "src/cycle_two.py:1：cycle_two -> cycle_one" in cycles.stdout
 
     assert not temporary_root.exists(), temporary_root
 
@@ -142,7 +148,7 @@ def main():
     verify()
     print(
         "依赖路径 CLI 冒烟检查通过：已验证直接与间接路径、等长最短路径、"
-        "不可达与不存在端点、相同端点及环路。"
+        "不可达与不存在端点、相同端点，以及循环组的闭环和导入位置。"
     )
     return 0
 

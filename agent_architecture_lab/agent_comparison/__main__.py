@@ -8,7 +8,7 @@ import sys
 from agent_architecture_lab.module_map import (
     analyze_change_impact,
     analyze_modules,
-    find_dependency_cycles,
+    export_dependency_cycle_markdown,
     find_dependency_path,
     rank_coupling_hotspots,
 )
@@ -100,11 +100,13 @@ def main(argv=None):
     change_impact.add_argument(
         "--base", default="HEAD", help="用于比较变更的 Git 基准（默认：HEAD）"
     )
-    cycles = subparsers.add_parser("cycles", help="分析本地项目的模块依赖环")
+    cycles = subparsers.add_parser(
+        "cycles", help="按循环组报告依赖闭环、代表路径和导入位置"
+    )
     cycles.add_argument("--workspace", type=Path, default=Path.cwd(),
                          help="要分析的本地项目目录")
     cycles.add_argument("--markdown-output", type=Path,
-                        help="将依赖环报告写入 Markdown 文件")
+                        help="将同一份循环依赖报告写入 Markdown 文件")
     path = subparsers.add_parser("path", help="查询本地项目中的模块依赖路径")
     path.add_argument("--workspace", type=Path, default=Path.cwd(),
                       help="要分析的本地项目目录")
@@ -244,29 +246,12 @@ def main(argv=None):
                 raise ValueError(
                     f"工作区必须是存在的普通目录（不接受符号链接）：{args.workspace}"
                 )
-            module_map = analyze_modules(args.workspace)
-            module_paths = {node["id"]: node["path"] for node in module_map["nodes"]}
-            found_cycles = find_dependency_cycles(module_map)
-            lines = ["# 模块依赖环分析", "", f"- 环数：{len(found_cycles)}", ""]
-            if not found_cycles:
-                print("未发现模块依赖环。")
-                lines.append("未发现模块依赖环。")
-            else:
-                print(f"发现 {len(found_cycles)} 个模块依赖环：")
-                for index, cycle in enumerate(found_cycles, start=1):
-                    print(f"\n依赖环 {index}：")
-                    lines.extend((f"## 依赖环 {index}", "", "模块："))
-                    for module_id in cycle["modules"]:
-                        source_path = module_paths[module_id]
-                        print(f"  - 模块 ID：{module_id}；源相对路径：{source_path}")
-                        lines.append(f"- 模块 ID：{module_id}；源相对路径：{source_path}")
-                    closed_path = " -> ".join(cycle["path"])
-                    print(f"  闭环路径：{closed_path}")
-                    lines.extend(("", f"闭环路径：{closed_path}", ""))
+            report = export_dependency_cycle_markdown(analyze_modules(args.workspace))
+            sys.stdout.write(report)
             if args.markdown_output:
                 args.markdown_output.parent.mkdir(parents=True, exist_ok=True)
                 args.markdown_output.write_text(
-                    "\n".join(lines).rstrip() + "\n",
+                    report,
                     encoding="utf-8",
                     newline="\n",
                 )

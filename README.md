@@ -23,7 +23,7 @@
 | [07 分层记忆](07-hierarchical-memory-agent/) | 工作、情景、语义与程序记忆 | 租户隔离检索与事实校验 |
 | [08 事件驱动协作总线](08-event-driven-swarm-bus/) | 异步订阅、租约与因果追踪 | 背压、租约过期与循环限制 |
 | [Workflow Studio](workflow_studio/) | 本地可视化编辑与运行 | 项目文件工作流、连线画布、历史输入完整重跑与结果对比、失败步骤重试、运行记录星标与备注、人工编辑与确认、模型用量与费用估算、架构决策记录与 Markdown 评审清单 |
-| [Python 模块依赖环分析](#检查模块依赖环路) | 通过正式 CLI 识别模块依赖环路 | 显示环路模块与路径，并导出 Markdown 报告 |
+| [Python 模块依赖环分析](#检查模块依赖环路) | 通过正式 CLI 按循环组分析模块依赖环 | 显示组成员、代表闭环路径及导入源文件行号，并导出 Markdown 报告 |
 | [Python 模块依赖路径查询](#查询模块依赖路径) | 通过正式 CLI 查询两个本地模块间的依赖路径 | 区分直接与间接依赖，报告稳定选择的最短路径及等长最短路径数量 |
 | [Python 架构变更影响分析](#分析架构变更影响) | 通过正式 CLI 比较基线与当前工作区的模块依赖变化 | 显示直接变更模块、受影响下游模块及依赖路径；无代码变更时成功退出 |
 
@@ -268,20 +268,61 @@ python -m agent_architecture_lab.agent_comparison hotspots \
 
 ### 检查模块依赖环路
 
-`cycles` 会分析指定工作区内的 Python 模块依赖，并逐个列出发现的有向闭环。终端会显示每个闭环包含的模块 ID、源相对路径，以及从起点返回起点的闭环路径。添加 `--markdown-output` 可将同一份环路分析报告导出为 Markdown；没有发现环路时，终端和报告都会提示“未发现模块依赖环”。工作区必须是存在的普通目录，路径错误会返回失败状态，避免把未扫描误报为无环。
+需要 Python 3.10 或更新版本。先在仓库根目录创建并激活虚拟环境，再安装项目：
 
 ```console
-python -m agent_architecture_lab.agent_comparison cycles --workspace <项目目录> [--markdown-output <报告路径>]
+export TMPDIR="${TMPDIR:-/tmp}"
+python3 -m venv "$TMPDIR/agent-architecture-lab-venv"
+source "$TMPDIR/agent-architecture-lab-venv/bin/activate"
+python -m pip install -e .
 ```
 
-例如，分析当前目录并导出报告：
+`cycles` 扫描指定工作区的 Python 模块依赖，并按循环组报告结果。每组包含成员模块及其源文件、单条代表闭环路径，以及该路径每条导入边在源文件中的位置。下面先创建三个互相导入的 Python 模块，再通过公开 CLI 分析这个临时项目，并把报告写到 Markdown 文件：
 
-```console
-python -m agent_architecture_lab.agent_comparison cycles \
-  --workspace . --markdown-output reports/dependency-cycles.md
+```bash
+PROJECT_DIR="$(mktemp -d)"
+mkdir -p "$PROJECT_DIR/src"
+cat > "$PROJECT_DIR/src/alpha.py" <<'PY'
+import beta
+import gamma
+PY
+cat > "$PROJECT_DIR/src/beta.py" <<'PY'
+import gamma
+PY
+cat > "$PROJECT_DIR/src/gamma.py" <<'PY'
+import alpha
+PY
+
+agent-architecture cycles \
+  --workspace "$PROJECT_DIR" \
+  --markdown-output "$TMPDIR/dependency-cycles.md"
 ```
 
-在仓库根目录运行以下冒烟检查，会创建临时 Python 项目，通过真实 `cycles` CLI 验证共享 `alpha`、`gamma` 模块的两个闭环 `alpha -> beta -> gamma -> alpha` 和 `alpha -> gamma -> alpha`，核对终端输出与 Markdown 报告，并验证移除 `gamma -> alpha` 导入边后的无环结果。
+上述文件构成 `alpha → beta → gamma → alpha` 的闭环。将 `PROJECT_DIR` 替换为其他本地项目目录也可执行分析；省略 `--markdown-output` 时只显示终端报告，提供该选项时还会将报告写入 `$TMPDIR` 中的 Markdown 文件并打印文件路径。报告正文如下：
+
+```text
+# 模块循环依赖报告
+
+- 循环组数：1
+
+## 循环组 1
+
+成员模块：
+- alpha（src/alpha.py）
+- beta（src/beta.py）
+- gamma（src/gamma.py）
+
+代表闭环路径：alpha -> beta -> gamma -> alpha
+
+闭环导入位置：
+- src/alpha.py:1：alpha -> beta
+- src/beta.py:1：beta -> gamma
+- src/gamma.py:1：gamma -> alpha
+```
+
+成员列表说明哪些模块处于同一强连通循环组；代表路径展示一条可核对的闭环，不枚举该组内所有可能路径。每条闭环导入位置的 `文件路径:行号` 指向源模块中声明该导入的位置，可据此定位并拆分模块耦合。没有循环时，终端和 Markdown 报告都显示“未发现循环依赖。”；无效工作区会报告失败，不会误报为无环。
+
+在仓库根目录运行冒烟检查，可验证真实 CLI 对多个闭环、终端及 Markdown 报告的输出，以及移除一条导入边后的无环结果：
 
 ```console
 python scripts/smoke_dependency_cycles.py

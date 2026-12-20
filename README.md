@@ -25,6 +25,7 @@
 | [Workflow Studio](workflow_studio/) | 本地可视化编辑与运行 | 项目文件工作流、连线画布、历史输入完整重跑与结果对比、失败步骤重试、运行记录星标与备注、人工编辑与确认、模型用量与费用估算、架构决策记录与 Markdown 评审清单 |
 | [Python 模块依赖环分析](#检查模块依赖环路) | 通过正式 CLI 识别模块依赖环路 | 显示环路模块与路径，并导出 Markdown 报告 |
 | [Python 模块依赖路径查询](#查询模块依赖路径) | 通过正式 CLI 查询两个本地模块间的依赖路径 | 区分直接与间接依赖，报告稳定选择的最短路径及等长最短路径数量 |
+| [Python 架构变更影响分析](#分析架构变更影响) | 通过正式 CLI 比较基线与当前工作区的模块依赖变化 | 显示直接变更模块、受影响下游模块及依赖路径；无代码变更时成功退出 |
 
 每个实验都可以单独运行。在实验目录执行 `python demo.py` 可运行离线示例；添加 `--trace path.json` 可保存事件轨迹。浏览器研究原型中的 URL 对应 `MockBrowser` 内存页面，演示使用本地模拟数据。
 
@@ -145,6 +146,7 @@ python -m workflow_studio serve --directory "C:\path\to\my-project"
 | 检查架构运行评分卡 | [架构运行评分卡](#架构运行评分卡) | 将完成率和产物正确率与默认目标对照，并导出 Markdown |
 | 检查 Python 模块依赖环 | [依赖环路分析](#检查模块依赖环路) | 查看环路模块、闭环路径，并导出 Markdown 报告 |
 | 查询 Python 模块依赖路径 | [模块依赖路径查询](#查询模块依赖路径) | 查询有向依赖链，识别直接或间接依赖，并统计等长最短路径 |
+| 分析架构变更影响 | [架构变更影响分析](#分析架构变更影响) | 查看直接变更模块、受影响下游模块及依赖路径；无代码变更时显示提示并成功退出 |
 | 离线工单批处理 | [工作流](workflows/offline-ticket-triage.yaml)、[样例 CSV](workflow_studio/support-tickets.csv) | 每行工单的分类结果，运行方式见[CSV 批量运行](#已发布工作流与-csv-批量运行) |
 | 人工编辑通知 | [运行说明](examples/human_edit_step/README.md) | 暂停等待修改维护日期，继续后写出通知文件 |
 | 订单条件分流 | [运行说明](examples/conditional_branches/README.md) | 根据订单金额选择命中或默认路线 |
@@ -318,6 +320,43 @@ python -m agent_architecture_lab.agent_comparison path \
 第一条查询是一条边的直接依赖 `shop.api → shop.orders`。第二条查询是两条边的间接依赖；此项目中有两条等长最短路径：`shop.api → shop.auth → shop.core` 和 `shop.api → shop.orders → shop.core`。终端会显示稳定选出的第一条，以及“共有 2 条等长最短路径”的提示。`--start` 与 `--end` 接受扫描得到的模块 ID；`src` 目录会被省略，因此本例 ID 是 `shop.api` 等，而不是文件路径。
 
 若起点或终点不存在，终端分别显示“起点模块不存在”或“终点模块不存在”；若两个模块都存在但沿依赖方向不可达，则显示“沿依赖方向从起点到终点不可达”，这和查询反向依赖不是一回事。起点与终点相同会显示零条边，并说明它们是同一模块，不属于直接或间接依赖。工作区必须是存在的普通目录且不能是符号链接；无效工作区会显示“依赖路径分析失败：工作区必须是存在的普通目录（不接受符号链接）”，命令以非零状态退出。模块不存在或路径不可达是有效查询结果，会分别给出中文说明，不会混同为扫描失败。
+
+### 分析架构变更影响
+
+`change-impact` 将 `--base` 指定的 Git 引用作为基线，与 `--workspace` 中当前工作树的最终状态比较，覆盖已暂存、未暂存，以及未被 Git 忽略的未跟踪 Python 文件。命令沿反向依赖报告直接变更模块和下游受影响模块，并按模块 ID 稳定排序。`--base` 默认是 `HEAD`；指定分支或提交可查看相对该基线的影响。
+
+分析范围与现有架构扫描一致，仅包含工作区内可解析的 Python 模块及静态导入关系，不分析动态导入、运行时调用或第三方库内部依赖。命令合并基线与当前依赖图，因此删除模块或移除导入关系后仍能追踪原有影响。显示的路径保持导入方向，例如 `受影响模块 → 中间模块 → 变更模块`；一条边标记为直接影响，多条边标记为间接影响。
+
+从仓库根目录分析当前工作区相对 `main` 基线的影响（请将 `main` 替换为本地实际存在的分支或提交）：
+
+```bash
+python -m agent_architecture_lab.agent_comparison change-impact \
+  --workspace . --base main
+```
+
+Windows PowerShell：
+
+```powershell
+py -3.12 -m agent_architecture_lab.agent_comparison change-impact --workspace . --base main
+```
+
+若要检查工作区相对默认 `HEAD` 的结果，可省略 `--base`。相对所选基线未发现 Python 模块变更时（例如仅修改 README），命令会显示无变更提示，并以状态码 `0` 正常退出：
+
+```bash
+python -m agent_architecture_lab.agent_comparison change-impact --workspace .
+```
+
+Windows PowerShell：
+
+```powershell
+py -3.12 -m agent_architecture_lab.agent_comparison change-impact --workspace .
+```
+
+在仓库根目录运行真实 Git 变更冒烟检查，会创建临时 Python 项目，验证直接与间接依赖路径、默认与历史基线、暂存及未跟踪变更，以及提交后的无变更结果：
+
+```bash
+python scripts/smoke_change_impact.py
+```
 
 #### 中文路径 CI 恢复冒烟检查
 

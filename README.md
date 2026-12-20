@@ -266,6 +266,27 @@ python -m agent_architecture_lab.agent_comparison hotspots \
   --markdown-output reports/coupling-hotspots.md
 ```
 
+### 对比两版项目依赖
+
+`dependency-diff` 分别扫描基线版和当前版目录中的 Python 静态导入，报告新增、移除的普通依赖及各自的源文件、目标文件和导入行号；新出现或已消除的循环会单独列出闭环路径及每条边的位置。循环专属边不会在普通依赖列表中重复计数。扫描只读取项目文件，JSON 报告写到终端，Markdown 报告写入指定路径。
+
+将两个真实项目目录传给 `--before` 和 `--after`，例如比较 `./releases/before` 与 `./releases/after`，并保存可审阅报告：
+
+```bash
+python -m agent_architecture_lab.agent_comparison dependency-diff \
+  --before ./releases/before \
+  --after ./releases/after \
+  --markdown-output ./reports/dependency-diff.md
+```
+
+终端 JSON 中，`added_dependencies` 和 `removed_dependencies` 的每项都含 `source_path`、`target_path` 与 `line`；`added_cycles`、`removed_cycles` 含闭合的 `path`，以及 `edges` 中逐条可定位的 `path`、`line`。将同一目录同时传给两项参数，可确认项目没有架构依赖变化：
+
+```bash
+python -m agent_architecture_lab.agent_comparison dependency-diff \
+  --before ./releases/before \
+  --after ./releases/before
+```
+
 ### 检查模块依赖环路
 
 需要 Python 3.10 或更新版本。先在仓库根目录创建并激活虚拟环境，再安装项目：

@@ -1,7 +1,8 @@
 """Exercise architecture dependency-diff analysis through the public CLI."""
 
-import os
+import argparse
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -69,6 +70,72 @@ def _project_snapshot(project):
     }
 
 
+def _prepare_output_dir(requested_path):
+    if requested_path is None:
+        return None
+    output_dir = Path(requested_path).expanduser().resolve()
+    if output_dir.exists():
+        if not output_dir.is_dir() or any(output_dir.iterdir()):
+            raise ValueError(f"output directory must be empty: {output_dir}")
+    else:
+        output_dir.mkdir(parents=True)
+    return output_dir
+
+
+def _write_evidence(output_dir, runs, before, after, before_unchanged, after_unchanged):
+    if output_dir is None:
+        return
+    dependency_run, no_change_run = runs
+    (output_dir / "dependency-diff.json").write_text(
+        dependency_run.stdout, encoding="utf-8", newline="\n"
+    )
+    (output_dir / "dependency-diff.md").write_text(
+        dependency_run.markdown, encoding="utf-8", newline="\n"
+    )
+    (output_dir / "same-project.json").write_text(
+        no_change_run.stdout, encoding="utf-8", newline="\n"
+    )
+    smoke_command = [sys.executable, *sys.argv]
+    evidence = {
+        "smoke_command": smoke_command,
+        "smoke_exit_code": 0,
+        "cli_runs": [
+            {
+                "command": dependency_run.args,
+                "exit_code": dependency_run.returncode,
+                "report": "dependency-diff.json",
+                "markdown_report": "dependency-diff.md",
+            },
+            {
+                "command": no_change_run.args,
+                "exit_code": no_change_run.returncode,
+                "report": "same-project.json",
+            },
+        ],
+        "checks": {
+            "added_and_removed_dependency_locations": True,
+            "added_and_removed_cycles": True,
+            "cycle_edge_locations": True,
+            "cycle_edges_not_double_counted": True,
+            "same_project_has_no_changes": True,
+            "before_project_unchanged": before_unchanged,
+            "after_project_unchanged": after_unchanged,
+        },
+        "implementation_notes": [
+            "Analyze both directories independently and compare dependency edges by source and target module.",
+            "Report each changed dependency with source path, target path, and import line.",
+            "Report added and removed cycles as closed paths with a source path and line for every edge.",
+            "Exclude edges already represented by added or removed cycles from ordinary dependency deltas.",
+        ],
+        "temporary_projects": {"before": str(before), "after": str(after)},
+    }
+    (output_dir / "smoke-evidence.json").write_text(
+        json.dumps(evidence, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+
+
 def _normalise_arrows(output):
     return output.replace("→", "->")
 
@@ -110,8 +177,9 @@ def _after_sources():
     }
 
 
-def verify():
+def verify(output_dir=None):
     temporary_parent = Path(os.environ.get("TMPDIR") or gettempdir())
+    runs = []
     with TemporaryDirectory(
         prefix="architecture-dependency-diff-smoke-", dir=temporary_parent
     ) as temporary:
@@ -128,6 +196,8 @@ def verify():
         after_snapshot = _project_snapshot(after)
         markdown_path = temporary_root / "dependency-diff.md"
         completed = _run_cli(before, after, markdown_path)
+        completed.markdown = markdown_path.read_text(encoding="utf-8")
+        runs.append(completed)
         assert completed.returncode == 0, completed.stderr or completed.stdout
         assert completed.stderr == "", completed.stderr
         payload = json.loads(completed.stdout)
@@ -158,6 +228,25 @@ def verify():
         assert removed_cycles == {
             ("cycle_left", "cycle_right", "cycle_left")
         }, payload
+        expected_cycle_edges = {
+            ("new_cycle_left", "new_cycle_right", "src/new_cycle_left.py", 1),
+            ("new_cycle_right", "new_cycle_left", "src/new_cycle_right.py", 1),
+            ("cycle_left", "cycle_right", "src/cycle_left.py", 1),
+            ("cycle_right", "cycle_left", "src/cycle_right.py", 1),
+        }
+        actual_cycle_edges = {
+            (edge["source"], edge["target"], edge["path"], edge["line"])
+            for cycle in (*payload["added_cycles"], *payload["removed_cycles"])
+            for edge in cycle["edges"]
+        }
+        assert actual_cycle_edges == expected_cycle_edges, payload
+        ordinary_edges = {
+            (edge["source"], edge["target"])
+            for edge in (*payload["added_dependencies"], *payload["removed_dependencies"])
+        }
+        assert not ordinary_edges.intersection({
+            (source, target) for source, target, _, _ in expected_cycle_edges
+        }), payload
         assert markdown_path.is_file(), markdown_path
         markdown = markdown_path.read_text(encoding="utf-8")
         assert markdown.strip(), markdown_path
@@ -168,10 +257,15 @@ def verify():
         assert "alpha" in markdown and "added" in markdown, markdown
         assert "beta" in markdown and "shared" in markdown, markdown
         assert "new_cycle_left" in markdown and "new_cycle_right" in markdown, markdown
+        assert "src/new_cycle_left.py:1" in markdown, markdown
+        assert "src/new_cycle_right.py:1" in markdown, markdown
+        assert "src/cycle_left.py:1" in markdown, markdown
+        assert "src/cycle_right.py:1" in markdown, markdown
         assert _project_snapshot(before) == before_snapshot
         assert _project_snapshot(after) == after_snapshot
 
         completed = _run_cli(before, before, command="compare-dependencies")
+        runs.append(completed)
         assert completed.returncode == 0, completed.stderr or completed.stdout
         assert completed.stderr == "", completed.stderr
         no_change_payload = json.loads(completed.stdout)
@@ -181,17 +275,38 @@ def verify():
             or "无架构变化" in completed.stdout
             or "无变化" in completed.stdout
         ), completed.stdout
-        assert _project_snapshot(before) == before_snapshot
+        before_unchanged = _project_snapshot(before) == before_snapshot
+        after_unchanged = _project_snapshot(after) == after_snapshot
+        assert before_unchanged
+        assert after_unchanged
+
+        _write_evidence(
+            output_dir,
+            runs,
+            before,
+            after,
+            before_unchanged,
+            after_unchanged,
+        )
 
     assert not temporary_root.exists(), temporary_root
 
 
 def main():
-    verify()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--output-dir",
+        help="保留 JSON、Markdown、命令和退出码证据的空目录",
+    )
+    arguments = parser.parse_args()
+    output_dir = _prepare_output_dir(arguments.output_dir)
+    verify(output_dir)
     print(
         "Architecture dependency-diff CLI smoke passed: dependency and cycle changes, "
         "no-change handling, Markdown export, and input immutability verified."
     )
+    if output_dir is not None:
+        print(f"Smoke evidence: {output_dir}")
     return 0
 
 

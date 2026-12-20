@@ -8,11 +8,14 @@ version = "0.1.0"
 description = "本地 Agent 架构分析与工作流实验室"
 requires-python = ">=3.10"
 
+[project.optional-dependencies]
+workflow = ["PyYAML>=6.0,<7"]
+
 [project.scripts]
 agent-architecture = "agent_architecture_lab.agent_comparison.__main__:main"
 
 [tool.setuptools.packages.find]
-include = ["agent_architecture_lab*"]
+include = ["agent_architecture_lab*", "shared_sdk*"]
 
 [tool.setuptools.package-data]
 agent_architecture_lab = ["agent_comparison/personas/*.json"]

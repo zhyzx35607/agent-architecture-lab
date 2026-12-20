@@ -674,9 +674,16 @@ python -m workflow_studio serve
 
 ### 预览并导出 Agent 流程图
 
-从仓库根目录可将 Workflow Canvas 的 YAML 工作流转换为 Mermaid 流程图。省略 `--mermaid-output` 时，Mermaid 源码输出到终端标准输出；指定该参数时，源码写入指定文件且标准输出保持为空：
+直接复用 Workflow Canvas 已有的 YAML 工作流，即可导出 Mermaid 流程图和 Markdown 评审文档，不需要另建架构格式。在已创建的 Python 虚拟环境中，从仓库根目录安装带工作流依赖的正式命令入口并导出：
 
-命令依赖 PyYAML；可使用前文安装 Workflow Studio 依赖时创建的 Python 环境运行，也可在当前环境执行 `python -m pip install -r workflow_studio/requirements.txt`。
+```console
+python -m pip install -e '.[workflow]'
+agent-architecture export-workflow agent_architecture_lab/workflow_canvas/example.yaml --mermaid-output artifacts/workflow.mmd --markdown-output artifacts/workflow.md
+```
+
+导出仅依据 YAML 中显式声明的节点和连接，展示已有的 `id`、`type`、`label` 及连线的 `when`、`input`，不编造角色说明、模型或工具调用，也不推断执行顺序。它描述的是静态流程定义，不是已发生的执行轨迹；导出不会运行工作流或触发真实模型调用。Markdown 文件可直接用于评审；其中的 Mermaid 代码块需要宿主支持 Mermaid 才能显示图形，不支持时仍可阅读节点和连线清单。
+
+原模块 `graph` 入口保持兼容。它依赖 PyYAML，可使用上述环境或前文安装 Workflow Studio 依赖时创建的环境运行；省略 `--mermaid-output` 时源码写入标准输出，指定后写入文件且标准输出保持为空：
 
 ```console
 python -m agent_architecture_lab.workflow_canvas graph agent_architecture_lab/workflow_canvas/example.yaml
@@ -684,6 +691,17 @@ python -m agent_architecture_lab.workflow_canvas graph agent_architecture_lab/wo
 ```
 
 空流程会显示明确提示；连线引用了不存在的节点时，诊断会指出缺失的节点标识，便于修正 YAML 中的节点或连线配置。
+
+可运行本地导出与真实渲染检查，保留导出文件、渲染结果和检查摘要作为本地证据：
+
+```console
+python -m pip install playwright
+python scripts/smoke_architecture_flow_export.py --output-dir artifacts/architecture-flow-export
+```
+
+渲染检查使用 Mermaid 12.4.1，需要 Node.js >=22.12.0、npm 和已安装的 Chromium，并在运行脚本的 Python 环境中安装 Playwright。脚本优先使用 `CHROME_BIN` 指定的浏览器可执行文件，否则查找 `PLAYWRIGHT_BROWSERS_PATH` 指定的缓存目录（默认 `~/.cache/ms-playwright`）及 `PATH` 中的浏览器；只复用现有浏览器，不下载浏览器。
+
+`--output-dir` 必须为不存在或为空的目录；省略时会在有效的 `TMPDIR`（未设置时使用系统临时目录）下创建并保留产物目录。虚拟环境和依赖缓存也使用临时目录，不在仓库创建 `.venv`；验证过程不调用真实模型，本地通过也不代表远程 CI 已通过。
 
 ### 一键验证比较页
 

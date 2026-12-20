@@ -32,7 +32,7 @@ jobs:
       - name: Lint architecture comparison, run history, and scorecard changes
         run: python -m ruff check architecture_backend/run_trends.py architecture_backend/run_compare.py architecture_backend/scorecard.py scripts/architecture_run_trends.py scripts/smoke_architecture_run_trends.py scripts/smoke_architecture_trend_csv.py tests/test_architecture_run_trends.py scripts/architecture_run_compare.py scripts/smoke_architecture_run_compare.py tests/test_architecture_run_compare.py scripts/architecture_run_scorecard.py scripts/smoke_architecture_scorecard.py tests/test_architecture_run_scorecard.py scripts/compare_architectures.py scripts/smoke_comparison_ci_recovery.py scripts/smoke_comparison_report_export.py tests/test_architecture_comparison.py scripts/smoke_architecture_metrics_export.py tests/test_architecture_run_metrics_export.py agent_architecture_lab/workflow_canvas/__main__.py agent_architecture_lab/workflow_canvas/graph.py agent_architecture_lab/workflow_canvas/tests/test_graph_cli.py scripts/smoke_architecture_graph.py
       - name: 检查模块依赖图导出代码
-        run: python -m ruff check agent_architecture_lab/module_map.py agent_architecture_lab/agent_comparison/core.py agent_architecture_lab/agent_comparison/__main__.py agent_architecture_lab/tests/test_module_map.py agent_architecture_lab/tests/test_mermaid_export.py agent_architecture_lab/tests/test_change_impact.py agent_architecture_lab/tests/test_dependency_diff.py tests/test_mermaid_export_http.py scripts/smoke_mermaid_export.py scripts/smoke_module_dependency_map.py scripts/smoke_dependency_mermaid_export.py scripts/smoke_coupling_hotspots.py scripts/smoke_dependency_cycles.py scripts/smoke_dependency_path.py scripts/smoke_change_impact.py scripts/smoke_architecture_ci_recovery.py scripts/smoke_architecture_change_review.py
+        run: python -m ruff check agent_architecture_lab/module_map.py agent_architecture_lab/agent_comparison/core.py agent_architecture_lab/agent_comparison/__main__.py agent_architecture_lab/tests/test_module_map.py agent_architecture_lab/tests/test_mermaid_export.py agent_architecture_lab/tests/test_change_impact.py agent_architecture_lab/tests/test_dependency_diff.py tests/test_mermaid_export_http.py scripts/smoke_mermaid_export.py scripts/smoke_module_dependency_map.py scripts/smoke_dependency_mermaid_export.py scripts/smoke_coupling_hotspots.py scripts/smoke_dependency_cycles.py scripts/smoke_dependency_path.py scripts/smoke_change_impact.py scripts/smoke_architecture_ci_recovery.py scripts/smoke_architecture_change_review.py agent_architecture_lab/workflow_canvas/tests/test_flow_markdown.py agent_architecture_lab/tests/test_workflow_export_cli.py scripts/smoke_architecture_flow_export.py
       - name: Smoke test offline demo recovery
         run: python scripts/smoke_offline_demos_recovery.py --output-dir "${{ runner.temp }}/offline-demos-recovery"
       - name: Smoke test architecture comparison recovery
@@ -175,6 +175,10 @@ jobs:
         run: python scripts/smoke_architecture_export.py --output-dir "${{ runner.temp }}/architecture-export"
         env:
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/playwright-browsers
+      - name: 验证架构定义流程图导出
+        run: python scripts/smoke_architecture_flow_export.py --output-dir "${{ runner.temp }}/architecture-flow-export"
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/playwright-browsers
       - name: Upload offline demo recovery evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -201,6 +205,13 @@ jobs:
         with:
           name: architecture-export-${{ matrix.os }}-python-${{ matrix.python-version }}
           path: ${{ runner.temp }}/architecture-export
+          if-no-files-found: ignore
+      - name: 上传架构定义流程图导出证据
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: architecture-flow-export-${{ matrix.os }}-python-${{ matrix.python-version }}
+          path: ${{ runner.temp }}/architecture-flow-export
           if-no-files-found: ignore
       - name: 上传两版项目依赖变更冒烟报告
         if: always()

@@ -26,8 +26,61 @@ class WorkflowGraphExportTests(unittest.TestCase):
             'flowchart TD\n'
             '    node_0["A &quot;quoted&quot; &lt;label&gt;<br/>start (output)"]\n'
             '    node_1["finish<br/>finish (output)"]\n'
-            '    node_0 -->|result&#124;text| node_1\n',
+            '    node_0 -->|"result#124;text"| node_1\n',
         )
+
+    def test_quotes_edge_labels_with_mermaid_special_characters(self):
+        label = '中文 "引号"|管道\\路径 & <tag> [方括号] (括号)\n下一行'
+        escaped = '中文 &quot;引号&quot;#124;管道\\路径 &amp; &lt;tag&gt; [方括号] (括号) 下一行'
+        for edge, expected in (
+            ({"when": label}, escaped),
+            ({"when": label, "input": "result"}, escaped + " · result"),
+            ({"input": "result"}, "result"),
+        ):
+            with self.subTest(edge=edge):
+                workflow = {
+                    "name": "特殊字符边标签",
+                    "nodes": [
+                        {"id": "start", "type": "output", "template": "start"},
+                        {"id": "finish", "type": "output", "template": "done"},
+                    ],
+                    "edges": [{"from": "start", "to": "finish", **edge}],
+                }
+
+                self.assertIn(f'    node_0 -->|"{expected}"| node_1\n', export_mermaid(workflow))
+
+    def test_preserves_literal_entities_in_node_and_edge_labels(self):
+        for label, escaped in (
+            (
+                "#124; #quot; #35; #amp; #60; #9829;",
+                "#35;124; #35;quot; #35;35; #35;amp; #35;60; #35;9829;",
+            ),
+            (
+                "&#124; &#35; &#x7c; &quot; &amp; &lt; &gt; &hearts;",
+                "&amp;#35;124; &amp;#35;35; &amp;#35;x7c; &amp;quot; &amp;amp; &amp;lt; &amp;gt; &amp;hearts;",
+            ),
+            (
+                "literal <br/> <script>alert(1)</script> <b>bold</b>",
+                "literal &lt;br/&gt; &lt;script&gt;alert(1)&lt;/script&gt; &lt;b&gt;bold&lt;/b&gt;",
+            ),
+        ):
+            with self.subTest(label=label):
+                workflow = {
+                    "name": "Literal entity labels",
+                    "nodes": [
+                        {"id": "start", "type": "output", "label": label, "template": "start"},
+                        {"id": "finish", "type": "output", "template": "done"},
+                    ],
+                    "edges": [{"from": "start", "to": "finish", "when": label}],
+                }
+
+                self.assertEqual(
+                    export_mermaid(workflow),
+                    "flowchart TD\n"
+                    f'    node_0["{escaped}<br/>start (output)"]\n'
+                    '    node_1["finish<br/>finish (output)"]\n'
+                    f'    node_0 -->|"{escaped}"| node_1\n',
+                )
 
     def test_cli_writes_graph_to_stdout_by_default(self):
         result = subprocess.run(

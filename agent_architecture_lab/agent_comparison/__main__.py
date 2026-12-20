@@ -167,7 +167,7 @@ def _render_dependency_diff(result):
 
 
 def main(argv=None):
-    parser = ChineseArgumentParser(description="运行本地 Agent 比较并导出项目模块关系图")
+    parser = ChineseArgumentParser(description="运行本地 Agent 比较，导出模块关系图和工作流定义")
     subparsers = parser.add_subparsers(
         dest="command", required=True, parser_class=ChineseArgumentParser
     )
@@ -196,6 +196,20 @@ def main(argv=None):
     export_mermaid_command.add_argument(
         "--output", type=Path,
         help="Mermaid 输出文件（默认输出到 stdout）",
+    )
+    export_workflow_command = subparsers.add_parser(
+        "export-workflow",
+        help="从工作流 YAML 导出 Mermaid 流程图和 Markdown 文档",
+        description="读取工作流 YAML 并导出定义，不执行工作流或调用模型；请至少指定一种输出文件。",
+    )
+    export_workflow_command.add_argument(
+        "source", type=Path, metavar="SOURCE", help="已有的工作流 YAML 文件",
+    )
+    export_workflow_command.add_argument(
+        "--mermaid-output", type=Path, metavar="PATH", help="Mermaid 流程图输出文件",
+    )
+    export_workflow_command.add_argument(
+        "--markdown-output", type=Path, metavar="PATH", help="Markdown 工作流文档输出文件",
     )
     hotspots = subparsers.add_parser("hotspots", help="分析本地项目的模块耦合热点")
     hotspots.add_argument("--workspace", type=Path, default=Path.cwd(),
@@ -259,6 +273,64 @@ def main(argv=None):
         except (OSError, ValueError) as exc:
             print(f"Mermaid 导出失败：{exc}", file=sys.stderr)
             return 2
+        return 0
+    if args.command == "export-workflow":
+        if args.mermaid_output is None and args.markdown_output is None:
+            print(
+                "工作流导出失败：请至少指定 --mermaid-output 或 --markdown-output。",
+                file=sys.stderr,
+            )
+            return 2
+        try:
+            import yaml
+            from agent_architecture_lab.workflow_canvas.engine import load_workflow
+            from agent_architecture_lab.workflow_canvas.graph import (
+                export_markdown,
+                export_mermaid as export_workflow_mermaid,
+            )
+        except ModuleNotFoundError as exc:
+            if exc.name != "yaml":
+                raise
+            print(
+                "工作流导出失败：缺少 PyYAML，请运行 pip install -e '.[workflow]' 安装工作流依赖。",
+                file=sys.stderr,
+            )
+            return 2
+        try:
+            paths = [args.source.resolve()]
+            for output_path in (args.mermaid_output, args.markdown_output):
+                if output_path is None:
+                    continue
+                resolved_output = output_path.resolve()
+                for previous_path in paths:
+                    if resolved_output == previous_path or (
+                        resolved_output.exists()
+                        and previous_path.exists()
+                        and resolved_output.samefile(previous_path)
+                    ):
+                        raise ValueError(
+                            f"源文件和导出文件必须使用互不相同的路径：{output_path}"
+                        )
+                paths.append(resolved_output)
+            workflow = load_workflow(args.source)
+            outputs = []
+            if args.mermaid_output is not None:
+                outputs.append((
+                    "Mermaid", args.mermaid_output, export_workflow_mermaid(workflow),
+                ))
+            if args.markdown_output is not None:
+                outputs.append((
+                    "Markdown", args.markdown_output,
+                    export_markdown(workflow, source=args.source),
+                ))
+            for output_format, output_path, content in outputs:
+                output_path.parent.mkdir(parents=True, exist_ok=True)
+                output_path.write_text(content, encoding="utf-8", newline="\n")
+        except (OSError, ValueError, TypeError, yaml.YAMLError) as exc:
+            print(f"工作流导出失败：{exc}", file=sys.stderr)
+            return 2
+        for output_format, output_path, content in outputs:
+            print(f"工作流 {output_format} 已导出：{output_path}")
         return 0
     if args.command == "hotspots":
         try:

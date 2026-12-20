@@ -1,8 +1,32 @@
-# 架构定义流程图导出：第二轮验证记录
+# 架构定义流程图导出：第三轮验证记录
 
 验证日期：2026-12-20。以下区分本地实际执行结果、远程 CI 和无法取得的原始日志，不以其中一项替代另一项。
 
-## Windows 失败与修复
+## 第三轮 Windows 失败与修复
+
+失败提交为 `1955e9562b6dfde7932a406311c529442a5cdd2d`，GitHub Actions 运行编号为 `50651632394`，Windows Python 3.12 作业编号为 `156294302585`，失败步骤为“验证架构定义流程图导出”。
+
+已取得该作业上传的 `architecture-flow-export-windows-latest-python-3.12` 工件，编号为 `17377010471`。其中 `failure.txt` 保留完整失败堆栈，`commands.json` 与 `commands/` 保留失败前全部三条子命令的参数、退出码及完整标准输出和标准错误；本地证据位于 `/data/factory-tmp/auto-20261220-architecture-definition-flow-export/round3-ci-origin/windows-artifact/`。创建干净虚拟环境、安装 `.[workflow]` 均成功，第三条 `installed-loader-probe` 返回 1，尚未进入 Mermaid 导出和浏览器渲染。关键错误为：
+
+```text
+File "<string>", line 17, in <module>
+File "C:\hostedtoolcache\windows\Python\3.12.10\x64\Lib\encodings\cp1252.py", line 19, in encode
+UnicodeEncodeError: 'charmap' codec can't encode characters in position 2734-2739: character maps to <undefined>
+```
+
+根因是加载器探针使用 `python -I -c`：隔离模式忽略 `PYTHONUTF8`、`PYTHONIOENCODING` 等 `PYTHON*` 环境变量，Windows 管道输出仍使用 cp1252，无法编码 `ensure_ascii=False` 的中文 JSON。修复仅在探针启动参数中显式加入 `-X utf8`，保持 `-I`、原始中文输出、严格 UTF-8 解码及非零退出码检查；不通过 ASCII 转义掩盖问题，不忽略编码错误，也不移除环境隔离。
+
+新增回归测试实际启动同一隔离命令，在 `PYTHONUTF8=0`、`PYTHONIOENCODING=cp1252` 以及冲突 `PYTHONHOME`、`PYTHONPATH` 下，检查显式 UTF-8 选项、隔离标志、标准输出编码、用户包禁用、工作目录不进入导入路径、中文与特殊字符逐字往返及空标准错误。现有 Windows 源路径严格断言、五案例逐项核对、本地 Mermaid 渲染和 CI 双平台矩阵均保留。
+
+**上述工件中的完整失败堆栈与子命令日志，不等同于 GitHub 的完整作业级原始日志。** 当前环境没有已认证的 GitHub API 凭据；本轮作业日志下载接口重试返回 HTTP 403（API 限流），网页要求登录后查看日志。取得授权后可补取原始作业日志：
+
+```console
+gh run view 50651632394 --repo zhyzx35607/agent-architecture-lab --job 156294302585 --log
+```
+
+原始 HTTP 响应头可能含匿名会话信息，仅保存在仓库外，不提交、不分享。
+
+## 第二轮路径修复回顾
 
 原提交为 `b1df3280b198b2e84027c197706cfbc2432fb335`，GitHub Actions 运行编号为 `50644893139`，Windows Python 3.12 作业编号为 `156273140204`。公开失败注解指向 `Run all prototype unit tests and offline demos` 中的 `test_documents_the_definition_and_embeds_the_existing_mermaid`：预期 `源示例：examples/客服.yaml`，实际导出使用了经过 Markdown 转义的 Windows 反斜杠。
 

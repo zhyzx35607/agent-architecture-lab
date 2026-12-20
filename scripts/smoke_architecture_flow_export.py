@@ -144,6 +144,10 @@ def _check(summary, name, condition, message):
     _require(condition, message)
 
 
+def _isolated_python_command(python, code, *arguments):
+    return [python, "-I", "-X", "utf8", "-c", code, *arguments]
+
+
 def _run(command, cwd, environment, overrides, output_root, commands, label, timeout=120):
     prefix = f"{len(commands) + 1:02d}-{label}"
     log_root = output_root / "commands"
@@ -521,7 +525,7 @@ def _run_smoke(source, output_root, summary):
             fixture.write_bytes(contents)
             cases.append({"name": name, "source": fixture, "original": original})
         probe = json.loads(_run(
-            [python, "-I", "-c", LOADER_PROBE, *(case["source"] for case in cases)], working,
+            _isolated_python_command(python, LOADER_PROBE, *(case["source"] for case in cases)), working,
             environment, overrides, output_root, commands, "installed-loader-probe",
         ))
         _write_json(output_root / "installed-loader-probe.json", probe)

@@ -491,3 +491,79 @@ def find_dependency_cycles(module_map: dict) -> list[dict]:
 
     cycles.sort(key=lambda cycle: tuple(cycle["path"]))
     return cycles
+
+
+def find_dependency_cycle_groups(module_map: dict) -> list[dict]:
+    module_ids = sorted({node["id"] for node in module_map["nodes"]})
+    known_modules = set(module_ids)
+    dependencies = {module_id: set() for module_id in module_ids}
+    dependents = {module_id: set() for module_id in module_ids}
+    for edge in module_map["edges"]:
+        source = edge["source"]
+        target = edge["target"]
+        if source in known_modules and target in known_modules:
+            dependencies[source].add(target)
+            dependents[target].add(source)
+
+    visited = set()
+    finished = []
+    for start in module_ids:
+        if start in visited:
+            continue
+        visited.add(start)
+        pending = [(start, iter(sorted(dependencies[start])))]
+        while pending:
+            current, targets = pending[-1]
+            target = next(targets, None)
+            if target is None:
+                finished.append(current)
+                pending.pop()
+            elif target not in visited:
+                visited.add(target)
+                pending.append((target, iter(sorted(dependencies[target]))))
+
+    components = []
+    visited.clear()
+    for start in reversed(finished):
+        if start in visited:
+            continue
+        component = set()
+        visited.add(start)
+        pending = [start]
+        while pending:
+            current = pending.pop()
+            component.add(current)
+            for source in sorted(dependents[current], reverse=True):
+                if source not in visited:
+                    visited.add(source)
+                    pending.append(source)
+        if len(component) > 1 or start in dependencies[start]:
+            components.append(component)
+
+    cycle_groups = []
+    for component in components:
+        start = min(component)
+        if len(component) == 1:
+            path = [start, start]
+        else:
+            path = [start]
+            visited_path = {start}
+            pending = [(start, iter(sorted(dependencies[start] & component)))]
+            while pending:
+                current, targets = pending[-1]
+                target = next(targets, None)
+                if target is None:
+                    pending.pop()
+                    if len(path) > 1:
+                        visited_path.remove(path.pop())
+                elif target == start:
+                    path.append(start)
+                    break
+                elif target not in visited_path:
+                    visited_path.add(target)
+                    path.append(target)
+                    pending.append((target, iter(sorted(dependencies[target] & component))))
+        cycle_groups.append({"modules": sorted(component), "path": path})
+
+    cycle_groups.sort(key=lambda group: tuple(group["modules"]))
+    return cycle_groups

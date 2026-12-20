@@ -9,24 +9,23 @@ from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
 EXPECTED_CYCLE_MARKDOWN = (
-    "# 模块依赖环分析\n\n"
-    "- 环数：2\n\n"
-    "## 依赖环 1\n\n"
-    "模块：\n"
-    "- 模块 ID：alpha；源相对路径：src/alpha.py\n"
-    "- 模块 ID：beta；源相对路径：src/beta.py\n"
-    "- 模块 ID：gamma；源相对路径：src/gamma.py\n\n"
-    "闭环路径：alpha -> beta -> gamma -> alpha\n\n"
-    "## 依赖环 2\n\n"
-    "模块：\n"
-    "- 模块 ID：alpha；源相对路径：src/alpha.py\n"
-    "- 模块 ID：gamma；源相对路径：src/gamma.py\n\n"
-    "闭环路径：alpha -> gamma -> alpha\n"
+    "# 模块循环依赖报告\n\n"
+    "- 循环组数：1\n\n"
+    "## 循环组 1\n\n"
+    "成员模块：\n"
+    "- alpha（src/alpha.py）\n"
+    "- beta（src/beta.py）\n"
+    "- gamma（src/gamma.py）\n\n"
+    "代表闭环路径：alpha -> beta -> gamma -> alpha\n\n"
+    "闭环导入位置：\n"
+    "- src/alpha.py:1：alpha -> beta\n"
+    "- src/beta.py:1：beta -> gamma\n"
+    "- src/gamma.py:1：gamma -> alpha\n"
 )
 EXPECTED_EMPTY_MARKDOWN = (
-    "# 模块依赖环分析\n\n"
-    "- 环数：0\n\n"
-    "未发现模块依赖环。\n"
+    "# 模块循环依赖报告\n\n"
+    "- 循环组数：0\n\n"
+    "未发现循环依赖。\n"
 )
 
 
@@ -68,6 +67,14 @@ def _write_project(project, sources):
         (source / filename).write_text(content, encoding="utf-8")
 
 
+def _project_snapshot(project):
+    return {
+        path.relative_to(project).as_posix(): path.read_bytes()
+        for path in sorted(project.rglob("*"))
+        if path.is_file()
+    }
+
+
 def verify():
     with TemporaryDirectory(prefix="dependency-cycles-smoke-") as temporary:
         temporary_root = Path(temporary)
@@ -82,17 +89,21 @@ def verify():
                 "gamma.py": "import alpha\n",
             },
         )
+        cyclic_project_snapshot = _project_snapshot(cyclic_project)
         cycle_markdown = temporary_root / "cycles.md"
         completed = _run_cli(cyclic_project, cycle_markdown)
         assert completed.returncode == 0, completed.stderr or completed.stdout
-        assert "发现 2 个模块依赖环：" in completed.stdout, completed.stdout
-        assert "模块 ID：alpha；源相对路径：src/alpha.py" in completed.stdout
-        assert "模块 ID：beta；源相对路径：src/beta.py" in completed.stdout
-        assert "模块 ID：gamma；源相对路径：src/gamma.py" in completed.stdout
-        assert "闭环路径：alpha -> beta -> gamma -> alpha" in completed.stdout
-        assert "闭环路径：alpha -> gamma -> alpha" in completed.stdout
+        assert "- 循环组数：1" in completed.stdout, completed.stdout
+        assert "alpha（src/alpha.py）" in completed.stdout, completed.stdout
+        assert "beta（src/beta.py）" in completed.stdout, completed.stdout
+        assert "gamma（src/gamma.py）" in completed.stdout, completed.stdout
+        assert "alpha -> beta -> gamma -> alpha" in completed.stdout, completed.stdout
+        assert "src/alpha.py:1：alpha -> beta" in completed.stdout, completed.stdout
+        assert "src/beta.py:1：beta -> gamma" in completed.stdout, completed.stdout
+        assert "src/gamma.py:1：gamma -> alpha" in completed.stdout, completed.stdout
         assert cycle_markdown.is_file(), cycle_markdown
         assert cycle_markdown.read_text(encoding="utf-8") == EXPECTED_CYCLE_MARKDOWN
+        assert _project_snapshot(cyclic_project) == cyclic_project_snapshot
 
         dag_project = temporary_root / "dag-project"
         dag_project.mkdir()
@@ -107,8 +118,8 @@ def verify():
         empty_markdown = temporary_root / "empty-cycles.md"
         completed = _run_cli(dag_project, empty_markdown)
         assert completed.returncode == 0, completed.stderr or completed.stdout
-        assert "未发现模块依赖环。" in completed.stdout, completed.stdout
-        assert "闭环路径：" not in completed.stdout
+        assert "未发现循环依赖。" in completed.stdout, completed.stdout
+        assert "代表闭环路径：" not in completed.stdout
         assert empty_markdown.is_file(), empty_markdown
         assert empty_markdown.read_text(encoding="utf-8") == EXPECTED_EMPTY_MARKDOWN
 
@@ -117,7 +128,7 @@ def verify():
         completed = _run_cli(missing_project, invalid_markdown)
         assert completed.returncode == 2, completed.stdout
         assert "工作区必须是存在的普通目录" in completed.stderr, completed.stderr
-        assert "未发现模块依赖环。" not in completed.stdout, completed.stdout
+        assert "未发现循环依赖。" not in completed.stdout, completed.stdout
         assert not invalid_markdown.exists(), invalid_markdown
 
     assert not temporary_root.exists(), temporary_root
@@ -125,7 +136,7 @@ def verify():
 
 def main():
     verify()
-    print("Dependency-cycles CLI smoke passed: cycle paths and empty DAG report verified.")
+    print("循环依赖 CLI 冒烟检查通过：闭环、无环和 Markdown 报告均已验证。")
     return 0
 
 

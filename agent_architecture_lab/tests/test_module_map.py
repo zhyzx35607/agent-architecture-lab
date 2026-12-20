@@ -4,6 +4,7 @@ from tempfile import TemporaryDirectory
 
 from agent_architecture_lab.module_map import (
     analyze_modules,
+    find_dependency_cycle_groups,
     find_dependency_cycles,
     find_dependency_path,
     rank_coupling_hotspots,
@@ -111,6 +112,50 @@ class ModuleMapTests(unittest.TestCase):
         }
 
         self.assertEqual(find_dependency_cycles(module_map), [])
+
+    def test_find_dependency_cycle_groups_returns_stable_component_representatives(self):
+        module_map = {
+            "nodes": [{"id": module_id, "path": f"{module_id}.py"} for module_id in [
+                "z", "n", "m", "c", "b", "a",
+            ]],
+            "edges": [
+                {"source": "z", "target": "z", "line": 1},
+                {"source": "b", "target": "c", "line": 1},
+                {"source": "m", "target": "n", "line": 1},
+                {"source": "a", "target": "c", "line": 1},
+                {"source": "n", "target": "m", "line": 1},
+                {"source": "c", "target": "a", "line": 1},
+                {"source": "a", "target": "b", "line": 1},
+            ],
+        }
+
+        expected_groups = [
+            {"modules": ["a", "b", "c"], "path": ["a", "b", "c", "a"]},
+            {"modules": ["m", "n"], "path": ["m", "n", "m"]},
+            {"modules": ["z"], "path": ["z", "z"]},
+        ]
+        self.assertEqual(find_dependency_cycle_groups(module_map), expected_groups)
+
+        reversed_module_map = {
+            "nodes": list(reversed(module_map["nodes"])),
+            "edges": list(reversed(module_map["edges"])),
+        }
+        self.assertEqual(
+            find_dependency_cycle_groups(reversed_module_map), expected_groups,
+        )
+
+    def test_find_dependency_cycle_groups_returns_empty_for_acyclic_graph(self):
+        module_map = {
+            "nodes": [{"id": module_id, "path": f"{module_id}.py"} for module_id in [
+                "a", "b", "c",
+            ]],
+            "edges": [
+                {"source": "a", "target": "b", "line": 1},
+                {"source": "b", "target": "c", "line": 1},
+            ],
+        }
+
+        self.assertEqual(find_dependency_cycle_groups(module_map), [])
 
     def test_find_dependency_cycles_skips_dense_acyclic_regions(self):
         module_ids = [f"module_{index:04d}" for index in range(200)]

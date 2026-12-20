@@ -6,6 +6,7 @@ from pathlib import Path
 import sys
 
 from agent_architecture_lab.module_map import (
+    analyze_change_impact,
     analyze_modules,
     find_dependency_cycles,
     find_dependency_path,
@@ -90,6 +91,15 @@ def main(argv=None):
                           help="显示的热点数量，必须为正整数")
     hotspots.add_argument("--markdown-output", type=Path,
                           help="将热点表格写入 Markdown 文件")
+    change_impact = subparsers.add_parser(
+        "change-impact", help="分析 Git 变更直接影响的模块及下游依赖"
+    )
+    change_impact.add_argument(
+        "--workspace", type=Path, default=Path.cwd(), help="要分析的本地项目目录"
+    )
+    change_impact.add_argument(
+        "--base", default="HEAD", help="用于比较变更的 Git 基准（默认：HEAD）"
+    )
     cycles = subparsers.add_parser("cycles", help="分析本地项目的模块依赖环")
     cycles.add_argument("--workspace", type=Path, default=Path.cwd(),
                          help="要分析的本地项目目录")
@@ -151,6 +161,38 @@ def main(argv=None):
         except (OSError, ValueError) as exc:
             print(f"热点分析失败：{exc}", file=sys.stderr)
             return 2
+        return 0
+    if args.command == "change-impact":
+        try:
+            if args.workspace.is_symlink() or not args.workspace.is_dir():
+                raise ValueError(
+                    f"工作区必须是存在的普通目录（不接受符号链接）：{args.workspace}"
+                )
+            result = analyze_change_impact(args.workspace, base=args.base)
+        except (OSError, ValueError) as exc:
+            print(f"变更影响分析失败：{exc}", file=sys.stderr)
+            return 2
+
+        changed_modules = result["changed_modules"]
+        affected_modules = result["affected_modules"]
+        print(f"变更影响分析（基准：{args.base}）")
+        if not changed_modules:
+            print("无变化：未发现直接变更模块。")
+        else:
+            print(f"直接变更模块（{len(changed_modules)}）：")
+            for module in changed_modules:
+                print(f"  - {module['id']}；源相对路径：{module['path']}")
+
+        if not affected_modules:
+            print("下游受影响模块（0）：无。")
+        else:
+            print(f"下游受影响模块（{len(affected_modules)}）：")
+            for module in affected_modules:
+                print(f"  - {module['id']}；源相对路径：{module['path']}")
+                dependency_path = " → ".join(module["dependency_path"])
+                impact_kind = "直接影响" if len(module["dependency_path"]) == 2 else "间接影响"
+                print(f"    影响类型：{impact_kind}")
+                print(f"    依赖路径：{dependency_path}")
         return 0
     if args.command == "path":
         try:

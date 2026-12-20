@@ -1,8 +1,10 @@
 import ast
 import os
+import subprocess
 import tokenize
 from collections import defaultdict, deque
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+from tempfile import TemporaryDirectory
 
 
 _IGNORED_DIRECTORIES = {
@@ -128,6 +130,208 @@ def analyze_modules(root: Path) -> dict:
         for (source, target), line in sorted(edges.items())
     ]
     return {"nodes": nodes, "edges": edge_list, "skipped": sorted(skipped)}
+
+
+def _run_git(root: Path, *arguments: str) -> bytes:
+    completed = subprocess.run(
+        ["git", "-C", str(root), *arguments],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        check=False,
+    )
+    if completed.returncode:
+        detail = os.fsdecode(completed.stderr).strip()
+        raise ValueError(detail or "Git command failed")
+    return completed.stdout
+
+
+def _workspace_git_path(path: bytes, workspace_prefix: bytes) -> str | None:
+    if workspace_prefix:
+        prefix = workspace_prefix + b"/"
+        if not path.startswith(prefix):
+            return None
+        path = path[len(prefix):]
+    if not path.endswith(b".py"):
+        return None
+    return os.fsdecode(path)
+
+
+def _changed_git_paths(diff: bytes, workspace_prefix: bytes) -> set[str]:
+    fields = diff.split(b"\0")
+    paths = set()
+    index = 0
+    while index < len(fields) - 1:
+        status = fields[index]
+        index += 1
+        path_count = 2 if status.startswith((b"R", b"C")) else 1
+        for _ in range(path_count):
+            if index >= len(fields) - 1:
+                break
+            path = _workspace_git_path(fields[index], workspace_prefix)
+            if path is not None:
+                paths.add(path)
+            index += 1
+    return paths
+
+
+def _analyze_git_revision(root: Path, workspace_prefix: bytes, revision: str) -> dict:
+    tree = _run_git(root, "ls-tree", "-r", "-z", "--full-tree", revision)
+    blobs = []
+    for entry in tree.split(b"\0"):
+        if not entry:
+            continue
+        metadata, separator, git_path = entry.partition(b"\t")
+        if not separator:
+            continue
+        mode, object_type, object_id = metadata.split(b" ", 2)
+        if mode not in (b"100644", b"100755") or object_type != b"blob":
+            continue
+        relative_path = _workspace_git_path(git_path, workspace_prefix)
+        if relative_path is not None:
+            blobs.append((relative_path, object_id))
+
+    with TemporaryDirectory(prefix="module-map-baseline-") as temporary:
+        snapshot = Path(temporary).resolve()
+        if blobs:
+            input_data = b"".join(object_id + b"\n" for _, object_id in blobs)
+            completed = subprocess.run(
+                ["git", "-C", str(root), "cat-file", "--batch"],
+                input=input_data,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                check=False,
+            )
+            if completed.returncode:
+                detail = os.fsdecode(completed.stderr).strip()
+                raise ValueError(detail or "Git could not read baseline files")
+
+            output = completed.stdout
+            offset = 0
+            for relative_path, expected_object_id in blobs:
+                header_end = output.find(b"\n", offset)
+                if header_end < 0:
+                    raise ValueError("Git returned an incomplete baseline object")
+                header = output[offset:header_end].split()
+                if len(header) != 3 or header[0] != expected_object_id or header[1] != b"blob":
+                    raise ValueError("Git returned an invalid baseline object")
+                size = int(header[2])
+                content_start = header_end + 1
+                content_end = content_start + size
+                if content_end >= len(output) or output[content_end:content_end + 1] != b"\n":
+                    raise ValueError("Git returned a truncated baseline object")
+                target = snapshot.joinpath(*PurePosixPath(relative_path).parts).resolve()
+                if not target.is_relative_to(snapshot):
+                    raise ValueError("基线包含不受支持的工作区路径")
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(output[content_start:content_end])
+                offset = content_end + 1
+        return analyze_modules(snapshot)
+
+
+def analyze_change_impact(root: Path, base: str = "HEAD") -> dict:
+    root = Path(root)
+    if root.is_symlink() or not root.is_dir():
+        raise ValueError("root must be an existing directory and cannot be a symlink")
+    if not isinstance(base, str) or not base.strip():
+        raise ValueError("base must be a non-empty Git revision")
+
+    workspace = root.resolve()
+    git_root_output = _run_git(workspace, "rev-parse", "--show-toplevel")
+    git_root = Path(os.fsdecode(git_root_output).rstrip("\r\n")).resolve()
+    try:
+        workspace_relative = workspace.relative_to(git_root)
+    except ValueError as exc:
+        raise ValueError("root must be inside a Git working tree") from exc
+    workspace_prefix = os.fsencode(workspace_relative.as_posix()) if workspace_relative.parts else b""
+
+    revision_output = _run_git(
+        git_root,
+        "rev-parse",
+        "--verify",
+        "--end-of-options",
+        f"{base.strip()}^{{commit}}",
+    )
+    revision = os.fsdecode(revision_output).strip()
+    diff = _run_git(
+        git_root,
+        "diff",
+        "--name-status",
+        "-z",
+        "--find-renames",
+        revision,
+        "--",
+    )
+    changed_paths = _changed_git_paths(diff, workspace_prefix)
+    untracked = _run_git(
+        git_root, "ls-files", "--others", "--exclude-standard", "-z"
+    )
+    for git_path in untracked.split(b"\0"):
+        if git_path:
+            relative_path = _workspace_git_path(git_path, workspace_prefix)
+            if relative_path is not None:
+                changed_paths.add(relative_path)
+
+    if not changed_paths:
+        return {"changed_modules": [], "affected_modules": []}
+
+    current_map = analyze_modules(workspace)
+    baseline_map = _analyze_git_revision(git_root, workspace_prefix, revision)
+    nodes_by_id = {}
+    module_ids_by_path = {}
+    for module_map in (baseline_map, current_map):
+        for node in module_map["nodes"]:
+            nodes_by_id[node["id"]] = node
+            module_ids_by_path[node["path"]] = node["id"]
+
+    changed_modules = sorted(
+        (module_ids_by_path[path], path)
+        for path in changed_paths
+        if path in module_ids_by_path
+    )
+    changed_module_rows = [
+        {"id": module_id, "path": path}
+        for module_id, path in changed_modules
+    ]
+    changed_ids = {module_id for module_id, _ in changed_modules}
+
+    reverse_dependencies = defaultdict(set)
+    for module_map in (baseline_map, current_map):
+        for edge in module_map["edges"]:
+            reverse_dependencies[edge["target"]].add(edge["source"])
+
+    impact_paths = {}
+    for changed_id in sorted(changed_ids):
+        paths = {changed_id: (changed_id,)}
+        pending = deque([changed_id])
+        while pending:
+            target = pending.popleft()
+            for dependent in sorted(reverse_dependencies[target]):
+                if dependent in paths:
+                    continue
+                paths[dependent] = (dependent, *paths[target])
+                pending.append(dependent)
+        for module_id, dependency_path in paths.items():
+            if module_id in changed_ids:
+                continue
+            previous = impact_paths.get(module_id)
+            if previous is None or (len(dependency_path), dependency_path) < (
+                len(previous), previous
+            ):
+                impact_paths[module_id] = dependency_path
+
+    affected_modules = [
+        {
+            "id": module_id,
+            "path": nodes_by_id[module_id]["path"],
+            "dependency_path": list(impact_paths[module_id]),
+        }
+        for module_id in sorted(impact_paths)
+        if module_id in nodes_by_id
+    ]
+    return {
+        "changed_modules": changed_module_rows,
+        "affected_modules": affected_modules,
+    }
 
 
 def rank_coupling_hotspots(module_map: dict, limit: int = 10) -> list[dict]:

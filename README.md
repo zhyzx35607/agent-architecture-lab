@@ -703,6 +703,8 @@ python scripts/smoke_architecture_flow_export.py --output-dir artifacts/architec
 
 `--output-dir` 必须为不存在或为空的目录；省略时会在有效的 `TMPDIR`（未设置时使用系统临时目录）下创建并保留产物目录。虚拟环境和依赖缓存也使用临时目录，不在仓库创建 `.venv`；验证过程不调用真实模型，本地通过也不代表远程 CI 已通过。
 
+Windows 路径修复、真实命令的节点与连接逐项核对，以及本地 SVG 渲染证据见[第二轮验证记录](docs/architecture-flow-export-verification.md)。Markdown 中的源路径统一使用 `/`，便于跨平台分享。
+
 ### 一键验证比较页
 
 完成依赖安装后，可运行下面的一键冒烟检查。脚本会临时启动 Workflow Studio，检查比较页入口、方案目录、四类比较数据、差异高亮和本地样例指标，结束后自动停止服务。检查过程不会调用模型或付费服务。

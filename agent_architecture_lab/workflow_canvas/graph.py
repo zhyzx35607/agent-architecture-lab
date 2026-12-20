@@ -1,5 +1,7 @@
 """Diagram and Markdown export for validated Workflow Canvas graphs."""
 
+from pathlib import PurePath
+
 from .engine import validate_workflow
 
 
@@ -48,7 +50,8 @@ def export_markdown(workflow, *, source=None):
     mermaid = export_mermaid(workflow)
     lines = [f'# 流程定义：{_markdown_text(workflow["name"])}', ""]
     if source is not None:
-        lines.extend([f"源示例：{_markdown_text(source)}", ""])
+        source_text = source.as_posix() if isinstance(source, PurePath) else str(source).replace("\\", "/")
+        lines.extend([f"源示例：{_markdown_text(source_text)}", ""])
     lines.extend([
         "> 本文展示工作流的静态定义，不是运行轨迹；节点与连线均来自定义，不代表已执行的步骤或结果。",
         "",

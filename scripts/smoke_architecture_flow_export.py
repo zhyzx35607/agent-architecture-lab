@@ -266,7 +266,8 @@ def _check_markdown(markdown, graph, workflow, source):
     title = markdown.splitlines()[0].removeprefix("# 流程定义：")
     _require(_markdown_value(title) == workflow["name"], "Markdown workflow name differs from loader")
     source_lines = [line.removeprefix("源示例：") for line in markdown.splitlines() if line.startswith("源示例：")]
-    _require([_markdown_value(line) for line in source_lines] == [str(source)], "Markdown source identity is missing")
+    _require([_markdown_value(line) for line in source_lines] == [source.as_posix()],
+             "Markdown source identity differs from the portable source path")
     tables = {}
     section = None
     for line in markdown.splitlines():

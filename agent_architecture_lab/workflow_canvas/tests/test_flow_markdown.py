@@ -1,5 +1,5 @@
 from copy import deepcopy
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import unittest
 
 from agent_architecture_lab.workflow_canvas.graph import export_markdown, export_mermaid
@@ -31,6 +31,13 @@ class WorkflowMarkdownExportTests(unittest.TestCase):
         self.assertIn("| start | finish | 成功 | result |", markdown)
         self.assertTrue(markdown.endswith("\n"))
         self.assertEqual(workflow, original)
+
+    def test_source_paths_use_forward_slashes_on_every_platform(self):
+        for source in (PureWindowsPath("examples", "客服.yaml"), r"examples\客服.yaml"):
+            with self.subTest(source=source):
+                markdown = export_markdown(self.workflow(), source=source)
+
+                self.assertIn("源示例：examples/客服.yaml", markdown)
 
     def test_optional_fields_are_not_invented(self):
         workflow = self.workflow()

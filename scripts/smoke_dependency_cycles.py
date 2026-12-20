@@ -93,6 +93,11 @@ def verify():
         cycle_markdown = temporary_root / "cycles.md"
         completed = _run_cli(cyclic_project, cycle_markdown)
         assert completed.returncode == 0, completed.stderr or completed.stdout
+        assert completed.stderr == "", completed.stderr
+        assert completed.stdout == EXPECTED_CYCLE_MARKDOWN + (
+            f"Markdown 报告：{cycle_markdown}\n"
+        ), completed.stdout
+        assert f"Markdown 报告：{cycle_markdown}" in completed.stdout, completed.stdout
         assert "- 循环组数：1" in completed.stdout, completed.stdout
         assert "alpha（src/alpha.py）" in completed.stdout, completed.stdout
         assert "beta（src/beta.py）" in completed.stdout, completed.stdout
@@ -115,18 +120,25 @@ def verify():
                 "gamma.py": "VALUE = 1\n",
             },
         )
+        dag_project_snapshot = _project_snapshot(dag_project)
         empty_markdown = temporary_root / "empty-cycles.md"
         completed = _run_cli(dag_project, empty_markdown)
         assert completed.returncode == 0, completed.stderr or completed.stdout
+        assert completed.stderr == "", completed.stderr
+        assert completed.stdout == EXPECTED_EMPTY_MARKDOWN + (
+            f"Markdown 报告：{empty_markdown}\n"
+        ), completed.stdout
+        assert f"Markdown 报告：{empty_markdown}" in completed.stdout, completed.stdout
         assert "未发现循环依赖。" in completed.stdout, completed.stdout
         assert "代表闭环路径：" not in completed.stdout
         assert empty_markdown.is_file(), empty_markdown
         assert empty_markdown.read_text(encoding="utf-8") == EXPECTED_EMPTY_MARKDOWN
+        assert _project_snapshot(dag_project) == dag_project_snapshot
 
         missing_project = temporary_root / "missing-project"
         invalid_markdown = temporary_root / "invalid-cycles.md"
         completed = _run_cli(missing_project, invalid_markdown)
-        assert completed.returncode == 2, completed.stdout
+        assert completed.returncode == 2, completed.stderr or completed.stdout
         assert "工作区必须是存在的普通目录" in completed.stderr, completed.stderr
         assert "未发现循环依赖。" not in completed.stdout, completed.stdout
         assert not invalid_markdown.exists(), invalid_markdown

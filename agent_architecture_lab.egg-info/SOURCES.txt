@@ -27,6 +27,7 @@ agent_architecture_lab/run_cost_view/__init__.py
 agent_architecture_lab/run_cost_view/core.py
 agent_architecture_lab/run_export/__init__.py
 agent_architecture_lab/tests/test_analyzer.py
+agent_architecture_lab/tests/test_change_impact.py
 agent_architecture_lab/tests/test_mermaid_export.py
 agent_architecture_lab/tests/test_module_map.py
 agent_architecture_lab/tool_contracts/__init__.py

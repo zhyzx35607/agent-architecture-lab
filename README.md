@@ -277,14 +277,28 @@ source "$TMPDIR/agent-architecture-lab-venv/bin/activate"
 python -m pip install -e .
 ```
 
-`cycles` 扫描指定工作区的 Python 模块依赖，并按循环组报告结果。每组包含成员模块及其源文件、单条代表闭环路径，以及该路径每条导入边在源文件中的位置。下面的命令分析当前目录，并把同一份报告写到 Markdown 文件：
+`cycles` 扫描指定工作区的 Python 模块依赖，并按循环组报告结果。每组包含成员模块及其源文件、单条代表闭环路径，以及该路径每条导入边在源文件中的位置。下面先创建三个互相导入的 Python 模块，再通过公开 CLI 分析这个临时项目，并把报告写到 Markdown 文件：
 
-```console
+```bash
+PROJECT_DIR="$(mktemp -d)"
+mkdir -p "$PROJECT_DIR/src"
+cat > "$PROJECT_DIR/src/alpha.py" <<'PY'
+import beta
+import gamma
+PY
+cat > "$PROJECT_DIR/src/beta.py" <<'PY'
+import gamma
+PY
+cat > "$PROJECT_DIR/src/gamma.py" <<'PY'
+import alpha
+PY
+
 agent-architecture cycles \
-  --workspace . --markdown-output reports/dependency-cycles.md
+  --workspace "$PROJECT_DIR" \
+  --markdown-output "$TMPDIR/dependency-cycles.md"
 ```
 
-也可以将 `.` 替换为其他本地项目目录；省略 `--markdown-output` 时只显示终端结果。终端会显示与 Markdown 文件正文相同的报告。假设扫描到 `alpha`、`beta`、`gamma` 三个模块构成的循环组，报告如下：
+上述文件构成 `alpha → beta → gamma → alpha` 的闭环。将 `PROJECT_DIR` 替换为其他本地项目目录也可执行分析；省略 `--markdown-output` 时只显示终端报告，提供该选项时还会将报告写入 `$TMPDIR` 中的 Markdown 文件并打印文件路径。报告正文如下：
 
 ```text
 # 模块循环依赖报告

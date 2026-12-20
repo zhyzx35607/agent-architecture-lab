@@ -8,7 +8,7 @@ import sys
 from agent_architecture_lab.module_map import (
     analyze_change_impact,
     analyze_modules,
-    find_dependency_cycle_groups,
+    export_dependency_cycle_markdown,
     find_dependency_path,
     rank_coupling_hotspots,
 )
@@ -51,42 +51,6 @@ def _positive_int(value):
     if parsed < 1:
         raise argparse.ArgumentTypeError("必须是正整数")
     return parsed
-
-
-def _dependency_cycle_report(module_map):
-    module_paths = {node["id"]: node["path"] for node in module_map["nodes"]}
-    edge_lines = {}
-    for edge in module_map["edges"]:
-        pair = (edge["source"], edge["target"])
-        if pair not in edge_lines or edge["line"] < edge_lines[pair]:
-            edge_lines[pair] = edge["line"]
-
-    cycle_groups = find_dependency_cycle_groups(module_map)
-    lines = [
-        "# 模块循环依赖报告",
-        "",
-        f"- 循环组数：{len(cycle_groups)}",
-        "",
-    ]
-    if not cycle_groups:
-        lines.append("未发现循环依赖。")
-        return "\n".join(lines) + "\n"
-
-    for index, group in enumerate(cycle_groups, start=1):
-        lines.extend((f"## 循环组 {index}", "", "成员模块："))
-        for module_id in group["modules"]:
-            lines.append(f"- {module_id}（{module_paths[module_id]}）")
-
-        closed_path = group["path"]
-        lines.extend(("", f"代表闭环路径：{' -> '.join(closed_path)}", "", "闭环导入位置："))
-        for source, target in zip(closed_path, closed_path[1:]):
-            lines.append(
-                f"- {module_paths[source]}:{edge_lines[(source, target)]}："
-                f"{source} -> {target}"
-            )
-        lines.append("")
-
-    return "\n".join(lines).rstrip() + "\n"
 
 
 def main(argv=None):
@@ -282,7 +246,7 @@ def main(argv=None):
                 raise ValueError(
                     f"工作区必须是存在的普通目录（不接受符号链接）：{args.workspace}"
                 )
-            report = _dependency_cycle_report(analyze_modules(args.workspace))
+            report = export_dependency_cycle_markdown(analyze_modules(args.workspace))
             sys.stdout.write(report)
             if args.markdown_output:
                 args.markdown_output.parent.mkdir(parents=True, exist_ok=True)

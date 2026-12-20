@@ -4,6 +4,7 @@ from tempfile import TemporaryDirectory
 
 from agent_architecture_lab.module_map import (
     analyze_modules,
+    export_dependency_cycle_markdown,
     find_dependency_cycle_groups,
     find_dependency_cycles,
     find_dependency_path,
@@ -156,6 +157,41 @@ class ModuleMapTests(unittest.TestCase):
         }
 
         self.assertEqual(find_dependency_cycle_groups(module_map), [])
+
+    def test_cycle_report_preserves_simple_cycles_and_resolves_source_locations(self):
+        with TemporaryDirectory() as temporary:
+            project = Path(temporary)
+            source = project / "src"
+            source.mkdir()
+            for filename, content in {
+                "alpha.py": "import beta\nimport gamma\nimport beta\n",
+                "beta.py": "import gamma\n",
+                "gamma.py": "import alpha\n",
+            }.items():
+                (source / filename).write_text(content, encoding="utf-8")
+            module_map = analyze_modules(project)
+
+            self.assertEqual(find_dependency_cycles(module_map), [
+                {"modules": ["alpha", "beta", "gamma"],
+                 "path": ["alpha", "beta", "gamma", "alpha"]},
+                {"modules": ["alpha", "gamma"], "path": ["alpha", "gamma", "alpha"]},
+            ])
+            report = export_dependency_cycle_markdown(module_map)
+            self.assertIn("- 循环组数：1\n", report)
+            self.assertIn("代表闭环路径：alpha -> beta -> gamma -> alpha\n", report)
+            for source_id, target_id in [
+                ("alpha", "beta"), ("beta", "gamma"), ("gamma", "alpha"),
+            ]:
+                relative_path = f"src/{source_id}.py"
+                self.assertEqual(
+                    (project / relative_path).read_text(encoding="utf-8").splitlines()[0],
+                    f"import {target_id}",
+                )
+                self.assertIn(f"- {relative_path}:1：{source_id} -> {target_id}\n", report)
+            self.assertEqual(export_dependency_cycle_markdown({
+                "nodes": list(reversed(module_map["nodes"])),
+                "edges": list(reversed(module_map["edges"])),
+            }), report)
 
     def test_find_dependency_cycles_skips_dense_acyclic_regions(self):
         module_ids = [f"module_{index:04d}" for index in range(200)]

@@ -493,6 +493,96 @@ def find_dependency_cycles(module_map: dict) -> list[dict]:
     return cycles
 
 
+def compare_dependency_architectures(before_root: Path, after_root: Path) -> dict:
+    roots = []
+    for label, value in (("基线目录", before_root), ("当前目录", after_root)):
+        root = Path(value)
+        if root.is_symlink() or not root.is_dir():
+            raise ValueError(
+                f"{label}必须是存在的普通目录（不接受符号链接）：{root}"
+            )
+        roots.append(root.absolute())
+    before_path, after_path = roots
+
+    before_graph = analyze_modules(before_path)
+    after_graph = analyze_modules(after_path)
+
+    def dependency_rows(graph):
+        module_paths = {node["id"]: node["path"] for node in graph["nodes"]}
+        return {
+            (edge["source"], edge["target"]): {
+                "source": edge["source"],
+                "target": edge["target"],
+                "source_path": module_paths[edge["source"]],
+                "target_path": module_paths[edge["target"]],
+                "line": edge["line"],
+            }
+            for edge in graph["edges"]
+        }
+
+    before_dependencies = dependency_rows(before_graph)
+    after_dependencies = dependency_rows(after_graph)
+
+    def cycle_rows(graph, dependencies):
+        rows = {}
+        for cycle in find_dependency_cycles(graph):
+            signature = tuple(cycle["path"])
+            edges = []
+            for source, target in zip(cycle["path"], cycle["path"][1:]):
+                dependency = dependencies[(source, target)]
+                edges.append({
+                    "source": source,
+                    "target": target,
+                    "path": dependency["source_path"],
+                    "line": dependency["line"],
+                })
+            rows[signature] = {
+                "modules": cycle["modules"],
+                "path": cycle["path"],
+                "edges": edges,
+            }
+        return rows
+
+    before_cycles = cycle_rows(before_graph, before_dependencies)
+    after_cycles = cycle_rows(after_graph, after_dependencies)
+    added_cycles = [after_cycles[key] for key in sorted(after_cycles.keys() - before_cycles.keys())]
+    removed_cycles = [before_cycles[key] for key in sorted(before_cycles.keys() - after_cycles.keys())]
+
+    def cycle_dependency_keys(cycles):
+        return {
+            (edge["source"], edge["target"])
+            for cycle in cycles
+            for edge in cycle["edges"]
+        }
+
+    added_cycle_dependencies = cycle_dependency_keys(added_cycles)
+    removed_cycle_dependencies = cycle_dependency_keys(removed_cycles)
+    added_dependencies = [
+        after_dependencies[key]
+        for key in sorted(after_dependencies.keys() - before_dependencies.keys())
+        if key not in added_cycle_dependencies
+    ]
+    removed_dependencies = [
+        before_dependencies[key]
+        for key in sorted(before_dependencies.keys() - after_dependencies.keys())
+        if key not in removed_cycle_dependencies
+    ]
+
+    return {
+        "before": str(before_path),
+        "after": str(after_path),
+        "before_root": str(before_path),
+        "after_root": str(after_path),
+        "added_dependencies": added_dependencies,
+        "removed_dependencies": removed_dependencies,
+        "added_cycles": added_cycles,
+        "removed_cycles": removed_cycles,
+        "has_changes": bool(
+            added_dependencies or removed_dependencies or added_cycles or removed_cycles
+        ),
+    }
+
+
 def find_dependency_cycle_groups(module_map: dict) -> list[dict]:
     module_ids = sorted({node["id"] for node in module_map["nodes"]})
     known_modules = set(module_ids)

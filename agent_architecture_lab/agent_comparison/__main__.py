@@ -8,6 +8,7 @@ import sys
 from agent_architecture_lab.module_map import (
     analyze_change_impact,
     analyze_modules,
+    compare_dependency_architectures,
     export_dependency_cycle_markdown,
     find_dependency_path,
     rank_coupling_hotspots,
@@ -51,6 +52,118 @@ def _positive_int(value):
     if parsed < 1:
         raise argparse.ArgumentTypeError("必须是正整数")
     return parsed
+
+
+def _dependency_value(row, key, fallback=None):
+    value = row.get(key) if isinstance(row, dict) else None
+    if value is None and fallback is not None and isinstance(row, dict):
+        value = row.get(fallback)
+    return value
+
+
+def _dependency_label(row, endpoint):
+    value = _dependency_value(row, endpoint)
+    return value if isinstance(value, str) and value else "未知模块"
+
+
+def _dependency_path(row, endpoint):
+    value = _dependency_value(row, f"{endpoint}_path")
+    if isinstance(value, str) and value:
+        return value
+    value = _dependency_value(row, "path")
+    return value if isinstance(value, str) and value else "未知路径"
+
+
+def _dependency_line(row):
+    value = _dependency_value(row, "line")
+    return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else "未知行"
+
+
+def _render_dependency_rows(title, rows):
+    rows = rows if isinstance(rows, list) else []
+    lines = [f"{title}（{len(rows)}）："]
+    if not rows:
+        lines.append("  无。")
+        return lines
+    for row in rows:
+        source = _dependency_label(row, "source")
+        target = _dependency_label(row, "target")
+        source_path = _dependency_path(row, "source")
+        target_path = _dependency_path(row, "target")
+        line = _dependency_line(row)
+        lines.append(
+            f"  - {source}（源相对路径：{source_path}） → {target}"
+            f"（目标相对路径：{target_path}）；导入位置：{source_path}:{line}"
+        )
+    return lines
+
+
+def _cycle_modules(cycle):
+    modules = cycle.get("modules") if isinstance(cycle, dict) else None
+    if isinstance(modules, list):
+        return [str(module) for module in modules]
+    path = cycle.get("path") if isinstance(cycle, dict) else None
+    if isinstance(path, list):
+        return [str(module) for module in path[:-1]]
+    return []
+
+
+def _cycle_path(cycle):
+    path = cycle.get("path") if isinstance(cycle, dict) else None
+    if isinstance(path, list) and path:
+        return [str(module) for module in path]
+    modules = _cycle_modules(cycle)
+    return [*modules, modules[0]] if modules else []
+
+
+def _render_cycle_rows(title, cycles):
+    cycles = cycles if isinstance(cycles, list) else []
+    lines = [f"{title}（{len(cycles)}）："]
+    if not cycles:
+        lines.append("  无。")
+        return lines
+    for index, cycle in enumerate(cycles, start=1):
+        modules = _cycle_modules(cycle)
+        path = _cycle_path(cycle)
+        lines.append(f"  - 循环 {index} 成员模块：{'、'.join(modules) or '未知'}")
+        if path:
+            lines.append(f"    代表闭环路径：{' → '.join(path)}")
+        edges = cycle.get("edges") if isinstance(cycle, dict) else None
+        if isinstance(edges, list) and edges:
+            lines.append("    闭环导入位置：")
+            for edge in edges:
+                source = _dependency_label(edge, "source")
+                target = _dependency_label(edge, "target")
+                edge_path = _dependency_path(edge, "source")
+                line = _dependency_line(edge)
+                lines.append(f"      - {edge_path}:{line}：{source} → {target}")
+    return lines
+
+
+def _render_dependency_diff(result):
+    before = result.get("before") if isinstance(result, dict) else None
+    after = result.get("after") if isinstance(result, dict) else None
+    before_display = result.get("before_root", before) if isinstance(result, dict) else None
+    after_display = result.get("after_root", after) if isinstance(result, dict) else None
+    has_changes = bool(result.get("has_changes")) if isinstance(result, dict) else False
+    lines = [
+        "# 架构依赖变更报告",
+        "",
+        f"- 基线目录：{before_display or '未知'}",
+        f"- 当前目录：{after_display or '未知'}",
+        f"- 变更状态：{'有架构变化' if has_changes else '没有架构变化'}",
+        "",
+    ]
+    lines.extend(_render_dependency_rows("新增依赖", result.get("added_dependencies", [])))
+    lines.append("")
+    lines.extend(_render_dependency_rows("移除依赖", result.get("removed_dependencies", [])))
+    lines.append("")
+    lines.extend(_render_cycle_rows("新增循环依赖", result.get("added_cycles", [])))
+    lines.append("")
+    lines.extend(_render_cycle_rows("已消除循环依赖", result.get("removed_cycles", [])))
+    if not has_changes:
+        lines.extend(("", "没有架构变化。"))
+    return "\n".join(lines).rstrip() + "\n"
 
 
 def main(argv=None):
@@ -112,6 +225,20 @@ def main(argv=None):
                       help="要分析的本地项目目录")
     path.add_argument("--start", required=True, help="起点模块 ID")
     path.add_argument("--end", required=True, help="终点模块 ID")
+    dependency_diff = subparsers.add_parser(
+        "dependency-diff",
+        aliases=["compare-dependencies"],
+        help="比较两个本地项目目录的架构依赖变化",
+    )
+    dependency_diff.add_argument(
+        "--before", type=Path, required=True, help="架构基线目录"
+    )
+    dependency_diff.add_argument(
+        "--after", type=Path, required=True, help="当前架构目录"
+    )
+    dependency_diff.add_argument(
+        "--markdown-output", type=Path, help="将可读的依赖变化报告写入 Markdown 文件"
+    )
     args = parser.parse_args(argv)
     if args.command == "personas":
         print(json.dumps([{key: persona[key] for key in ("name", "description")}
@@ -238,6 +365,28 @@ def main(argv=None):
                 )
         else:
             print(f"依赖路径分析失败：未知状态 {status!r}", file=sys.stderr)
+            return 2
+        return 0
+    if args.command in {"dependency-diff", "compare-dependencies"}:
+        try:
+            for label, root in (("基线目录", args.before), ("当前目录", args.after)):
+                if root.is_symlink() or not root.is_dir():
+                    raise ValueError(
+                        f"{label}必须是存在的普通目录（不接受符号链接）：{root}"
+                    )
+            result = compare_dependency_architectures(args.before, args.after)
+            report = _render_dependency_diff(result)
+            payload = dict(result)
+            # Keep stdout machine-readable while carrying the same Chinese report
+            # that is written to Markdown and making no-change status explicit.
+            payload["report"] = report
+            output = json.dumps(payload, ensure_ascii=False, indent=2, default=str)
+            if args.markdown_output:
+                args.markdown_output.parent.mkdir(parents=True, exist_ok=True)
+                args.markdown_output.write_text(report, encoding="utf-8", newline="\n")
+            sys.stdout.write(output + "\n")
+        except (OSError, ValueError) as exc:
+            print(f"依赖差异分析失败：{exc}", file=sys.stderr)
             return 2
         return 0
     if args.command == "cycles":

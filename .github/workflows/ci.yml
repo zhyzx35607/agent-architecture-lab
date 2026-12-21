@@ -33,6 +33,8 @@ jobs:
         run: python -m ruff check architecture_backend/run_trends.py architecture_backend/run_compare.py architecture_backend/scorecard.py scripts/architecture_run_trends.py scripts/smoke_architecture_run_trends.py scripts/smoke_architecture_trend_csv.py tests/test_architecture_run_trends.py scripts/architecture_run_compare.py scripts/smoke_architecture_run_compare.py tests/test_architecture_run_compare.py scripts/architecture_run_scorecard.py scripts/smoke_architecture_scorecard.py tests/test_architecture_run_scorecard.py scripts/compare_architectures.py scripts/smoke_comparison_ci_recovery.py scripts/smoke_comparison_report_export.py tests/test_architecture_comparison.py scripts/smoke_architecture_metrics_export.py tests/test_architecture_run_metrics_export.py agent_architecture_lab/workflow_canvas/__main__.py agent_architecture_lab/workflow_canvas/graph.py agent_architecture_lab/workflow_canvas/tests/test_graph_cli.py scripts/smoke_architecture_graph.py
       - name: 检查模块依赖图导出代码
         run: python -m ruff check agent_architecture_lab/module_map.py agent_architecture_lab/agent_comparison/core.py agent_architecture_lab/agent_comparison/__main__.py agent_architecture_lab/tests/test_module_map.py agent_architecture_lab/tests/test_mermaid_export.py agent_architecture_lab/tests/test_change_impact.py agent_architecture_lab/tests/test_dependency_diff.py tests/test_mermaid_export_http.py scripts/smoke_mermaid_export.py scripts/smoke_module_dependency_map.py scripts/smoke_dependency_mermaid_export.py scripts/smoke_coupling_hotspots.py scripts/smoke_dependency_cycles.py scripts/smoke_dependency_path.py scripts/smoke_change_impact.py scripts/smoke_architecture_ci_recovery.py scripts/smoke_architecture_change_review.py
+      - name: 检查 Agent 架构 Mermaid 导出代码
+        run: python -m ruff check agent_architecture_lab/architecture_diagram.py agent_architecture_lab/tests/test_architecture_diagram.py scripts/smoke_architecture_mermaid_export.py 02-agent-handoff-runtime/demo.py
       - name: Smoke test offline demo recovery
         run: python scripts/smoke_offline_demos_recovery.py --output-dir "${{ runner.temp }}/offline-demos-recovery"
       - name: Smoke test architecture comparison recovery
@@ -159,6 +161,8 @@ jobs:
         run: python scripts/smoke_module_dependency_map.py
       - name: 验证直接模块依赖 Mermaid 导出命令行
         run: python scripts/smoke_dependency_mermaid_export.py
+      - name: 验证 Agent 架构 Mermaid 导出
+        run: python scripts/smoke_architecture_mermaid_export.py
       - name: 验证真实项目的模块耦合热点排行与 Markdown 导出
         run: python scripts/smoke_coupling_hotspots.py
       - name: 验证真实项目的模块依赖环识别与 Markdown 导出

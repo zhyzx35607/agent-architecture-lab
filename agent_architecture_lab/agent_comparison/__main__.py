@@ -33,6 +33,7 @@ class ChineseHelpFormatter(argparse.HelpFormatter):
 
 class ChineseArgumentParser(argparse.ArgumentParser):
     def __init__(self, *args, **kwargs):
+        self._safe_errors = kwargs.pop("safe_errors", False)
         kwargs.setdefault("add_help", False)
         kwargs.setdefault("formatter_class", ChineseHelpFormatter)
         super().__init__(*args, **kwargs)
@@ -42,6 +43,12 @@ class ChineseArgumentParser(argparse.ArgumentParser):
 
     def format_usage(self):
         return super().format_usage().replace("usage:", "用法：", 1)
+
+    def error(self, message):
+        if self._safe_errors:
+            self.print_usage(sys.stderr)
+            self.exit(2, "架构导出失败：命令行参数无效，请使用 --help 查看用法。\n")
+        super().error(message)
 
 
 def _positive_int(value):
@@ -167,7 +174,11 @@ def _render_dependency_diff(result):
 
 
 def main(argv=None):
-    parser = ChineseArgumentParser(description="运行本地 Agent 比较并导出项目模块关系图")
+    argv = list(sys.argv[1:] if argv is None else argv)
+    parser = ChineseArgumentParser(
+        description="运行本地 Agent 比较并导出项目模块关系图",
+        safe_errors=bool(argv and argv[0] == "export-architecture"),
+    )
     subparsers = parser.add_subparsers(
         dest="command", required=True, parser_class=ChineseArgumentParser
     )
@@ -196,6 +207,18 @@ def main(argv=None):
     export_mermaid_command.add_argument(
         "--output", type=Path,
         help="Mermaid 输出文件（默认输出到 stdout）",
+    )
+    export_architecture_command = subparsers.add_parser(
+        "export-architecture",
+        help="从 JSON 配置导出 Agent 架构图",
+        description="读取显式 JSON 配置并导出包含 Mermaid 架构图的 Markdown。",
+        safe_errors=True,
+    )
+    export_architecture_command.add_argument(
+        "--config", type=Path, required=True, help="Agent 架构 JSON 配置文件",
+    )
+    export_architecture_command.add_argument(
+        "--output", type=Path, help="Markdown 输出文件（默认输出到标准输出）",
     )
     hotspots = subparsers.add_parser("hotspots", help="分析本地项目的模块耦合热点")
     hotspots.add_argument("--workspace", type=Path, default=Path.cwd(),
@@ -243,6 +266,33 @@ def main(argv=None):
     if args.command == "personas":
         print(json.dumps([{key: persona[key] for key in ("name", "description")}
                           for persona in load_personas()], ensure_ascii=False, indent=2))
+        return 0
+    if args.command == "export-architecture":
+        from agent_architecture_lab.architecture_diagram import (
+            load_architecture,
+            render_architecture_markdown,
+        )
+
+        try:
+            markdown = render_architecture_markdown(load_architecture(args.config))
+            if args.output:
+                if args.config.resolve() == args.output.resolve() or (
+                    args.output.exists() and args.config.samefile(args.output)
+                ):
+                    print("架构导出失败：输出文件不能覆盖输入配置。", file=sys.stderr)
+                    return 2
+                args.output.parent.mkdir(parents=True, exist_ok=True)
+                args.output.write_text(markdown, encoding="utf-8", newline="\n")
+                print(f"架构图已导出：{args.output}")
+            else:
+                sys.stdout.write(markdown)
+                print("架构图已导出到标准输出。", file=sys.stderr)
+        except (OSError, ValueError, RuntimeError):
+            print(
+                "架构导出失败：请检查架构 JSON 配置、文件路径及读写权限。",
+                file=sys.stderr,
+            )
+            return 2
         return 0
     if args.command in {"export-mermaid", "mermaid"}:
         try:

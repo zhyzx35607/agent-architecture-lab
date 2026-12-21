@@ -41,6 +41,7 @@ class OfflineDemoRecoverySmokeTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             summary = json.loads((output_directory / "summary.json").read_text(encoding="utf-8"))
             self.assertEqual(summary["status"], "passed")
+            self.assertEqual(summary["exit_code"], result.returncode)
             self.assertEqual(len(summary["results"]), 8)
             for demo in summary["results"]:
                 self.assertEqual(demo["status"], "passed", demo)
@@ -143,6 +144,7 @@ class OfflineDemoRecoverySmokeTests(unittest.TestCase):
             self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
             summary = json.loads((output_directory / "summary.json").read_text(encoding="utf-8"))
             self.assertEqual(summary["status"], "failed")
+            self.assertEqual(summary["exit_code"], result.returncode)
             self.assertTrue(all(demo["status"] == "failed" for demo in summary["results"]))
             self.assertIn("Offline demos passed: 0/8", result.stdout)
 

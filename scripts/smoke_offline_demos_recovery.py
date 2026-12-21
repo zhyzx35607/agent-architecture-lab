@@ -183,8 +183,10 @@ def run_demos(output_directory, timeout):
             print(f"FAIL {architecture} - {result['error']}", flush=True)
 
     passed = sum(result["status"] == "passed" for result in results)
+    exit_code = 0 if passed == len(ARCHITECTURES) else 1
     summary = {
         "status": "passed" if passed == len(ARCHITECTURES) else "failed",
+        "exit_code": exit_code,
         "python": sys.executable,
         "platform": platform.system(),
         "python_version": platform.python_version(),
@@ -195,7 +197,7 @@ def run_demos(output_directory, timeout):
     )
     print(f"Offline demos passed: {passed}/{len(ARCHITECTURES)}")
     print(f"Artifacts saved to {output_directory}")
-    return 0 if summary["status"] == "passed" else 1
+    return summary["exit_code"]
 
 
 def main(argv=None):

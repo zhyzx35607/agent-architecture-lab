@@ -51,6 +51,8 @@ winget install --id Git.Git -e
 winget install --id Python.Python.3.12 -e
 ```
 
+如果系统没有 `winget`，可从 [Git for Windows](https://git-scm.com/download/win) 和 [Python Windows 下载页](https://www.python.org/downloads/windows/) 获取官方安装程序。安装 Python 3.12 时确保包含 Python Launcher（`py`）；安装完成后重新打开 PowerShell。
+
 安装完成后关闭并重新打开 PowerShell，让 PATH 更新，再检查版本：
 
 ```powershell
@@ -95,7 +97,7 @@ py -3.12 scripts/smoke_architecture_windows_recovery.py
 py -3.12 scripts/smoke_architecture_windows_recovery.py --output-dir (Join-Path $env:TEMP "architecture-windows-recovery")
 ```
 
-成功时显示 `Offline demos passed: 8/8`，退出码为 `0`。每个原型保留 `stdout.txt`、`stderr.txt` 和 `trace.json`，汇总 `summary.json` 还记录 `platform`、`python_version` 和 `python`。未指定 `--output-dir` 时，产物保留在系统临时目录，实际路径见 `Artifacts saved to`。
+成功时显示 `Offline demos passed: 8/8`，退出码为 `0`。每个原型保留 `stdout.txt`、`stderr.txt` 和 `trace.json`，汇总 `summary.json` 还记录 `platform`、`python_version`、`python` 和本次总 `exit_code`（成功为 `0`，任一演示失败为 `1`）。未指定 `--output-dir` 时，产物保留在系统临时目录，实际路径见 `Artifacts saved to`。
 
 验证记录（2026-12-21）：GitHub Actions [运行 #230](https://github.com/zhyzx35607/agent-architecture-lab/actions/runs/50703121057) 对提交 `6784b046207a8b605c945f6c714c8cd27abf403b` 显示成功，Ubuntu 与 Windows / Python 3.12 两个矩阵任务均完成，并生成 `offline-demos-recovery-windows-latest-python-3.12` 产物。Windows 矩阵中的 `python -m pytest -q` 会通过 `tests/test_smoke_architecture_windows_recovery.py` 以 `py -3.12 scripts/smoke_architecture_windows_recovery.py` 启动真实演示并核对输出、摘要和轨迹；工作流另行直接运行 `scripts/smoke_offline_demos_recovery.py`。该提交的 Windows 验证结论来自测试调用链与 CI 成功状态；尚未读取远端日志及产物内容，不能将其描述为已取得 Windows 原始输出，也不代表已找到或重现历史失败。
 

@@ -85,6 +85,7 @@ class ArchitectureWindowsRecoverySmokeTests(unittest.TestCase):
                 output_directory = Path(artifact_paths[0])
             summary = json.loads((output_directory / "summary.json").read_text(encoding="utf-8"))
             self.assertEqual(summary["status"], "passed")
+            self.assertEqual(summary["exit_code"], result.returncode)
             self.assertEqual(summary["platform"], platform.system())
             if os.name == "nt":
                 self.assertTrue(summary["python_version"].startswith("3.12."), summary)

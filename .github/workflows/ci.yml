@@ -34,7 +34,7 @@ jobs:
       - name: 检查模块依赖图导出代码
         run: python -m ruff check agent_architecture_lab/module_map.py agent_architecture_lab/agent_comparison/core.py agent_architecture_lab/agent_comparison/__main__.py agent_architecture_lab/tests/test_module_map.py agent_architecture_lab/tests/test_mermaid_export.py agent_architecture_lab/tests/test_change_impact.py agent_architecture_lab/tests/test_dependency_diff.py tests/test_mermaid_export_http.py scripts/smoke_mermaid_export.py scripts/smoke_module_dependency_map.py scripts/smoke_dependency_mermaid_export.py scripts/smoke_coupling_hotspots.py scripts/smoke_dependency_cycles.py scripts/smoke_dependency_path.py scripts/smoke_change_impact.py scripts/smoke_architecture_ci_recovery.py scripts/smoke_architecture_change_review.py
       - name: 检查 Agent 架构 Mermaid 导出代码
-        run: python -m ruff check agent_architecture_lab/architecture_diagram.py agent_architecture_lab/architecture_compare.py agent_architecture_lab/tests/test_architecture_diagram.py agent_architecture_lab/tests/test_architecture_compare.py agent_architecture_lab/tests/test_offline_architecture_html.py scripts/smoke_architecture_mermaid_export.py scripts/smoke_architecture_config_compare.py scripts/smoke_architecture_offline_map.py 02-agent-handoff-runtime/demo.py
+        run: python -m ruff check agent_architecture_lab/architecture_diagram.py agent_architecture_lab/architecture_compare.py agent_architecture_lab/tests/test_architecture_diagram.py agent_architecture_lab/tests/test_architecture_compare.py agent_architecture_lab/tests/test_offline_architecture_html.py scripts/smoke_architecture_mermaid_export.py scripts/smoke_architecture_config_compare.py scripts/smoke_architecture_offline_map.py scripts/smoke_architecture_offline_search.py 02-agent-handoff-runtime/demo.py
       - name: Smoke test offline demo recovery
         run: python scripts/smoke_offline_demos_recovery.py --output-dir "${{ runner.temp }}/offline-demos-recovery"
       - name: Smoke test architecture comparison recovery
@@ -103,6 +103,10 @@ jobs:
         run: python -m pip install -e .
       - name: 验证离线架构交互地图
         run: python scripts/smoke_architecture_offline_map.py --output-dir "${{ runner.temp }}/architecture-offline-map"
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/playwright-browsers
+      - name: 验证离线架构角色搜索
+        run: python scripts/smoke_architecture_offline_search.py --output-dir "${{ runner.temp }}/architecture-offline-search"
         env:
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/playwright-browsers
       - name: Smoke test architecture comparison in Workflow Studio
@@ -223,6 +227,16 @@ jobs:
             ${{ runner.temp }}/architecture-offline-map/*.html
             ${{ runner.temp }}/architecture-offline-map/*.png
             ${{ runner.temp }}/architecture-offline-map/*.json
+          if-no-files-found: ignore
+      - name: 上传离线架构搜索烟测证据
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: architecture-offline-search-${{ matrix.os }}-python-${{ matrix.python-version }}
+          path: |
+            ${{ runner.temp }}/architecture-offline-search/*.html
+            ${{ runner.temp }}/architecture-offline-search/*.png
+            ${{ runner.temp }}/architecture-offline-search/*.json
           if-no-files-found: ignore
       - name: 上传两版项目依赖变更冒烟报告
         if: always()

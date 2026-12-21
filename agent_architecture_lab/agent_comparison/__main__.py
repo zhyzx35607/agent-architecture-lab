@@ -13,6 +13,11 @@ from agent_architecture_lab.module_map import (
     find_dependency_path,
     rank_coupling_hotspots,
 )
+from agent_architecture_lab.architecture_handoff import (
+    find_handoff_path,
+    render_handoff_markdown,
+    render_handoff_mermaid,
+)
 
 from .core import export_mermaid, load_personas, run_comparison, write_report
 
@@ -177,6 +182,72 @@ def _render_dependency_diff(result):
     return "\n".join(lines).rstrip() + "\n"
 
 
+def _handoff_status_text(status):
+    return {
+        "found": "已找到",
+        "same": "入口与目标相同",
+        "missing_source": "入口角色不存在",
+        "missing_target": "目标角色不存在",
+        "unreachable": "不可达",
+    }.get(status, "未知状态")
+
+
+def _render_handoff_terminal(agents, source, target, result):
+    status = result["status"]
+    lines = [
+        "Agent 交接路径查询",
+        "路径方向：仅沿配置中 can_handoff_to 显式声明的单向交接关系",
+        f"入口角色：{source}",
+        f"目标角色：{target}",
+        f"查询结果：{_handoff_status_text(status)}",
+    ]
+    path = result["path"]
+    if path:
+        by_name = {agent["name"]: agent for agent in agents}
+        lines.append(f"展示路径：{' → '.join(path)}")
+        lines.append("角色与职责：")
+        for index, name in enumerate(path, start=1):
+            lines.append(f"  {index}. {name}：{by_name[name]['role']}")
+        if len(path) > 1:
+            lines.append("交接关系：")
+            for source, target in zip(path, path[1:]):
+                lines.append(f"  - {source} → {target}")
+        if result["shortest_paths"] > 1:
+            lines.append(
+                f"说明：共有 {result['shortest_paths']} 条等长最短路径；"
+                "仅展示其中一条。"
+            )
+    else:
+        if status == "missing_source":
+            lines.append(f"结果：找不到入口角色“{source}”，请检查配置中的 name。")
+        elif status == "missing_target":
+            lines.append(f"结果：找不到目标角色“{target}”，请检查配置中的 name。")
+        else:
+            lines.append(f"结果：不存在从“{source}”到“{target}”的显式交接路径。")
+        lines.append("说明：不会根据职责文字或运行时行为猜测交接关系。")
+    return "\n".join(lines) + "\n"
+
+
+def _path_aliases(source, candidate):
+    """Return whether two path names identify the same file or link target."""
+    try:
+        if source.resolve() == candidate.resolve():
+            return True
+        return candidate.exists() and source.samefile(candidate)
+    except (OSError, RuntimeError):
+        return False
+
+
+def _validate_handoff_outputs(config, outputs):
+    """Reject any output aliases before creating directories or writing files."""
+    paths = [output for output in outputs if output is not None]
+    if any(_path_aliases(config, output) for output in paths):
+        raise ValueError("handoff output aliases architecture config")
+    for index, output in enumerate(paths):
+        if any(_path_aliases(output, other) for other in paths[index + 1:]):
+            raise ValueError("handoff outputs alias each other")
+
+
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     parser = ChineseArgumentParser(
@@ -228,6 +299,40 @@ def main(argv=None):
     )
     export_architecture_command.add_argument(
         "--output", type=Path, help="Markdown 输出文件（默认输出到标准输出）",
+    )
+    handoff_path_command = subparsers.add_parser(
+        "handoff-path",
+        aliases=["architecture-path", "handoff"],
+        help="查询两个 Agent 角色之间的最短显式交接路径",
+        description=(
+            "沿架构 JSON 中 can_handoff_to 显式声明的单向关系查询最短交接路径，"
+            "并可导出只包含该路径的中文 Markdown 和 Mermaid 流程图。"
+        ),
+        safe_errors=True,
+        safe_error_label="交接路径查询失败",
+    )
+    handoff_path_command.add_argument(
+        "--config", type=Path, required=True, help="Agent 架构 JSON 配置文件"
+    )
+    handoff_path_command.add_argument(
+        "--entry-role", "--from-role", "--start-role",
+        "--from", "--start", "--entry", "--source", "--source-role",
+        dest="source", required=True,
+        help="入口角色名称（对应配置中的 name）",
+    )
+    handoff_path_command.add_argument(
+        "--target-role", "--to-role", "--end-role",
+        "--to", "--end", "--target", dest="target", required=True,
+        help="目标角色名称（对应配置中的 name）",
+    )
+    handoff_path_command.add_argument(
+        "--output", "--markdown-output", "--markdown",
+        dest="markdown_output", type=Path,
+        help="导出只包含该交接路径的中文 Markdown 文件",
+    )
+    handoff_path_command.add_argument(
+        "--mermaid-output", "--diagram-output", dest="mermaid_output", type=Path,
+        help="导出只包含该交接路径的 Mermaid 流程图文件",
     )
     compare_architecture_command = subparsers.add_parser(
         "compare-architecture",
@@ -316,6 +421,44 @@ def main(argv=None):
         except (OSError, ValueError, RuntimeError):
             print(
                 "架构导出失败：请检查架构 JSON 配置、文件路径及读写权限。",
+                file=sys.stderr,
+            )
+            return 2
+        return 0
+    if args.command in {"handoff-path", "architecture-path", "handoff"}:
+        from agent_architecture_lab.architecture_diagram import load_architecture
+
+        try:
+            agents = load_architecture(args.config)
+            result = find_handoff_path(agents, args.source, args.target)
+            terminal = _render_handoff_terminal(
+                agents, args.source, args.target, result
+            )
+            markdown = render_handoff_markdown(
+                agents, args.source, args.target, result
+            )
+            mermaid = render_handoff_mermaid(agents, result)
+            _validate_handoff_outputs(
+                args.config, (args.markdown_output, args.mermaid_output)
+            )
+            if args.markdown_output:
+                args.markdown_output.parent.mkdir(parents=True, exist_ok=True)
+                args.markdown_output.write_text(
+                    markdown, encoding="utf-8", newline="\n"
+                )
+            if args.mermaid_output:
+                args.mermaid_output.parent.mkdir(parents=True, exist_ok=True)
+                args.mermaid_output.write_text(
+                    mermaid, encoding="utf-8", newline="\n"
+                )
+            sys.stdout.write(terminal)
+            if args.markdown_output:
+                print(f"Markdown 报告：{args.markdown_output}")
+            if args.mermaid_output:
+                print(f"Mermaid 流程图：{args.mermaid_output}")
+        except (OSError, ValueError, RuntimeError):
+            print(
+                "交接路径查询失败：请检查架构 JSON 配置、角色名称及输出路径。",
                 file=sys.stderr,
             )
             return 2

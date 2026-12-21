@@ -207,6 +207,33 @@ class ArchitectureCompareTests(unittest.TestCase):
             with self.subTest(value=value):
                 self.assertNotIn(value, terminal)
 
+    def test_renderers_remove_non_printable_control_characters(self):
+        before_agents = [
+            {
+                "name": "shared\x1b[31magent",
+                "role": "old\x00 role",
+                "can_handoff_to": ["target\x07agent"],
+            },
+            {"name": "target\x07agent", "role": "old role"},
+        ]
+        after_agents = [
+            {
+                "name": "shared\x1b[31magent",
+                "role": "new\x00 role",
+                "can_handoff_to": [],
+            },
+            {"name": "target\x07agent", "role": "new role"},
+        ]
+
+        result = compare_architectures(before_agents, after_agents)
+        terminal = render_architecture_comparison_terminal(result)
+        markdown = render_architecture_comparison_markdown(result)
+
+        for control in ("\x1b", "\x00", "\x07"):
+            with self.subTest(control=repr(control)):
+                self.assertNotIn(control, terminal)
+                self.assertNotIn(control, markdown)
+
     def test_markdown_escapes_html_backslashes_and_pipes_in_every_category(self):
         name_suffix = "<reviewer>\\|名称\n续行"
         before_role = "基线<role>\\|职责 & *文字* [link](target) `code`"

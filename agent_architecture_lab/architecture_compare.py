@@ -71,7 +71,8 @@ def compare_architecture_configs(before_path: str | Path, after_path: str | Path
 
 
 def _display_text(value: str) -> str:
-    return " ".join(value.splitlines())
+    flattened = " ".join(value.splitlines())
+    return "".join(character for character in flattened if character.isprintable())
 
 
 def _render_agent_rows(title: str, agents: list[dict]) -> list[str]:

@@ -24,6 +24,7 @@
 | [08 事件驱动协作总线](08-event-driven-swarm-bus/) | 异步订阅、租约与因果追踪 | 背压、租约过期与循环限制 |
 | [Workflow Studio](workflow_studio/) | 本地可视化编辑与运行 | 项目文件工作流、连线画布、历史输入完整重跑与结果对比、失败步骤重试、运行记录星标与备注、人工编辑与确认、模型用量与费用估算、架构决策记录与 Markdown 评审清单 |
 | [Agent 角色交接图](#导出-agent-角色交接图) | 从显式 JSON 配置导出 Mermaid Markdown | 显示角色、单向交接与孤立节点，不从角色描述猜测关系 |
+| [离线交互式 Agent 架构图](#导出离线交互式-agent-架构图) | 导出可本地打开的独立 HTML | 展示分支、循环和孤立角色，不依赖网络 |
 | [Python 模块依赖环分析](#检查模块依赖环路) | 通过正式 CLI 按循环组分析模块依赖环 | 显示组成员、代表闭环路径及导入源文件行号，并导出 Markdown 报告 |
 | [Python 模块依赖路径查询](#查询模块依赖路径) | 通过正式 CLI 查询两个本地模块间的依赖路径 | 区分直接与间接依赖，报告稳定选择的最短路径及等长最短路径数量 |
 | [Python 架构变更影响分析](#分析架构变更影响) | 通过正式 CLI 比较基线与当前工作区的模块依赖变化 | 显示直接变更模块、受影响下游模块及依赖路径；无代码变更时成功退出 |
@@ -109,6 +110,22 @@ Get-Content -Raw -Encoding utf8 "$architectureTmp\architecture.md"
 导出仅取 `name`、`role` 和 `can_handoff_to`，不会将其他凭据、消息或环境字段写入生成文档。
 
 这里的 `export-architecture` 绘制显式 Agent 角色与交接关系，与[扫描 Python 模块导入关系](#导出-python-模块关系图为-mermaid)的 `export-mermaid` / `mermaid` 命令不同。
+
+### 导出离线交互式 Agent 架构图
+
+[脱敏 JSON 样例](examples/offline_architecture/architecture.json)包含简体中文角色，展示调度助手向两个角色分支、执行与复核之间的循环，以及不连接其他角色的归档助手。归档助手故意省略 `role`，页面会明确提示未提供职责说明，不根据名称或交接关系补写职责。图中的连线只来自 `can_handoff_to` 显式声明；角色说明文字不会生成交接关系。当前配置没有边级交接说明字段，因此页面也不虚构交接说明。样例仅含演示数据，请勿写入密钥或其他敏感信息。
+
+在仓库根目录、已安装 `agent-architecture` 命令的环境中执行：
+
+```bash
+agent-architecture export-architecture --format html \
+  --config examples/offline_architecture/architecture.json \
+  --output examples/offline_architecture/architecture.html
+```
+
+导出后可断开网络，使用文件管理器打开 `examples/offline_architecture/architecture.html`，或在 Ubuntu 终端运行 `xdg-open examples/offline_architecture/architecture.html`。HTML 文件自包含，浏览器通过本地 `file://` 地址打开即可查看和交互；不需要启动服务或加载在线资源。
+
+单击角色节点，或按 `Tab` 聚焦节点后按 `Enter` / 空格键，即可查看职责及直接上游、直接下游，并突出显示与该角色相连的显式交接边。再次选择同一节点，或使用“清除选择”按钮，可恢复未选择状态。
 
 ### 查询 Agent 角色交接路径
 
@@ -258,6 +275,7 @@ python -m workflow_studio serve --directory "C:\path\to\my-project"
 | --- | --- | --- |
 | 八个架构原型 | [离线快速体验](#运行八个离线原型) | 各原型的输出、事件轨迹和汇总结果 |
 | 导出 Agent 角色交接图 | [复制即跑](#导出-agent-角色交接图)、[JSON 配置](examples/architecture_diagram/architecture.json)、[生成的 Markdown](examples/architecture_diagram/architecture.md) | 四个角色、两条显式单向交接边和一个孤立节点 |
+| 离线交互式 Agent 架构图 | [导出命令与离线打开步骤](#导出离线交互式-agent-架构图)、[JSON 配置](examples/offline_architecture/architecture.json) | 分支、循环、孤立角色和简体中文标签 |
 | 查询 Agent 角色交接路径 | [复制即跑](#查询-agent-角色交接路径)、[JSON 配置](examples/handoff_path/architecture.json)、[示例说明](examples/handoff_path/README.md) | 稳定展示一条最短路径、报告等长路径数量，并区分不可达方向 |
 | 比较 Agent 架构配置 | [比较命令](#比较-agent-架构配置)、[基线 JSON](examples/architecture_compare/baseline.json)、[当前 JSON](examples/architecture_compare/current.json)、[预期报告](examples/architecture_compare/expected-report.md) | 分类列出角色与显式单向交接的配置差异 |
 | 并排比较架构方案 | [浏览器比较页](#并排比较架构方案) | 浏览器中查看两个方案的组件、控制流程、记忆机制和工具能力 |

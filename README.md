@@ -23,6 +23,7 @@
 | [07 分层记忆](07-hierarchical-memory-agent/) | 工作、情景、语义与程序记忆 | 租户隔离检索与事实校验 |
 | [08 事件驱动协作总线](08-event-driven-swarm-bus/) | 异步订阅、租约与因果追踪 | 背压、租约过期与循环限制 |
 | [Workflow Studio](workflow_studio/) | 本地可视化编辑与运行 | 项目文件工作流、连线画布、历史输入完整重跑与结果对比、失败步骤重试、运行记录星标与备注、人工编辑与确认、模型用量与费用估算、架构决策记录与 Markdown 评审清单 |
+| [Agent 角色交接图](#导出-agent-角色交接图) | 从显式 JSON 配置导出 Mermaid Markdown | 显示角色、单向交接与孤立节点，不从角色描述猜测关系 |
 | [Python 模块依赖环分析](#检查模块依赖环路) | 通过正式 CLI 按循环组分析模块依赖环 | 显示组成员、代表闭环路径及导入源文件行号，并导出 Markdown 报告 |
 | [Python 模块依赖路径查询](#查询模块依赖路径) | 通过正式 CLI 查询两个本地模块间的依赖路径 | 区分直接与间接依赖，报告稳定选择的最短路径及等长最短路径数量 |
 | [Python 架构变更影响分析](#分析架构变更影响) | 通过正式 CLI 比较基线与当前工作区的模块依赖变化 | 显示直接变更模块、受影响下游模块及依赖路径；无代码变更时成功退出 |
@@ -64,6 +65,50 @@ py -3.12 --version
 git clone https://github.com/zhyzx35607/agent-architecture-lab.git
 cd agent-architecture-lab
 ```
+
+### 导出 Agent 角色交接图
+
+在仓库根目录执行以下命令：先在系统临时目录创建全新虚拟环境，再通过 `pip install .` 安装正式命令行入口。导出功能只使用 Python 标准库，没有运行时第三方依赖，不需要模型密钥、网络请求或启动服务；首次安装时，pip 可能需要访问包源以准备构建工具。
+
+Ubuntu：
+
+```bash
+ARCHITECTURE_TMP="$(mktemp -d "${TMPDIR:-/tmp}/agent-architecture-export.XXXXXX")"
+python3.12 -m venv "$ARCHITECTURE_TMP/venv"
+"$ARCHITECTURE_TMP/venv/bin/python" -m pip install .
+"$ARCHITECTURE_TMP/venv/bin/agent-architecture" export-architecture \
+  --config examples/architecture_diagram/architecture.json \
+  --output "$ARCHITECTURE_TMP/architecture.md"
+printf 'Markdown 文件：%s\n' "$ARCHITECTURE_TMP/architecture.md"
+cat "$ARCHITECTURE_TMP/architecture.md"
+```
+
+Windows PowerShell：
+
+```powershell
+$architectureTmp = Join-Path ([System.IO.Path]::GetTempPath()) ("agent-architecture-export-" + [guid]::NewGuid().ToString("N"))
+py -3.12 -m venv "$architectureTmp\venv"
+& "$architectureTmp\venv\Scripts\python.exe" -m pip install .
+& "$architectureTmp\venv\Scripts\agent-architecture.exe" export-architecture --config .\examples\architecture_diagram\architecture.json --output "$architectureTmp\architecture.md"
+Write-Output "Markdown 文件：$architectureTmp\architecture.md"
+Get-Content -Raw -Encoding utf8 "$architectureTmp\architecture.md"
+```
+
+命令退出码为 `0` 时，输出是一份带有 `mermaid` 代码围栏的完整 Markdown。用编辑器打开终端显示的 `architecture.md`，或将文件的完整内容（包括代码围栏）复制到支持 Mermaid 的 Markdown 预览中，即可查看有向图；仅支持普通 Markdown 的预览会显示源码而不是图形。也可先查看仓库中已生成的[示例图](examples/architecture_diagram/architecture.md)。上述命令不需要激活虚拟环境，也不修改系统 Python。
+
+[示例配置](examples/architecture_diagram/architecture.json)包含四个角色，只有“规划助手 → 执行助手”和“执行助手 → 复核助手”两条边，“归档助手”为孤立节点。每个 Agent 使用 `name` 表示名称、`role` 表示角色说明，`can_handoff_to` 列出允许交接的目标名称；箭头从当前 Agent 指向列表中的目标，空列表表示不发起交接。角色说明中故意提到了其他角色，但这些文字不会生成额外边。配置仅含演示数据，请勿写入密钥或其他敏感信息。
+
+真实离线原型 `02-agent-handoff-runtime/demo.py` 与导出功能共用[运行时配置](02-agent-handoff-runtime/architecture.json)。Ubuntu 可继续使用刚才安装的命令导出该原型：
+
+```bash
+"$ARCHITECTURE_TMP/venv/bin/agent-architecture" export-architecture \
+  --config 02-agent-handoff-runtime/architecture.json \
+  --output "$ARCHITECTURE_TMP/handoff-architecture.md"
+```
+
+导出仅取 `name`、`role` 和 `can_handoff_to`，不会将其他凭据、消息或环境字段写入生成文档。
+
+这里的 `export-architecture` 绘制显式 Agent 角色与交接关系，与[扫描 Python 模块导入关系](#导出-python-模块关系图为-mermaid)的 `export-mermaid` / `mermaid` 命令不同。
 
 ### 运行八个离线原型
 
@@ -140,6 +185,7 @@ python -m workflow_studio serve --directory "C:\path\to\my-project"
 | 示例 | 入口 | 预期结果 |
 | --- | --- | --- |
 | 八个架构原型 | [离线快速体验](#运行八个离线原型) | 各原型的输出、事件轨迹和汇总结果 |
+| 导出 Agent 角色交接图 | [复制即跑](#导出-agent-角色交接图)、[JSON 配置](examples/architecture_diagram/architecture.json)、[生成的 Markdown](examples/architecture_diagram/architecture.md) | 四个角色、两条显式单向交接边和一个孤立节点 |
 | 并排比较架构方案 | [浏览器比较页](#并排比较架构方案) | 浏览器中查看两个方案的组件、控制流程、记忆机制和工具能力 |
 | 同一任务比较两种架构 | [文件整理示例](#同一任务比较两种架构) | 两套真实架构的整理产物、正确性与调用统计 |
 | 查看架构运行趋势 | [运行历史趋势](#运行历史趋势) | 汇总历史比较中的完成率、正确率和运行指标 |

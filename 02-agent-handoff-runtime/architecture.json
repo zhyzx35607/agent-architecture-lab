@@ -1,0 +1,13 @@
+{
+  "agents": [
+    {
+      "name": "planner",
+      "role": "planner",
+      "can_handoff_to": ["reviewer"]
+    },
+    {
+      "name": "reviewer",
+      "role": "reviewer"
+    }
+  ]
+}

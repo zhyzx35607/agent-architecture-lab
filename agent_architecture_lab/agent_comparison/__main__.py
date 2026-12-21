@@ -34,6 +34,7 @@ class ChineseHelpFormatter(argparse.HelpFormatter):
 class ChineseArgumentParser(argparse.ArgumentParser):
     def __init__(self, *args, **kwargs):
         self._safe_errors = kwargs.pop("safe_errors", False)
+        self._safe_error_label = kwargs.pop("safe_error_label", "架构导出失败")
         kwargs.setdefault("add_help", False)
         kwargs.setdefault("formatter_class", ChineseHelpFormatter)
         super().__init__(*args, **kwargs)
@@ -47,7 +48,10 @@ class ChineseArgumentParser(argparse.ArgumentParser):
     def error(self, message):
         if self._safe_errors:
             self.print_usage(sys.stderr)
-            self.exit(2, "架构导出失败：命令行参数无效，请使用 --help 查看用法。\n")
+            self.exit(
+                2,
+                f"{self._safe_error_label}：命令行参数无效，请使用 --help 查看用法。\n",
+            )
         super().error(message)
 
 
@@ -177,7 +181,12 @@ def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     parser = ChineseArgumentParser(
         description="运行本地 Agent 比较并导出项目模块关系图",
-        safe_errors=bool(argv and argv[0] == "export-architecture"),
+        safe_errors=bool(argv and argv[0] in {"export-architecture", "compare-architecture"}),
+        safe_error_label=(
+            "架构比较失败"
+            if argv and argv[0] == "compare-architecture"
+            else "架构导出失败"
+        ),
     )
     subparsers = parser.add_subparsers(
         dest="command", required=True, parser_class=ChineseArgumentParser
@@ -219,6 +228,23 @@ def main(argv=None):
     )
     export_architecture_command.add_argument(
         "--output", type=Path, help="Markdown 输出文件（默认输出到标准输出）",
+    )
+    compare_architecture_command = subparsers.add_parser(
+        "compare-architecture",
+        help="比较两个 Agent 架构 JSON 配置",
+        description="离线比较 Agent 名称、角色职责和显式单向交接关系。",
+        safe_errors=True,
+        safe_error_label="架构比较失败",
+    )
+    compare_architecture_command.add_argument(
+        "--before", type=Path, required=True, help="架构基线 JSON 配置文件",
+    )
+    compare_architecture_command.add_argument(
+        "--after", type=Path, required=True, help="当前架构 JSON 配置文件",
+    )
+    compare_architecture_command.add_argument(
+        "--markdown-output", type=Path,
+        help="将完整的中文差异报告写入 Markdown 文件",
     )
     hotspots = subparsers.add_parser("hotspots", help="分析本地项目的模块耦合热点")
     hotspots.add_argument("--workspace", type=Path, default=Path.cwd(),
@@ -290,6 +316,44 @@ def main(argv=None):
         except (OSError, ValueError, RuntimeError):
             print(
                 "架构导出失败：请检查架构 JSON 配置、文件路径及读写权限。",
+                file=sys.stderr,
+            )
+            return 2
+        return 0
+    if args.command == "compare-architecture":
+        from agent_architecture_lab.architecture_compare import (
+            compare_architecture_configs,
+            render_architecture_comparison_markdown,
+            render_architecture_comparison_terminal,
+        )
+
+        try:
+            report = compare_architecture_configs(args.before, args.after)
+            terminal = render_architecture_comparison_terminal(report)
+            if args.markdown_output:
+                output = args.markdown_output
+                if any(
+                    source.resolve() == output.resolve()
+                    or (output.exists() and source.samefile(output))
+                    for source in (args.before, args.after)
+                ):
+                    print(
+                        "架构比较失败：Markdown 输出文件不能覆盖输入配置。",
+                        file=sys.stderr,
+                    )
+                    return 2
+                output.parent.mkdir(parents=True, exist_ok=True)
+                output.write_text(
+                    render_architecture_comparison_markdown(report),
+                    encoding="utf-8",
+                    newline="\n",
+                )
+            sys.stdout.write(terminal)
+            if args.markdown_output:
+                print(f"Markdown 报告：{args.markdown_output}")
+        except (OSError, ValueError, RuntimeError):
+            print(
+                "架构比较失败：请检查架构 JSON 配置、文件路径及读写权限。",
                 file=sys.stderr,
             )
             return 2

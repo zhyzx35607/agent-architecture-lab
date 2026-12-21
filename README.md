@@ -110,6 +110,40 @@ Get-Content -Raw -Encoding utf8 "$architectureTmp\architecture.md"
 
 这里的 `export-architecture` 绘制显式 Agent 角色与交接关系，与[扫描 Python 模块导入关系](#导出-python-模块关系图为-mermaid)的 `export-mermaid` / `mermaid` 命令不同。
 
+### 比较 Agent 架构配置
+
+完成上一节的安装后，在仓库根目录比较两份 Agent 架构 JSON。比较只检查配置中的 Agent 名称、角色/职责，以及 `can_handoff_to` 显式声明的单向交接关系；不会从职责文字推断交接，也不描述运行时行为。Agent 名称增删、职责修改和显式交接增删会分别列出；方向反转会显示为旧方向移除、新方向新增。
+
+Ubuntu：
+
+```bash
+"$ARCHITECTURE_TMP/venv/bin/agent-architecture" compare-architecture \
+  --before examples/architecture_compare/baseline.json \
+  --after examples/architecture_compare/current.json \
+  --markdown-output "$ARCHITECTURE_TMP/architecture-compare.md"
+cat "$ARCHITECTURE_TMP/architecture-compare.md"
+```
+
+Windows PowerShell：
+
+```powershell
+& "$architectureTmp\venv\Scripts\agent-architecture.exe" compare-architecture --before .\examples\architecture_compare\baseline.json --after .\examples\architecture_compare\current.json --markdown-output "$architectureTmp\architecture-compare.md"
+Get-Content -Raw -Encoding utf8 "$architectureTmp\architecture-compare.md"
+```
+
+命令会在终端显示分类差异，并将完整 Markdown 报告写入 `--markdown-output` 指定的文件。可查看[基线配置](examples/architecture_compare/baseline.json)、[当前配置](examples/architecture_compare/current.json)和对应的[预期差异报告](examples/architecture_compare/expected-report.md)。
+
+以上样例会显示如下交接方向变化；完整职责差异和其他分类见 Markdown 报告：
+
+```text
+新增显式交接（1）：
+  - 任务执行师 → 需求分析师
+
+移除显式交接（2）：
+  - 任务执行师 → 质量复核师
+  - 需求分析师 → 任务执行师
+```
+
 ### 运行八个离线原型
 
 核心实验使用 Python 标准库。Ubuntu 运行统一的离线冒烟检查，无需安装第三方包或配置 API 密钥：
@@ -186,6 +220,7 @@ python -m workflow_studio serve --directory "C:\path\to\my-project"
 | --- | --- | --- |
 | 八个架构原型 | [离线快速体验](#运行八个离线原型) | 各原型的输出、事件轨迹和汇总结果 |
 | 导出 Agent 角色交接图 | [复制即跑](#导出-agent-角色交接图)、[JSON 配置](examples/architecture_diagram/architecture.json)、[生成的 Markdown](examples/architecture_diagram/architecture.md) | 四个角色、两条显式单向交接边和一个孤立节点 |
+| 比较 Agent 架构配置 | [比较命令](#比较-agent-架构配置)、[基线 JSON](examples/architecture_compare/baseline.json)、[当前 JSON](examples/architecture_compare/current.json)、[预期报告](examples/architecture_compare/expected-report.md) | 分类列出角色与显式单向交接的配置差异 |
 | 并排比较架构方案 | [浏览器比较页](#并排比较架构方案) | 浏览器中查看两个方案的组件、控制流程、记忆机制和工具能力 |
 | 同一任务比较两种架构 | [文件整理示例](#同一任务比较两种架构) | 两套真实架构的整理产物、正确性与调用统计 |
 | 查看架构运行趋势 | [运行历史趋势](#运行历史趋势) | 汇总历史比较中的完成率、正确率和运行指标 |

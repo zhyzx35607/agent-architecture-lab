@@ -44,7 +44,7 @@ git --version
 python3.12 --version
 ```
 
-Windows 可用 Windows Package Manager 安装 Git 和 Python 3.12：
+Windows 已安装应用安装程序（App Installer、提供 `winget` 命令）的环境，可用 Windows Package Manager 安装 Git 和 Python 3.12：
 
 ```powershell
 winget install --id Git.Git -e
@@ -97,7 +97,9 @@ py -3.12 scripts/smoke_architecture_windows_recovery.py --output-dir (Join-Path 
 
 成功时显示 `Offline demos passed: 8/8`，退出码为 `0`。每个原型保留 `stdout.txt`、`stderr.txt` 和 `trace.json`，汇总 `summary.json` 还记录 `platform`、`python_version` 和 `python`。未指定 `--output-dir` 时，产物保留在系统临时目录，实际路径见 `Artifacts saved to`。
 
-验证范围：本机复核目前仅确认 Linux / Python 3.12.3 通过；本次 Windows 远端验收和原始失败 traceback 尚未确认，因此不能据此声称本次 Windows 原型故障已修复，也不能将其他历史 PR 的失败当作本次根因。
+验证记录（2026-12-21）：GitHub Actions [运行 #230](https://github.com/zhyzx35607/agent-architecture-lab/actions/runs/50703121057) 对提交 `6784b046207a8b605c945f6c714c8cd27abf403b` 显示成功，Ubuntu 与 Windows / Python 3.12 两个矩阵任务均完成，并生成 `offline-demos-recovery-windows-latest-python-3.12` 产物。Windows 矩阵中的 `python -m pytest -q` 会通过 `tests/test_smoke_architecture_windows_recovery.py` 以 `py -3.12 scripts/smoke_architecture_windows_recovery.py` 启动真实演示并核对输出、摘要和轨迹；工作流另行直接运行 `scripts/smoke_offline_demos_recovery.py`。该提交的 Windows 验证结论来自测试调用链与 CI 成功状态；尚未读取远端日志及产物内容，不能将其描述为已取得 Windows 原始输出，也不代表已找到或重现历史失败。
+
+截至本次核查，历史 Windows 失败记录尚无法追溯：Issue #86 未提供原失败运行链接、失败提交、失败步骤或 traceback，因而无法确认首个异常，也无法将上述成功运行归因为对该历史异常的修复。Linux / Python 3.12.3 本地通过只说明本机通过，不替代 Windows 结果。完成历史根因归因仍需原失败运行记录；不要用其他 PR 的日志代替。
 
 也可单独体验状态图的暂停与恢复，并保存一份可回放轨迹。
 

@@ -107,3 +107,49 @@ def render_architecture_markdown(agents: list[dict]) -> str:
                 emitted_edges.add(edge)
     lines.extend(["```", ""])
     return "\n".join(lines)
+
+
+def build_handoff_graph(agents: list[dict]) -> dict[str, list[str]]:
+    """Build the explicit Agent handoff graph without importing eagerly."""
+    from .handoff_path import build_handoff_graph as _build_handoff_graph
+
+    return _build_handoff_graph(agents)
+
+
+def find_handoff_path(
+    agents: list[dict], source: str, target: str
+) -> dict[str, object]:
+    """Find a shortest path through the explicit Agent handoff graph."""
+    from .handoff_path import find_handoff_path as _find_handoff_path
+
+    return _find_handoff_path(agents, source, target)
+
+
+def find_shortest_handoff_path(
+    agents: list[dict], source: str, target: str
+) -> dict[str, object]:
+    """Alias for :func:`find_handoff_path`."""
+    return find_handoff_path(agents, source, target)
+
+
+def query_handoff_path(
+    agents: list[dict], source: str, target: str
+) -> dict[str, object]:
+    """Alias for :func:`find_handoff_path`."""
+    return find_handoff_path(agents, source, target)
+
+
+def render_handoff_path_markdown(result: dict) -> str:
+    """Render a handoff path result as Markdown."""
+    from .handoff_path import (
+        render_handoff_path_markdown as _render_handoff_path_markdown,
+    )
+
+    return _render_handoff_path_markdown(result)
+
+
+def export_handoff_path_json(result: dict) -> str:
+    """Serialize a handoff path result as stable JSON."""
+    from .handoff_path import export_handoff_path_json as _export_handoff_path_json
+
+    return _export_handoff_path_json(result)

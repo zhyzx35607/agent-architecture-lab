@@ -110,6 +110,44 @@ Get-Content -Raw -Encoding utf8 "$architectureTmp\architecture.md"
 
 这里的 `export-architecture` 绘制显式 Agent 角色与交接关系，与[扫描 Python 模块导入关系](#导出-python-模块关系图为-mermaid)的 `export-mermaid` / `mermaid` 命令不同。
 
+### 查询 Agent 角色交接路径
+
+`handoff-path` 查询两个角色之间沿 `can_handoff_to` 显式声明的单向交接关系。它只使用配置中的有向边，不会根据角色职责文字、反向关系或运行时行为猜测路径；输出一条稳定的最短路径，并报告所有等长最短路径的数量。
+
+[交接路径示例配置](examples/handoff_path/architecture.json)中，“规划助手”到“复核助手”有两条等长最短路径：`规划助手 → 执行助手 → 复核助手` 和 `规划助手 → 研究助手 → 复核助手`。命令只展示其中一条，并明确说明还有其他等长方案；“复核助手”到“规划助手”则不可达，因为没有反向的显式声明。“归档助手”的 `can_handoff_to` 为空，因此保持孤立。
+
+Ubuntu 使用上一节创建的正式安装环境运行查询，并同时导出 Markdown 与 Mermaid：
+
+```bash
+"$ARCHITECTURE_TMP/venv/bin/agent-architecture" handoff-path \
+  --config examples/handoff_path/architecture.json \
+  --from 规划助手 \
+  --to 复核助手 \
+  --markdown-output "$ARCHITECTURE_TMP/handoff-path.md" \
+  --mermaid-output "$ARCHITECTURE_TMP/handoff-path.mmd"
+cat "$ARCHITECTURE_TMP/handoff-path.md"
+cat "$ARCHITECTURE_TMP/handoff-path.mmd"
+```
+
+Windows PowerShell：
+
+```powershell
+& "$architectureTmp\venv\Scripts\agent-architecture.exe" handoff-path --config .\examples\handoff_path\architecture.json --from 规划助手 --to 复核助手 --markdown-output "$architectureTmp\handoff-path.md" --mermaid-output "$architectureTmp\handoff-path.mmd"
+Get-Content -Raw -Encoding utf8 "$architectureTmp\handoff-path.md"
+Get-Content -Raw -Encoding utf8 "$architectureTmp\handoff-path.mmd"
+```
+
+查询反向方向可验证不可达结果：
+
+```console
+agent-architecture handoff-path \
+  --config examples/handoff_path/architecture.json \
+  --from 复核助手 \
+  --to 规划助手
+```
+
+完整说明见[交接路径示例](examples/handoff_path/README.md)。该示例只包含演示数据，请勿在架构 JSON 中写入密钥或其他敏感信息。
+
 ### 比较 Agent 架构配置
 
 完成上一节的安装后，在仓库根目录比较两份 Agent 架构 JSON。比较只检查配置中的 Agent 名称、角色/职责，以及 `can_handoff_to` 显式声明的单向交接关系；不会从职责文字推断交接，也不描述运行时行为。Agent 名称增删、职责修改和显式交接增删会分别列出；方向反转会显示为旧方向移除、新方向新增。
@@ -220,6 +258,7 @@ python -m workflow_studio serve --directory "C:\path\to\my-project"
 | --- | --- | --- |
 | 八个架构原型 | [离线快速体验](#运行八个离线原型) | 各原型的输出、事件轨迹和汇总结果 |
 | 导出 Agent 角色交接图 | [复制即跑](#导出-agent-角色交接图)、[JSON 配置](examples/architecture_diagram/architecture.json)、[生成的 Markdown](examples/architecture_diagram/architecture.md) | 四个角色、两条显式单向交接边和一个孤立节点 |
+| 查询 Agent 角色交接路径 | [复制即跑](#查询-agent-角色交接路径)、[JSON 配置](examples/handoff_path/architecture.json)、[示例说明](examples/handoff_path/README.md) | 稳定展示一条最短路径、报告等长路径数量，并区分不可达方向 |
 | 比较 Agent 架构配置 | [比较命令](#比较-agent-架构配置)、[基线 JSON](examples/architecture_compare/baseline.json)、[当前 JSON](examples/architecture_compare/current.json)、[预期报告](examples/architecture_compare/expected-report.md) | 分类列出角色与显式单向交接的配置差异 |
 | 并排比较架构方案 | [浏览器比较页](#并排比较架构方案) | 浏览器中查看两个方案的组件、控制流程、记忆机制和工具能力 |
 | 同一任务比较两种架构 | [文件整理示例](#同一任务比较两种架构) | 两套真实架构的整理产物、正确性与调用统计 |

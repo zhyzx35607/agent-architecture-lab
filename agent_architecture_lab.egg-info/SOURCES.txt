@@ -3,6 +3,10 @@ README.md
 pyproject.toml
 agent_architecture_lab/__init__.py
 agent_architecture_lab/analyzer.py
+agent_architecture_lab/architecture_compare.py
+agent_architecture_lab/architecture_diagram.py
+agent_architecture_lab/architecture_handoff.py
+agent_architecture_lab/handoff_path.py
 agent_architecture_lab/module_map.py
 agent_architecture_lab.egg-info/PKG-INFO
 agent_architecture_lab.egg-info/SOURCES.txt
@@ -27,7 +31,11 @@ agent_architecture_lab/run_cost_view/__init__.py
 agent_architecture_lab/run_cost_view/core.py
 agent_architecture_lab/run_export/__init__.py
 agent_architecture_lab/tests/test_analyzer.py
+agent_architecture_lab/tests/test_architecture_compare.py
+agent_architecture_lab/tests/test_architecture_diagram.py
 agent_architecture_lab/tests/test_change_impact.py
+agent_architecture_lab/tests/test_dependency_diff.py
+agent_architecture_lab/tests/test_handoff_path.py
 agent_architecture_lab/tests/test_mermaid_export.py
 agent_architecture_lab/tests/test_module_map.py
 agent_architecture_lab/tool_contracts/__init__.py

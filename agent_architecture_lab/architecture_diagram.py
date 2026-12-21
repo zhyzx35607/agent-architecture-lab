@@ -144,6 +144,7 @@ def render_architecture_html(agents: list[dict]) -> str:
     h1 { margin: 0 0 8px; font-size: 1.7rem; }
     .intro { margin: 0 0 22px; color: #4c5870; line-height: 1.6; }
     .layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 340px); gap: 18px; align-items: start; }
+    .sidebar { display: grid; gap: 18px; min-width: 0; }
     .panel { min-width: 0; padding: 18px; border: 1px solid #d9e1ec; border-radius: 12px; background: #fff; box-shadow: 0 2px 8px #1720330a; }
     .panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
     h2 { margin: 0; font-size: 1.08rem; }
@@ -157,13 +158,23 @@ def render_architecture_html(agents: list[dict]) -> str:
     .node-grid { position: relative; display: grid; }
     .role-node { min-width: 0; padding: 13px 15px; border: 1px solid #b9c6d8; border-radius: 10px; background: #fff; color: inherit; text-align: left; cursor: pointer; box-shadow: 0 2px 5px #17203312; }
     .role-node:hover { border-color: #155eef; box-shadow: 0 3px 10px #155eef20; }
-    .role-node:focus-visible, .clear-selection:focus-visible { outline: 3px solid #8bb4ff; outline-offset: 2px; }
+    .role-node:focus-visible, .clear-selection:focus-visible, .search-input:focus-visible, .search-result:focus-visible { outline: 3px solid #8bb4ff; outline-offset: 2px; }
     .role-node[aria-pressed="true"] { outline: 2px solid #155eef; outline-offset: -2px; background: #eff5ff; }
     .role-node strong, .role-node span { display: block; overflow-wrap: anywhere; }
     .role-node strong { margin-bottom: 6px; font-size: .98rem; }
     .role-node span { color: #4c5870; font-size: .88rem; line-height: 1.4; }
     .clear-selection { padding: 7px 10px; border: 1px solid #b9c6d8; border-radius: 7px; background: #fff; color: #24324a; cursor: pointer; }
     .clear-selection:disabled { color: #7b8493; background: #f5f6f8; cursor: not-allowed; }
+    .search-label { display: block; margin-bottom: 8px; font-size: .94rem; font-weight: 600; }
+    .search-controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    .search-input { min-width: 0; flex: 1 1 160px; padding: 8px 10px; border: 1px solid #b9c6d8; border-radius: 7px; color: inherit; font: inherit; }
+    .search-count { margin: 0; color: #39465c; font-size: .92rem; line-height: 1.55; }
+    .search-results { display: grid; gap: 8px; max-height: 320px; margin: 12px 0 0; padding: 0; overflow: auto; list-style: none; }
+    .search-results:empty { margin-top: 0; }
+    .search-result { display: block; width: 100%; padding: 10px; border: 1px solid #b9c6d8; border-radius: 7px; background: #fff; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+    .search-result:hover { border-color: #155eef; background: #eff5ff; }
+    .search-result strong, .search-result span { display: block; overflow-wrap: anywhere; }
+    .search-result span { margin-top: 4px; color: #4c5870; font-size: .88rem; line-height: 1.4; }
     .empty-state { margin: 0; color: #5b6679; line-height: 1.6; }
     .details-name { margin: 0 0 14px; overflow-wrap: anywhere; font-size: 1.16rem; }
     .detail-group { margin-top: 16px; }
@@ -195,13 +206,26 @@ def render_architecture_html(agents: list[dict]) -> str:
         </div>
         <p id="graph-status" class="sr-only" aria-live="polite"></p>
       </section>
-      <section class="panel" aria-labelledby="detail-heading">
-        <div class="panel-heading">
-          <h2 id="detail-heading">角色详情</h2>
-          <button id="clear-selection" class="clear-selection" type="button" disabled>清除选择</button>
-        </div>
-        <div id="details" aria-live="polite"></div>
-      </section>
+      <div class="sidebar">
+        <section class="panel" aria-labelledby="search-heading">
+          <div class="panel-heading"><h2 id="search-heading">角色职责搜索</h2></div>
+          <label class="search-label" for="role-search">搜索名称或职责</label>
+          <div class="search-controls">
+            <input id="role-search" class="search-input" type="search" placeholder="输入名称或职责关键词" aria-describedby="search-hint search-count" autocomplete="off">
+            <button id="clear-search" class="clear-selection" type="button">清空搜索</button>
+          </div>
+          <p id="search-hint" class="hint">仅分别匹配名称、职责中的字面子串，英文忽略大小写；不是智能推荐，不推断关系。搜索不会隐藏节点或边，也不会改变图布局。</p>
+          <p id="search-count" class="search-count" role="status" aria-live="polite" aria-atomic="true"></p>
+          <ul id="search-results" class="search-results" aria-label="角色职责搜索结果"></ul>
+        </section>
+        <section class="panel" aria-labelledby="detail-heading">
+          <div class="panel-heading">
+            <h2 id="detail-heading">角色详情</h2>
+            <button id="clear-selection" class="clear-selection" type="button" disabled>清除选择</button>
+          </div>
+          <div id="details" aria-live="polite"></div>
+        </section>
+      </div>
     </div>
   </main>
   <script type="application/json" id="architecture-data">__AGENT_DATA__</script>
@@ -215,6 +239,10 @@ def render_architecture_html(agents: list[dict]) -> str:
       const details = document.getElementById("details");
       const clearButton = document.getElementById("clear-selection");
       const status = document.getElementById("graph-status");
+      const searchInput = document.getElementById("role-search");
+      const searchCount = document.getElementById("search-count");
+      const searchResults = document.getElementById("search-results");
+      const clearSearchButton = document.getElementById("clear-search");
       const byName = new Map(agents.map((agent, index) => [agent.name, index]));
       const nodeButtons = [];
       const edgePaths = [];
@@ -397,8 +425,8 @@ def render_architecture_html(agents: list[dict]) -> str:
         ));
       }
 
-      function selectAgent(index) {
-        selectedIndex = selectedIndex === index ? null : index;
+      function selectAgent(index, toggleSelection = true) {
+        selectedIndex = toggleSelection && selectedIndex === index ? null : index;
         nodeButtons.forEach((button, nodeIndex) => {
           button.setAttribute("aria-pressed", String(nodeIndex === selectedIndex));
         });
@@ -413,10 +441,61 @@ def render_architecture_html(agents: list[dict]) -> str:
         status.textContent = selectedIndex === null ? "已清除角色选择。" : `已选择角色：${agents[selectedIndex].name}。`;
       }
 
+      function renderSearchResults() {
+        const query = searchInput.value.trim().toLowerCase();
+        searchResults.replaceChildren();
+        if (!query) {
+          searchCount.textContent = agents.length === 0
+            ? "当前配置没有可搜索的角色。"
+            : "请输入名称或职责关键词，完整架构保持显示。";
+          if (selectedIndex !== null) selectAgent(null, false);
+          return;
+        }
+
+        const matchingIndexes = [];
+        agents.forEach((agent, index) => {
+          if (agent.name.toLowerCase().includes(query) || agent.role.toLowerCase().includes(query)) {
+            matchingIndexes.push(index);
+          }
+        });
+        searchCount.textContent = matchingIndexes.length === 0
+          ? "未找到匹配角色（0 个）。请尝试其他名称或职责关键词。"
+          : `找到 ${matchingIndexes.length} 个匹配角色。`;
+
+        for (const index of matchingIndexes) {
+          const agent = agents[index];
+          const item = document.createElement("li");
+          const result = document.createElement("button");
+          result.type = "button";
+          result.className = "search-result";
+          result.dataset.index = String(index);
+          result.setAttribute("aria-label", `定位并选择角色：${agent.name}`);
+          const name = document.createElement("strong");
+          name.textContent = agent.name;
+          const responsibility = document.createElement("span");
+          responsibility.textContent = agent.role || "配置未提供职责说明。";
+          result.append(name, responsibility);
+          result.addEventListener("click", () => {
+            selectAgent(index, false);
+            nodeButtons[index].scrollIntoView({ block: "center", inline: "center" });
+            nodeButtons[index].focus({ preventScroll: true });
+          });
+          item.append(result);
+          searchResults.append(item);
+        }
+      }
+
       clearButton.addEventListener("click", () => {
         if (selectedIndex !== null) selectAgent(selectedIndex);
       });
+      searchInput.addEventListener("input", renderSearchResults);
+      clearSearchButton.addEventListener("click", () => {
+        searchInput.value = "";
+        renderSearchResults();
+        searchInput.focus();
+      });
       renderDetails();
+      renderSearchResults();
     })();
   </script>
 </body>

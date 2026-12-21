@@ -23,10 +23,22 @@ class _TagCollector(html.parser.HTMLParser):
         super().__init__()
         self.tags = []
         self.start_tags = []
+        self.visible_text = []
+        self._ignore_text = False
 
     def handle_starttag(self, tag, attrs):
         self.tags.append(tag)
         self.start_tags.append((tag, dict(attrs)))
+        if tag in ("script", "style"):
+            self._ignore_text = True
+
+    def handle_endtag(self, tag):
+        if tag in ("script", "style"):
+            self._ignore_text = False
+
+    def handle_data(self, data):
+        if not self._ignore_text:
+            self.visible_text.append(data)
 
 
 def embedded_agents(document):
@@ -95,6 +107,35 @@ class OfflineArchitectureHtmlTests(unittest.TestCase):
         self.assertIn("尚未选择角色", document)
         self.assertEqual([], embedded_agents(document)[0]["can_handoff_to"])
 
+    def test_renderer_includes_chinese_search_controls_for_any_graph(self):
+        for agents in (architecture_config()["agents"], []):
+            with self.subTest(agent_count=len(agents)):
+                document = render_architecture_html(agents)
+                parsed = _TagCollector()
+                parsed.feed(document)
+                elements = {
+                    attributes["id"]: (tag, attributes)
+                    for tag, attributes in parsed.start_tags
+                    if "id" in attributes
+                }
+
+                search_tag, search = elements["role-search"]
+                self.assertEqual("input", search_tag)
+                self.assertEqual("search", search.get("type"))
+                self.assertRegex(search.get("placeholder", ""), r"[\u4e00-\u9fff]")
+                self.assertTrue(any(
+                    tag == "label" and attributes.get("for") == "role-search"
+                    for tag, attributes in parsed.start_tags
+                ))
+                self.assertIn("search-count", elements)
+                self.assertIn("search-results", elements)
+                clear_tag, clear = elements["clear-search"]
+                self.assertEqual("button", clear_tag)
+                self.assertEqual("button", clear.get("type"))
+                visible_text = " ".join(parsed.visible_text)
+                for text in ("搜索", "名称", "职责", "清除"):
+                    self.assertIn(text, visible_text)
+
     def test_renderer_accepts_empty_graph_without_synthesizing_roles(self):
         document = render_architecture_html([])
 
@@ -129,7 +170,7 @@ class OfflineArchitectureHtmlTests(unittest.TestCase):
                 self.assertNotIn(AGENT_PRIVATE_METADATA, str(raised.exception))
 
     def test_renderer_escapes_hostile_text_and_uses_no_external_resources(self):
-        hostile_text = "</script><img src=x onerror=alert(1)>&\u2028\u2029"
+        hostile_text = "</script><img src=x onerror=alert(1)>&\"'\\\t\n[]{}().*+?^$|\u2028\u2029😀"
         for field in ("name", "role"):
             with self.subTest(field=field):
                 agent = {"name": "测试者", "role": "展示普通文本"}

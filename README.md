@@ -115,17 +115,51 @@ Get-Content -Raw -Encoding utf8 "$architectureTmp\architecture.md"
 
 [脱敏 JSON 样例](examples/offline_architecture/architecture.json)包含简体中文角色，展示调度助手向两个角色分支、执行与复核之间的循环，以及不连接其他角色的归档助手。归档助手故意省略 `role`，页面会明确提示未提供职责说明，不根据名称或交接关系补写职责。图中的连线只来自 `can_handoff_to` 显式声明；角色说明文字不会生成交接关系。当前配置没有边级交接说明字段，因此页面也不虚构交接说明。样例仅含演示数据，请勿写入密钥或其他敏感信息。
 
-在仓库根目录、已安装 `agent-architecture` 命令的环境中执行：
+在仓库根目录，先按[导出 Agent 角色交接图](#导出-agent-角色交接图)中的对应平台步骤，通过 `pip install .` 安装正式 CLI。下例复用该节创建的临时目录和虚拟环境：Ubuntu 使用 `$ARCHITECTURE_TMP/venv`，Windows PowerShell 使用 `$architectureTmp\venv`，无需重复创建或激活环境。两个命令分别导出原有样例和下文的职责搜索样例，输出均放在系统临时目录。
+
+Ubuntu：
 
 ```bash
-agent-architecture export-architecture --format html \
+"$ARCHITECTURE_TMP/venv/bin/agent-architecture" export-architecture --format html \
   --config examples/offline_architecture/architecture.json \
-  --output examples/offline_architecture/architecture.html
+  --output "$ARCHITECTURE_TMP/architecture.html"
+"$ARCHITECTURE_TMP/venv/bin/agent-architecture" export-architecture --format html \
+  --config examples/offline_architecture/role_search.json \
+  --output "$ARCHITECTURE_TMP/role-search.html"
+xdg-open "$ARCHITECTURE_TMP/role-search.html"
 ```
 
-导出后可断开网络，使用文件管理器打开 `examples/offline_architecture/architecture.html`，或在 Ubuntu 终端运行 `xdg-open examples/offline_architecture/architecture.html`。HTML 文件自包含，浏览器通过本地 `file://` 地址打开即可查看和交互；不需要启动服务或加载在线资源。
+Windows PowerShell：
+
+```powershell
+& "$architectureTmp\venv\Scripts\agent-architecture.exe" export-architecture --format html --config .\examples\offline_architecture\architecture.json --output "$architectureTmp\architecture.html"
+& "$architectureTmp\venv\Scripts\agent-architecture.exe" export-architecture --format html --config .\examples\offline_architecture\role_search.json --output "$architectureTmp\role-search.html"
+Start-Process "$architectureTmp\role-search.html"
+```
+
+导出后可断开网络，也可使用文件管理器打开临时目录中的 `architecture.html` 或 `role-search.html`。HTML 文件自包含，浏览器通过本地 `file://` 地址打开即可查看、搜索和交互；不需要启动服务、模型密钥或加载在线资源。
 
 单击角色节点，或按 `Tab` 聚焦节点后按 `Enter` / 空格键，即可查看职责及直接上游、直接下游，并突出显示与该角色相连的显式交接边。再次选择同一节点，或使用“清除选择”按钮，可恢复未选择状态。
+
+搜索框按角色名称 `name` 和配置原始职责 `role` 做字面子串匹配，支持直接输入中文，英文字母忽略大小写；这不是语义搜索或智能推荐。页面显示匹配数量和结果列表。点击一条结果，会定位并选中对应节点，展示原始职责及显式声明的直接上游、直接下游，不会推断额外交接。搜索只帮助定位角色，完整图中的所有节点和交接边始终保留。
+
+[职责搜索样例](examples/offline_architecture/role_search.json)仅包含四个合成角色，显式关系为“需求协调员 → 接口排查员 → 发布复核员”和“日志排查员 → 发布复核员”。在 `role-search.html` 中可依次尝试：
+
+| 搜索词 | 匹配数量 | 预期结果 |
+| --- | --- | --- |
+| `错误码` | 2 | 接口排查员、日志排查员，均在职责中匹配 |
+| `请求链路` | 1 | 仅接口排查员，按职责匹配 |
+| `日志排查员` | 1 | 日志排查员，按名称匹配 |
+| `api` 或 `API` | 1 | 接口排查员，英文忽略大小写 |
+| `不存在的职责` | 0 | 显示无匹配提示，完整图仍可查看和选择 |
+
+清空搜索框或使用清空搜索按钮可重置搜索结果，不会删除角色或交接关系。点击“接口排查员”的结果，可核对原始职责“沿请求链路排查接口错误码，整理 API 调用证据。”，其直接上游为“需求协调员”，直接下游为“发布复核员”；“日志排查员”虽也匹配“错误码”，但不与接口排查员产生额外交接。样例不含真实业务数据或凭据。
+
+浏览器已安装的环境可在仓库根目录运行搜索交互的浏览器冒烟检查：
+
+```console
+uv run --with playwright python scripts/smoke_architecture_offline_search.py
+```
 
 ### 查询 Agent 角色交接路径
 

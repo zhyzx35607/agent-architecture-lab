@@ -291,14 +291,20 @@ def main(argv=None):
     export_architecture_command = subparsers.add_parser(
         "export-architecture",
         help="从 JSON 配置导出 Agent 架构图",
-        description="读取显式 JSON 配置并导出包含 Mermaid 架构图的 Markdown。",
+        description=(
+            "读取显式 JSON 配置并导出 Agent 架构图；支持 Markdown 和 HTML 格式。"
+        ),
         safe_errors=True,
     )
     export_architecture_command.add_argument(
         "--config", type=Path, required=True, help="Agent 架构 JSON 配置文件",
     )
     export_architecture_command.add_argument(
-        "--output", type=Path, help="Markdown 输出文件（默认输出到标准输出）",
+        "--format", choices=("markdown", "html"), default="markdown",
+        help="导出格式：markdown 或 html（默认：markdown）",
+    )
+    export_architecture_command.add_argument(
+        "--output", type=Path, help="架构图输出文件（默认输出到标准输出）",
     )
     handoff_path_command = subparsers.add_parser(
         "handoff-path",
@@ -401,11 +407,20 @@ def main(argv=None):
     if args.command == "export-architecture":
         from agent_architecture_lab.architecture_diagram import (
             load_architecture,
+            render_architecture_html,
             render_architecture_markdown,
         )
 
         try:
-            markdown = render_architecture_markdown(load_architecture(args.config))
+            agents = load_architecture(
+                args.config, allow_missing_role=args.format == "html"
+            )
+            output_content = (
+                render_architecture_html(agents)
+                if args.format == "html"
+                else render_architecture_markdown(agents)
+            )
+            format_label = "HTML 架构图" if args.format == "html" else "架构图"
             if args.output:
                 if args.config.resolve() == args.output.resolve() or (
                     args.output.exists() and args.config.samefile(args.output)
@@ -413,11 +428,11 @@ def main(argv=None):
                     print("架构导出失败：输出文件不能覆盖输入配置。", file=sys.stderr)
                     return 2
                 args.output.parent.mkdir(parents=True, exist_ok=True)
-                args.output.write_text(markdown, encoding="utf-8", newline="\n")
-                print(f"架构图已导出：{args.output}")
+                args.output.write_text(output_content, encoding="utf-8", newline="\n")
+                print(f"{format_label}已导出：{args.output}")
             else:
-                sys.stdout.write(markdown)
-                print("架构图已导出到标准输出。", file=sys.stderr)
+                sys.stdout.write(output_content)
+                print(f"{format_label}已导出到标准输出。", file=sys.stderr)
         except (OSError, ValueError, RuntimeError):
             print(
                 "架构导出失败：请检查架构 JSON 配置、文件路径及读写权限。",

@@ -27,11 +27,11 @@
 | [Python 模块依赖路径查询](#查询模块依赖路径) | 通过正式 CLI 查询两个本地模块间的依赖路径 | 区分直接与间接依赖，报告稳定选择的最短路径及等长最短路径数量 |
 | [Python 架构变更影响分析](#分析架构变更影响) | 通过正式 CLI 比较基线与当前工作区的模块依赖变化 | 显示直接变更模块、受影响下游模块及依赖路径；无代码变更时成功退出 |
 
-每个实验都可以单独运行。在实验目录执行 `python demo.py` 可运行离线示例；添加 `--trace path.json` 可保存事件轨迹。浏览器研究原型中的 URL 对应 `MockBrowser` 内存页面，演示使用本地模拟数据。
+每个实验都可以单独运行。在实验目录执行 `python3.12 demo.py`（Ubuntu）或 `py -3.12 demo.py`（Windows PowerShell）可运行离线示例；添加 `--trace path.json` 可保存事件轨迹。浏览器研究原型中的 URL 对应 `MockBrowser` 内存页面，演示使用本地模拟数据。
 
 ## 安装与离线快速体验
 
-### 冷安装：Ubuntu 24.04 LTS 与 Windows 10/11
+### 从零安装：Ubuntu 24.04 LTS 与 Windows 10/11
 
 核心原型只需要 Git 和 Python 3.12，不需要先安装模型服务或第三方 Python 包。下面从新机器开始；Ubuntu 命令按 24.04 LTS 编写，Windows 命令在 PowerShell 中执行。获取仓库需要能访问 GitHub。
 
@@ -83,6 +83,22 @@ py -3.12 scripts/smoke_offline_demos_recovery.py --output-dir results/offline-de
 
 还可通过 `--timeout SECONDS` 设置每个演示的运行超时，默认值为 60 秒。
 
+Windows 专项离线复核入口复用上述检查，实际逐个启动八个 demo 子进程，无需模型、API 密钥或第三方依赖。在仓库根目录运行：
+
+```powershell
+py -3.12 scripts/smoke_architecture_windows_recovery.py
+```
+
+也可显式指定系统临时目录中的结果目录：
+
+```powershell
+py -3.12 scripts/smoke_architecture_windows_recovery.py --output-dir (Join-Path $env:TEMP "architecture-windows-recovery")
+```
+
+成功时显示 `Offline demos passed: 8/8`，退出码为 `0`。每个原型保留 `stdout.txt`、`stderr.txt` 和 `trace.json`，汇总 `summary.json` 还记录 `platform`、`python_version` 和 `python`。未指定 `--output-dir` 时，产物保留在系统临时目录，实际路径见 `Artifacts saved to`。
+
+验证范围：本机复核目前仅确认 Linux / Python 3.12.3 通过；本次 Windows 远端验收和原始失败 traceback 尚未确认，因此不能据此声称本次 Windows 原型故障已修复，也不能将其他历史 PR 的失败当作本次根因。
+
 也可单独体验状态图的暂停与恢复，并保存一份可回放轨迹。
 
 ```bash
@@ -113,22 +129,22 @@ py -3.12 -m venv $workflowVenv
 & "$workflowVenv\Scripts\python.exe" -m workflow_studio serve
 ```
 
-打开终端输出的本地地址，默认是 `http://127.0.0.1:8766/`。默认项目目录是启动命令时的当前目录。需要操作其他目录时，使用带引号的完整路径；Ubuntu 示例为 `python -m workflow_studio serve --directory "/path/to/project"`，PowerShell 示例为：
+打开终端输出的本地地址，默认是 `http://127.0.0.1:8766/`。默认项目目录是启动命令时的当前目录。需要操作其他目录时，使用带引号的完整路径；Ubuntu 示例为 `"$WORKFLOW_VENV/bin/python" -m workflow_studio serve --directory "/path/to/project"`，PowerShell 示例为：
 
 ```powershell
-python -m workflow_studio serve --directory "C:\path\to\my-project"
+& "$workflowVenv\Scripts\python.exe" -m workflow_studio serve --directory "C:\path\to\my-project"
 ```
 
-服务会持续占用当前终端窗口，按 `Ctrl+C` 停止；再次启动时使用相同的项目目录即可继续读取已保存的工作流和运行记录。若 PowerShell 不允许执行虚拟环境的激活脚本，可改用 `.\.venv\Scripts\python.exe -m pip install -r .\workflow_studio\requirements.txt` 安装，并以 `.\.venv\Scripts\python.exe -m workflow_studio serve` 启动，无需激活环境。
+服务会持续占用当前终端窗口，按 `Ctrl+C` 停止；再次启动时使用相同的项目目录即可继续读取已保存的工作流和运行记录。上述命令直接调用虚拟环境中的 Python，无需激活环境或修改执行策略。
 
 ### 常见安装与启动问题
 
 - **Python 版本不符或命令找不到**：先运行 `python3.12 --version`（Ubuntu）或 `py -3.12 --version`（Windows）。不要依赖可能指向其他版本的 `python` 命令；Windows 安装后重新打开终端。
-- **提示 `No module named yaml`**：在 Workflow Studio 的虚拟环境中重新执行 `python -m pip install -r workflow_studio/requirements.txt`。仅运行八个离线原型时不需要安装 YAML 依赖。
+- **提示 `No module named yaml`**：重新执行上面对应平台的虚拟环境 Python 安装依赖命令，不要混用系统 Python。仅运行八个离线原型时不需要安装 YAML 依赖。
 - **提示系统 Python 不允许安装包**：使用上述 `$TMPDIR`（Ubuntu）或 `$env:TEMP`（Windows）下的虚拟环境运行 pip，不要向系统 Python 全局安装依赖。
-- **端口 8766 已被占用**：停止占用该端口的旧服务，或改用 `python -m workflow_studio serve --port 8767`，然后打开终端显示的新地址。
-- **路径含空格或使用不同 Shell**：含空格的目录路径要用引号括起。`source .venv/bin/activate` 是 Ubuntu Shell 命令；PowerShell 使用 `.\.venv\Scripts\Activate.ps1`。
-- **PowerShell 阻止激活脚本**：使用上面的 `.\.venv\Scripts\python.exe` 完整路径执行 pip 和 Studio 命令，不必更改执行策略。
+- **端口 8766 已被占用**：停止占用该端口的旧服务，或在上面的 Studio 启动命令末尾添加 `--port 8767`，然后打开终端显示的新地址。
+- **路径含空格或使用不同 Shell**：含空格的目录路径要用引号括起。Ubuntu 使用 `"$WORKFLOW_VENV/bin/python"`；PowerShell 使用 `& "$workflowVenv\Scripts\python.exe"`，不要混用 Shell 语法。
+- **PowerShell 阻止激活脚本**：使用上面的 `& "$workflowVenv\Scripts\python.exe"` 执行 pip 和 Studio 命令，无需激活环境或更改执行策略。
 - **模型步骤报密钥或网络错误**：离线示例不需要密钥；只有调用外部模型时才设置 `OPENAI_API_KEY` 并确认服务地址和网络可用。不要把密钥提交到仓库。
 
 本地 Chromium 浏览器冒烟检查另需 Node.js 22.12 或更高版本和 Chromium；部分检查还使用 Python Playwright。安装与运行方法见[浏览器检查说明](#验证-cli-http-与真实-svg-渲染)和[首页恢复浏览器烟测](#首页恢复浏览器烟测)。

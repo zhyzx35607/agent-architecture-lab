@@ -5,6 +5,7 @@ import json
 import math
 import os
 from pathlib import Path
+import platform
 import subprocess
 import sys
 import tempfile
@@ -185,6 +186,8 @@ def run_demos(output_directory, timeout):
     summary = {
         "status": "passed" if passed == len(ARCHITECTURES) else "failed",
         "python": sys.executable,
+        "platform": platform.system(),
+        "python_version": platform.python_version(),
         "results": results,
     }
     (output_directory / "summary.json").write_text(

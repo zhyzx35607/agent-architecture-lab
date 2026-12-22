@@ -4,7 +4,7 @@
 ![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![核心实验无需依赖](https://img.shields.io/badge/核心实验-无需第三方依赖-10B981)
 
-这是一个用于学习和验证 Agent 控制流的 Python 3.12 实验仓库，包含八个可独立运行的架构原型、离线轨迹回放器和本地工作流编辑器 Workflow Studio。可以通过内置样例观察状态迁移、角色交接、工具执行、搜索与协作过程，再查看源码、测试和事件轨迹。
+这是一个用于学习和验证 Agent 控制流的 Python 3.12 实验仓库，包含八个可独立运行的架构原型、离线轨迹回放器、本地工作流编辑器 Workflow Studio，以及从架构配置导出角色职责清单的 CLI。可以通过内置样例观察状态迁移、角色交接、工具执行、搜索与协作过程，再查看源码、测试和事件轨迹。
 
 八个原型的演示使用本地数据或模拟数据，只依赖 Python 标准库，可在没有模型密钥的环境中离线运行。Workflow Studio 另需安装 YAML 依赖。配置 OpenAI 兼容服务后可执行模型步骤，模型调用需要网络并可能产生服务费用。
 
@@ -24,6 +24,7 @@
 | [08 事件驱动协作总线](08-event-driven-swarm-bus/) | 异步订阅、租约与因果追踪 | 背压、租约过期与循环限制 |
 | [Workflow Studio](workflow_studio/) | 本地可视化编辑与运行 | 项目文件工作流、连线画布、历史输入完整重跑与结果对比、失败步骤重试、运行记录星标与备注、人工编辑与确认、模型用量与费用估算、架构决策记录与 Markdown 评审清单 |
 | [Agent 角色交接图](#导出-agent-角色交接图) | 从显式 JSON 配置导出 Mermaid Markdown | 显示角色、单向交接与孤立节点，不从角色描述猜测关系 |
+| [Agent 职责清单](#导出-agent-职责清单) | 从架构 JSON 配置导出中文 Markdown 表格 | 按配置顺序列出角色与职责，空职责显示“未提供职责” |
 | [离线交互式 Agent 架构图](#导出离线交互式-agent-架构图) | 导出可本地打开的独立 HTML | 展示分支、循环和孤立角色，不依赖网络 |
 | [Python 模块依赖环分析](#检查模块依赖环路) | 通过正式 CLI 按循环组分析模块依赖环 | 显示组成员、代表闭环路径及导入源文件行号，并导出 Markdown 报告 |
 | [Python 模块依赖路径查询](#查询模块依赖路径) | 通过正式 CLI 查询两个本地模块间的依赖路径 | 区分直接与间接依赖，报告稳定选择的最短路径及等长最短路径数量 |
@@ -110,6 +111,28 @@ Get-Content -Raw -Encoding utf8 "$architectureTmp\architecture.md"
 导出仅取 `name`、`role` 和 `can_handoff_to`，不会将其他凭据、消息或环境字段写入生成文档。
 
 这里的 `export-architecture` 绘制显式 Agent 角色与交接关系，与[扫描 Python 模块导入关系](#导出-python-模块关系图为-mermaid)的 `export-mermaid` / `mermaid` 命令不同。
+
+### 导出 Agent 职责清单
+
+`export-role-roster` 从架构 JSON 的 `agents` 数组读取 `name`、`role` 和 `can_handoff_to`，沿用架构配置校验后生成中文 Markdown 表格。表格只包含“角色名称”和“职责”两列，按配置顺序列出全部 Agent。缺失或仅含空白的 `role` 显示为“未提供职责”，Markdown 特殊字符会安全转义，配置中的凭据、消息和其他字段不会写入清单。
+
+安装完成后可以直接导出仓库中的[职责清单样例配置](examples/role_roster/architecture.json)。Ubuntu 复用上一节创建的虚拟环境：
+
+```bash
+"$ARCHITECTURE_TMP/venv/bin/agent-architecture" export-role-roster \
+  --config examples/role_roster/architecture.json \
+  --output "$ARCHITECTURE_TMP/role-roster.md"
+cat "$ARCHITECTURE_TMP/role-roster.md"
+```
+
+Windows PowerShell：
+
+```powershell
+& "$architectureTmp\venv\Scripts\agent-architecture.exe" export-role-roster --config .\examples\role_roster\architecture.json --output "$architectureTmp\role-roster.md"
+Get-Content -Raw -Encoding utf8 "$architectureTmp\role-roster.md"
+```
+
+不指定 `--output` 时，Markdown 表格写入标准输出，状态信息写入标准错误。指定输出文件时，父目录会自动创建，成功后终端会显示导出路径。命令成功退出码为 `0`，配置或读写失败退出码为 `2`，输出文件不能覆盖输入配置。
 
 ### 导出离线交互式 Agent 架构图
 

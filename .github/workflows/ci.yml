@@ -34,7 +34,7 @@ jobs:
       - name: 检查模块依赖图导出代码
         run: python -m ruff check agent_architecture_lab/module_map.py agent_architecture_lab/agent_comparison/core.py agent_architecture_lab/agent_comparison/__main__.py agent_architecture_lab/tests/test_module_map.py agent_architecture_lab/tests/test_mermaid_export.py agent_architecture_lab/tests/test_change_impact.py agent_architecture_lab/tests/test_dependency_diff.py tests/test_mermaid_export_http.py scripts/smoke_mermaid_export.py scripts/smoke_module_dependency_map.py scripts/smoke_dependency_mermaid_export.py scripts/smoke_coupling_hotspots.py scripts/smoke_dependency_cycles.py scripts/smoke_dependency_path.py scripts/smoke_change_impact.py scripts/smoke_architecture_ci_recovery.py scripts/smoke_architecture_change_review.py
       - name: 检查 Agent 架构 Mermaid 导出代码
-        run: python -m ruff check agent_architecture_lab/architecture_diagram.py agent_architecture_lab/architecture_compare.py agent_architecture_lab/agent_comparison/__main__.py agent_architecture_lab/tests/test_architecture_diagram.py agent_architecture_lab/tests/test_architecture_compare.py agent_architecture_lab/tests/test_offline_architecture_html.py scripts/smoke_architecture_mermaid_export.py scripts/smoke_architecture_compare.py scripts/smoke_architecture_config_compare.py scripts/smoke_architecture_offline_map.py scripts/smoke_architecture_offline_search.py 02-agent-handoff-runtime/demo.py
+        run: python -m ruff check agent_architecture_lab/architecture_diagram.py agent_architecture_lab/architecture_compare.py agent_architecture_lab/role_roster.py agent_architecture_lab/agent_comparison/__main__.py agent_architecture_lab/tests/test_architecture_diagram.py agent_architecture_lab/tests/test_architecture_compare.py agent_architecture_lab/tests/test_offline_architecture_html.py tests/test_role_roster.py scripts/smoke_architecture_role_roster.py scripts/smoke_architecture_mermaid_export.py scripts/smoke_architecture_compare.py scripts/smoke_architecture_config_compare.py scripts/smoke_architecture_offline_map.py scripts/smoke_architecture_offline_search.py 02-agent-handoff-runtime/demo.py
       - name: Smoke test offline demo recovery
         run: python scripts/smoke_offline_demos_recovery.py --output-dir "${{ runner.temp }}/offline-demos-recovery"
       - name: Smoke test architecture comparison recovery
@@ -101,6 +101,8 @@ jobs:
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/playwright-browsers
       - name: 安装离线架构地图烟测所需的命令行入口
         run: python -m pip install -e .
+      - name: 验证 Agent 职责清单 CLI 导出
+        run: python scripts/smoke_architecture_role_roster.py
       - name: 验证离线架构交互地图
         run: python scripts/smoke_architecture_offline_map.py --output-dir "${{ runner.temp }}/architecture-offline-map"
         env:

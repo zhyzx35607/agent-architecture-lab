@@ -253,11 +253,14 @@ def main(argv=None):
     parser = ChineseArgumentParser(
         description="运行本地 Agent 比较并导出项目模块关系图",
         safe_errors=bool(argv and argv[0] in {
-            "export-architecture", "compare", "compare-architecture"
+            "export-architecture", "export-role-roster",
+            "compare", "compare-architecture"
         }),
         safe_error_label=(
             "架构比较失败"
             if argv and argv[0] in {"compare", "compare-architecture"}
+            else "职责清单导出失败"
+            if argv and argv[0] == "export-role-roster"
             else "架构导出失败"
         ),
     )
@@ -307,6 +310,19 @@ def main(argv=None):
     )
     export_architecture_command.add_argument(
         "--output", type=Path, help="架构图输出文件（默认输出到标准输出）",
+    )
+    export_role_roster_command = subparsers.add_parser(
+        "export-role-roster",
+        help="从 JSON 配置导出 Agent 职责清单",
+        description="读取 Agent 架构 JSON 配置并导出中文职责清单。",
+        safe_errors=True,
+        safe_error_label="职责清单导出失败",
+    )
+    export_role_roster_command.add_argument(
+        "--config", type=Path, required=True, help="Agent 架构 JSON 配置文件",
+    )
+    export_role_roster_command.add_argument(
+        "--output", type=Path, help="职责清单 Markdown 输出文件（默认输出到标准输出）",
     )
     handoff_path_command = subparsers.add_parser(
         "handoff-path",
@@ -442,6 +458,37 @@ def main(argv=None):
         except (OSError, ValueError, RuntimeError):
             print(
                 "架构导出失败：请检查架构 JSON 配置、文件路径及读写权限。",
+                file=sys.stderr,
+            )
+            return 2
+        return 0
+    if args.command == "export-role-roster":
+        from agent_architecture_lab.role_roster import (
+            load_role_roster,
+            render_role_roster_markdown,
+        )
+
+        try:
+            if args.output and _path_aliases(args.config, args.output):
+                print(
+                    "职责清单导出失败：输出文件不能覆盖输入配置。",
+                    file=sys.stderr,
+                )
+                return 2
+            agents = load_role_roster(args.config)
+            output_content = render_role_roster_markdown(agents)
+            if args.output:
+                args.output.parent.mkdir(parents=True, exist_ok=True)
+                args.output.write_text(
+                    output_content, encoding="utf-8", newline="\n"
+                )
+                print(f"职责清单已导出：{args.output}")
+            else:
+                sys.stdout.write(output_content)
+                print("职责清单已导出到标准输出。", file=sys.stderr)
+        except (OSError, ValueError, RuntimeError):
+            print(
+                "职责清单导出失败：请检查职责清单配置、文件路径及读写权限。",
                 file=sys.stderr,
             )
             return 2

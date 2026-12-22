@@ -8,11 +8,16 @@
     {
       "name": "任务执行师",
       "role": "按任务清单完成实现。",
-      "can_handoff_to": ["质量复核师"]
+      "can_handoff_to": []
     },
     {
       "name": "质量复核师",
       "role": "核对实现结果与需求是否一致。",
+      "can_handoff_to": []
+    },
+    {
+      "name": "归档专员",
+      "role": "保存已停用流程的历史记录。",
       "can_handoff_to": []
     }
   ]

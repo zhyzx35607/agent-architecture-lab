@@ -252,10 +252,12 @@ def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     parser = ChineseArgumentParser(
         description="运行本地 Agent 比较并导出项目模块关系图",
-        safe_errors=bool(argv and argv[0] in {"export-architecture", "compare-architecture"}),
+        safe_errors=bool(argv and argv[0] in {
+            "export-architecture", "compare", "compare-architecture"
+        }),
         safe_error_label=(
             "架构比较失败"
-            if argv and argv[0] == "compare-architecture"
+            if argv and argv[0] in {"compare", "compare-architecture"}
             else "架构导出失败"
         ),
     )
@@ -341,9 +343,13 @@ def main(argv=None):
         help="导出只包含该交接路径的 Mermaid 流程图文件",
     )
     compare_architecture_command = subparsers.add_parser(
-        "compare-architecture",
+        "compare",
+        aliases=["compare-architecture"],
         help="比较两个 Agent 架构 JSON 配置",
-        description="离线比较 Agent 名称、角色职责和显式单向交接关系。",
+        description=(
+            "离线比较 Agent 名称、角色职责和显式单向交接关系。"
+            "按名称精确匹配；重命名会显示为移除和新增。"
+        ),
         safe_errors=True,
         safe_error_label="架构比较失败",
     )
@@ -478,7 +484,7 @@ def main(argv=None):
             )
             return 2
         return 0
-    if args.command == "compare-architecture":
+    if args.command in {"compare", "compare-architecture"}:
         from agent_architecture_lab.architecture_compare import (
             compare_architecture_configs,
             render_architecture_comparison_markdown,

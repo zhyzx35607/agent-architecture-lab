@@ -201,12 +201,12 @@ agent-architecture handoff-path \
 
 ### 比较 Agent 架构配置
 
-完成上一节的安装后，在仓库根目录比较两份 Agent 架构 JSON。比较只检查配置中的 Agent 名称、角色/职责，以及 `can_handoff_to` 显式声明的单向交接关系；不会从职责文字推断交接，也不描述运行时行为。Agent 名称增删、职责修改和显式交接增删会分别列出；方向反转会显示为旧方向移除、新方向新增。
+完成上一节的安装后，在仓库根目录比较两份 Agent 架构 JSON。比较只检查配置中的 Agent 名称、角色/职责，以及 `can_handoff_to` 显式声明的单向交接关系；不会从职责文字推断交接，也不描述运行时行为。当前格式没有独立稳定 ID，因此按 Agent 名称精确匹配；重命名会显示为移除和新增。Agent 名称增删、职责修改和显式交接增删会分别列出；方向反转会显示为旧方向移除、新方向新增。也可继续使用 `compare-architecture` 作为命令名。
 
 Ubuntu：
 
 ```bash
-"$ARCHITECTURE_TMP/venv/bin/agent-architecture" compare-architecture \
+"$ARCHITECTURE_TMP/venv/bin/agent-architecture" compare \
   --before examples/architecture_compare/baseline.json \
   --after examples/architecture_compare/current.json \
   --markdown-output "$ARCHITECTURE_TMP/architecture-compare.md"
@@ -216,7 +216,7 @@ cat "$ARCHITECTURE_TMP/architecture-compare.md"
 Windows PowerShell：
 
 ```powershell
-& "$architectureTmp\venv\Scripts\agent-architecture.exe" compare-architecture --before .\examples\architecture_compare\baseline.json --after .\examples\architecture_compare\current.json --markdown-output "$architectureTmp\architecture-compare.md"
+& "$architectureTmp\venv\Scripts\agent-architecture.exe" compare --before .\examples\architecture_compare\baseline.json --after .\examples\architecture_compare\current.json --markdown-output "$architectureTmp\architecture-compare.md"
 Get-Content -Raw -Encoding utf8 "$architectureTmp\architecture-compare.md"
 ```
 
@@ -228,8 +228,7 @@ Get-Content -Raw -Encoding utf8 "$architectureTmp\architecture-compare.md"
 新增显式交接（1）：
   - 任务执行师 → 需求分析师
 
-移除显式交接（2）：
-  - 任务执行师 → 质量复核师
+移除显式交接（1）：
   - 需求分析师 → 任务执行师
 ```
 

@@ -93,6 +93,23 @@ class ArchitectureCompareTests(unittest.TestCase):
             result["removed_handoffs"],
         )
 
+    def test_renamed_agent_is_reported_as_removal_and_addition(self):
+        result = compare_architectures(
+            [{"name": "planner", "role": "Plan work."}],
+            [{"name": "project planner", "role": "Plan work."}],
+        )
+
+        self.assertEqual(["planner"], [agent["name"] for agent in result["removed_agents"]])
+        self.assertEqual(
+            ["project planner"],
+            [agent["name"] for agent in result["added_agents"]],
+        )
+        self.assertEqual([], result["edited_agents"])
+        self.assertIn(
+            "按 Agent 名称精确匹配；重命名会显示为移除和新增。",
+            render_architecture_comparison_terminal(result),
+        )
+
     def test_compare_accepts_normalized_agent_lists_from_existing_loader(self):
         with TemporaryDirectory(prefix="architecture-compare-shapes-") as directory:
             source = Path(directory) / "architecture.json"
@@ -276,7 +293,7 @@ class ArchitectureCompareTests(unittest.TestCase):
 
 
 class ArchitectureCompareCliTests(unittest.TestCase):
-    def run_cli(self, *arguments):
+    def run_cli(self, *arguments, command="compare-architecture"):
         environment = os.environ.copy()
         environment.update({"PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"})
         environment["PYTHONPATH"] = os.pathsep.join(
@@ -287,7 +304,7 @@ class ArchitectureCompareCliTests(unittest.TestCase):
                 sys.executable,
                 "-m",
                 "agent_architecture_lab.agent_comparison",
-                "compare-architecture",
+                command,
                 *map(str, arguments),
             ],
             cwd=ROOT,
@@ -319,8 +336,35 @@ class ArchitectureCompareCliTests(unittest.TestCase):
         self.assertIn("新增显式交接（0）", completed.stdout)
         self.assertIn("移除显式交接（0）", completed.stdout)
 
+    def test_cli_compare_alias_runs_comparison(self):
+        agents = [{"name": "planner", "role": "Plan work."}]
+        with TemporaryDirectory(prefix="architecture-compare-alias-") as directory:
+            root = Path(directory)
+            before_path = root / "before.json"
+            after_path = root / "after.json"
+            _write_config(before_path, agents)
+            _write_config(after_path, agents)
+
+            completed = self.run_cli(
+                "--before", before_path, "--after", after_path, command="compare"
+            )
+
+        self.assertEqual(0, completed.returncode, completed.stderr)
+        self.assertEqual("", completed.stderr)
+        self.assertIn("没有架构变化", completed.stdout)
+
     def test_cli_uses_comparison_label_for_unrecognized_arguments(self):
         completed = self.run_cli("--before", "before.json", "--after", "after.json", "--unknown")
+
+        self.assertEqual(2, completed.returncode)
+        self.assertIn("架构比较失败：命令行参数无效", completed.stderr)
+        self.assertNotIn("架构导出失败", completed.stderr)
+
+    def test_cli_compare_alias_uses_comparison_label_for_unrecognized_arguments(self):
+        completed = self.run_cli(
+            "--before", "before.json", "--after", "after.json", "--unknown",
+            command="compare",
+        )
 
         self.assertEqual(2, completed.returncode)
         self.assertIn("架构比较失败：命令行参数无效", completed.stderr)

@@ -105,6 +105,7 @@ def render_architecture_comparison_terminal(result: dict) -> str:
     lines = [
         "Agent 架构配置差异",
         f"变更状态：{'有架构变化' if has_changes else '没有架构变化'}",
+        "匹配规则：按 Agent 名称精确匹配；重命名会显示为移除和新增。",
         "",
     ]
     lines.extend(_render_agent_rows("新增 Agent", result.get("added_agents", [])))
@@ -172,6 +173,7 @@ def render_architecture_comparison_markdown(result: dict) -> str:
         "# Agent 架构配置差异报告",
         "",
         f"- 变更状态：{'有架构变化' if has_changes else '没有架构变化'}",
+        "- 匹配规则：按 Agent 名称精确匹配；重命名会显示为移除和新增。",
         "- 交接关系仅比较配置中显式声明的单向 `can_handoff_to` 边。",
         "",
     ]

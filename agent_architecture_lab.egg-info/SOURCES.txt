@@ -8,6 +8,7 @@ agent_architecture_lab/architecture_diagram.py
 agent_architecture_lab/architecture_handoff.py
 agent_architecture_lab/handoff_path.py
 agent_architecture_lab/module_map.py
+agent_architecture_lab/role_roster.py
 agent_architecture_lab.egg-info/PKG-INFO
 agent_architecture_lab.egg-info/SOURCES.txt
 agent_architecture_lab.egg-info/dependency_links.txt
@@ -79,6 +80,7 @@ tests/test_memory_engine.py
 tests/test_mermaid_export_http.py
 tests/test_openai_stdlib.py
 tests/test_replay.py
+tests/test_role_roster.py
 tests/test_samples.py
 tests/test_smoke_ci_architecture_recovery.py
 tests/test_smoke_mermaid_export.py

@@ -1,6 +1,7 @@
 """Run and export a local agent comparison."""
 
 import argparse
+from html import escape
 import json
 from pathlib import Path
 import sys
@@ -19,7 +20,7 @@ from agent_architecture_lab.architecture_handoff import (
     render_handoff_mermaid,
 )
 
-from .core import export_mermaid, load_personas, run_comparison, write_report
+from .core import compare_saved_runs, export_mermaid, load_personas, run_comparison, write_report
 
 
 class ChineseHelpFormatter(argparse.HelpFormatter):
@@ -68,6 +69,162 @@ def _positive_int(value):
     if parsed < 1:
         raise argparse.ArgumentTypeError("必须是正整数")
     return parsed
+
+
+def _saved_run_path(value, runs_directory):
+    if value.is_absolute() or value.parent != Path(".") or value.suffix.lower() == ".json":
+        return value
+    return runs_directory / f"{value}.json"
+
+
+def _saved_run_number(value, signed=False):
+    text = f"{value:g}" if isinstance(value, float) else str(value)
+    if value == 0:
+        text = "0"
+    return f"+{text}" if signed and value >= 0 else text
+
+
+def _saved_run_answer_cell(answer):
+    if answer is None:
+        return "未记录最终回答。"
+    return escape(answer, quote=False).replace("|", "&#124;").replace("\r\n", "<br>").replace(
+        "\r", "<br>"
+    ).replace("\n", "<br>")
+
+
+def _render_saved_run_calls(label, calls):
+    lines = [f"#### {label}工具调用", ""]
+    if calls is None:
+        lines.append("工具调用记录缺失。")
+    elif not calls:
+        lines.append("无工具调用。")
+    else:
+        for position, call in enumerate(calls, 1):
+            call = call if isinstance(call, dict) else {}
+            name = call.get("name")
+            name = name if isinstance(name, str) and name.strip() else "未命名调用"
+            arguments = (
+                json.dumps(call["arguments"], ensure_ascii=False)
+                if call.get("arguments") is not None else "未记录调用参数"
+            )
+            lines.append(f"{position}. `{name}` — 参数：{arguments}")
+    return lines + [""]
+
+
+def _saved_run_sequence_text(sequence):
+    if sequence is None:
+        return "不可比较（未记录 events）"
+    if not sequence:
+        return "无"
+    names = [
+        name if isinstance(name, str) and name.strip() else "未命名调用"
+        for name in sequence
+    ]
+    return " → ".join(names)
+
+
+def _render_saved_run_comparison(report):
+    lines = [
+        "# 已保存记录比较", "",
+        f"任务：{report['before']['task']}", "",
+        f"- 基线运行：{report['before'].get('id') or '未记录 ID'}",
+        f"- 基线文件：{report['before']['path']}",
+        f"- 当前运行：{report['after'].get('id') or '未记录 ID'}",
+        f"- 当前文件：{report['after']['path']}", "",
+        "仅离线读取已有记录，不重新运行 Agent 或执行工具。", "",
+    ]
+    if not report["agents"]:
+        lines.extend(["两份记录均未记录 Agent 结果。", ""])
+    for agent in report["agents"]:
+        answer = agent["answer"]
+        elapsed = agent["elapsed"]
+        tools = agent["tools"]
+        before_calls = tools.get("before_calls")
+        after_calls = tools.get("after_calls")
+        lines.extend([
+            f"## Agent：{agent['name']}（{agent['status']}）", "",
+            f"### 最终回答（{answer['status']}）", "",
+            "| 基线最终回答 | 当前最终回答 |",
+            "| --- | --- |",
+            f"| {_saved_run_answer_cell(answer['before'])} "
+            f"| {_saved_run_answer_cell(answer['after'])} |", "",
+        ])
+        lines.extend(["", "### 工具调用变化", ""])
+        lines.extend(_render_saved_run_calls("基线", before_calls))
+        lines.extend(_render_saved_run_calls("当前", after_calls))
+        before_sequence = tools.get("before_sequence")
+        after_sequence = tools.get("after_sequence")
+        before_count = tools.get("before_count")
+        after_count = tools.get("after_count")
+        count_delta = tools.get("count_delta")
+        sequence_changed = tools.get("sequence_changed")
+        order_changed = tools.get("order_changed")
+        sequence_status = (
+            "不可比较（记录缺失）" if sequence_changed is None
+            else "不同" if sequence_changed else "相同"
+        )
+        order_status = (
+            "不可比较（记录缺失）" if order_changed is None
+            else "有变化" if order_changed else "未变化"
+        )
+        def count_text(value):
+            return "未记录" if value is None else f"{value} 次"
+
+        lines.extend([
+            f"- 基线工具序列：{_saved_run_sequence_text(before_sequence)}",
+            f"- 当前工具序列：{_saved_run_sequence_text(after_sequence)}",
+            f"- 调用总数：基线 {count_text(before_count)}，当前 {count_text(after_count)}"
+            f"（变化 {'不可比较' if count_delta is None else _saved_run_number(count_delta, signed=True)}）",
+            f"- 工具名称序列：{sequence_status}",
+            f"- 共有调用的相对顺序：{order_status}",
+        ])
+        for change in tools["counts"]:
+            before_tool_count = change.get("before")
+            after_tool_count = change.get("after")
+            tool_count_delta = change.get("delta")
+            lines.append(
+                f"- `{change['name']}` 次数："
+                f"{'未记录' if before_tool_count is None else before_tool_count} → "
+                f"{'未记录' if after_tool_count is None else after_tool_count}"
+                f"（{'不可比较' if tool_count_delta is None else _saved_run_number(tool_count_delta, signed=True)}）"
+            )
+        for label, key, position_key in (
+            ("新增调用", "added", "after_position"),
+            ("移除调用", "removed", "before_position"),
+        ):
+            changes = tools[key]
+            if not tools.get("comparable", True):
+                lines.append(f"- {label}：不可比较（至少一侧运行未记录 events）。")
+                continue
+            lines.append(f"- {label}：{'无。' if not changes else ''}")
+            for change in changes:
+                lines.append(
+                    f"  - `{change['name']}` 第 {change['occurrence']} 次调用，"
+                    f"位置 {change[position_key]}"
+                )
+        if not tools.get("comparable", True):
+            lines.append("- 位置变化：不可比较（至少一侧运行未记录 events）。")
+        else:
+            for change in tools["position_changes"]:
+                lines.append(
+                    f"- 位置变化：`{change['name']}` 第 {change['occurrence']} 次调用，"
+                    f"{change['before_position']} → {change['after_position']}"
+                )
+        lines.extend(["", f"### 耗时（{elapsed['status']}，Agent 总耗时）", ""])
+        for label, key in (("基线", "before_seconds"), ("当前", "after_seconds")):
+            value = elapsed[key]
+            description = "未记录有效耗时" if value is None else f"{_saved_run_number(value)} 秒"
+            lines.append(f"- {label}耗时：{description}")
+        if elapsed["comparable"]:
+            lines.append(
+                f"- 耗时差值（当前 − 基线）："
+                f"{_saved_run_number(elapsed['delta_seconds'], signed=True)} 秒"
+            )
+        else:
+            lines.append(f"- 耗时不可比较：{elapsed['reason']}")
+        lines.append("")
+    lines.append("耗时差异仅描述这两份记录；环境、输入及缓存可能不同，不据此判断质量或优胜。")
+    return "\n".join(lines) + "\n"
 
 
 def _dependency_value(row, key, fallback=None):
@@ -254,10 +411,12 @@ def main(argv=None):
         description="运行本地 Agent 比较并导出项目模块关系图",
         safe_errors=bool(argv and argv[0] in {
             "export-architecture", "export-role-roster",
-            "compare", "compare-architecture"
+            "compare", "compare-architecture", "compare-runs"
         }),
         safe_error_label=(
-            "架构比较失败"
+            "已保存记录比较失败"
+            if argv and argv[0] == "compare-runs"
+            else "架构比较失败"
             if argv and argv[0] in {"compare", "compare-architecture"}
             else "职责清单导出失败"
             if argv and argv[0] == "export-role-roster"
@@ -280,6 +439,28 @@ def main(argv=None):
     run.add_argument("--mermaid-output", type=Path,
                      help="将按顶层模块分组的 Python 依赖图导出到 Mermaid 文件")
     run.add_argument("--json", action="store_true", help="以 JSON 输出完整报告")
+    compare_runs_command = subparsers.add_parser(
+        "compare-runs",
+        help="比较两份已保存的 Agent 运行记录",
+        description="只读取已保存的 JSON 记录进行比较，不会重新运行 Agent。",
+        safe_errors=True,
+        safe_error_label="已保存记录比较失败",
+    )
+    compare_runs_command.add_argument(
+        "--before", type=Path, required=True,
+        help="基线运行记录 JSON 路径，也可提供记录 ID",
+    )
+    compare_runs_command.add_argument(
+        "--after", type=Path, required=True,
+        help="当前运行记录 JSON 路径，也可提供记录 ID",
+    )
+    compare_runs_command.add_argument(
+        "--runs-dir", type=Path, default=Path("comparison-runs"),
+        help="使用记录 ID 时的目录（默认：comparison-runs），读取 <ID>.json",
+    )
+    compare_runs_command.add_argument(
+        "--markdown-output", type=Path, help="将已保存记录比较报告写入 Markdown 文件",
+    )
     export_mermaid_command = subparsers.add_parser(
         "export-mermaid",
         aliases=["mermaid"],
@@ -425,6 +606,35 @@ def main(argv=None):
     if args.command == "personas":
         print(json.dumps([{key: persona[key] for key in ("name", "description")}
                           for persona in load_personas()], ensure_ascii=False, indent=2))
+        return 0
+    if args.command == "compare-runs":
+        try:
+            before_path = _saved_run_path(args.before, args.runs_dir)
+            after_path = _saved_run_path(args.after, args.runs_dir)
+            if args.markdown_output and any(
+                _path_aliases(source, args.markdown_output)
+                for source in (before_path, after_path)
+            ):
+                print(
+                    "已保存记录比较失败：Markdown 输出文件不能覆盖输入运行记录。",
+                    file=sys.stderr,
+                )
+                return 2
+            report = compare_saved_runs(before_path, after_path)
+            markdown = _render_saved_run_comparison(report)
+            if args.markdown_output:
+                args.markdown_output.parent.mkdir(parents=True, exist_ok=True)
+                args.markdown_output.write_text(markdown, encoding="utf-8", newline="\n")
+            sys.stdout.write(markdown)
+            if args.markdown_output:
+                print(f"Markdown 报告：{args.markdown_output}")
+        except (OSError, ValueError, RuntimeError):
+            print(
+                "已保存记录比较失败：无法读取或比较记录，请检查输入路径、JSON 内容、"
+                "任务是否相同及输出权限。",
+                file=sys.stderr,
+            )
+            return 2
         return 0
     if args.command == "export-architecture":
         from agent_architecture_lab.architecture_diagram import (

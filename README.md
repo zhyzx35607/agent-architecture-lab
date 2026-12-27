@@ -29,6 +29,7 @@
 | [Python 模块依赖环分析](#检查模块依赖环路) | 通过正式 CLI 按循环组分析模块依赖环 | 显示组成员、代表闭环路径及导入源文件行号，并导出 Markdown 报告 |
 | [Python 模块依赖路径查询](#查询模块依赖路径) | 通过正式 CLI 查询两个本地模块间的依赖路径 | 区分直接与间接依赖，报告稳定选择的最短路径及等长最短路径数量 |
 | [Python 架构变更影响分析](#分析架构变更影响) | 通过正式 CLI 比较基线与当前工作区的模块依赖变化 | 显示直接变更模块、受影响下游模块及依赖路径；无代码变更时成功退出 |
+| [Agent 运行记录比较](#比较两次-agent-工具调用记录) | 通过正式 CLI 回放比较两份已有运行记录 | 保留重复工具调用，区分可比较耗时与缺失数据，不重新执行 Agent |
 
 每个实验都可以单独运行。在实验目录执行 `python demo.py` 可运行离线示例；添加 `--trace path.json` 可保存事件轨迹。浏览器研究原型中的 URL 对应 `MockBrowser` 内存页面，演示使用本地模拟数据。
 
@@ -255,6 +256,53 @@ Get-Content -Raw -Encoding utf8 "$architectureTmp\architecture-compare.md"
   - 需求分析师 → 任务执行师
 ```
 
+### 比较两次 Agent 工具调用记录
+
+`agent-architecture compare-runs` 读取两份已有的 Agent 运行 JSON，离线回放并比较工具调用记录，而不是重新执行代理、重放工具的副作用或重新请求模型。它与[同一任务比较两种架构](#同一任务比较两种架构)中实际运行架构的比较器不同，也不同于读取架构整理产物的[历史运行比较](#比较两次历史运行)。
+
+先按[冷安装步骤](#冷安装ubuntu-2404-lts-与-windows-1011)准备 Git、Python 3.12 并克隆仓库。然后在仓库根目录创建临时虚拟环境，通过 `pip install .` 安装正式命令行入口；不需要安装 Workflow Studio 的 YAML 依赖、配置模型密钥或启动服务。首次安装时，pip 可能需要访问包源以准备构建工具，安装后的样例比较本身不需要联网。
+
+Ubuntu：
+
+```bash
+RUN_COMPARISON_TMP="$(mktemp -d "${TMPDIR:-/tmp}/agent-run-comparison.XXXXXX")"
+python3.12 -m venv "$RUN_COMPARISON_TMP/venv"
+"$RUN_COMPARISON_TMP/venv/bin/python" -m pip install .
+"$RUN_COMPARISON_TMP/venv/bin/agent-architecture" compare-runs \
+  --before examples/run_comparison/baseline.json \
+  --after examples/run_comparison/current.json \
+  --markdown-output "$RUN_COMPARISON_TMP/run-comparison.md"
+cat "$RUN_COMPARISON_TMP/run-comparison.md"
+```
+
+Windows PowerShell：
+
+```powershell
+$runComparisonTmp = Join-Path ([System.IO.Path]::GetTempPath()) ("agent-run-comparison-" + [guid]::NewGuid().ToString("N"))
+py -3.12 -m venv "$runComparisonTmp\venv"
+& "$runComparisonTmp\venv\Scripts\python.exe" -m pip install .
+& "$runComparisonTmp\venv\Scripts\agent-architecture.exe" compare-runs --before .\examples\run_comparison\baseline.json --after .\examples\run_comparison\current.json --markdown-output "$runComparisonTmp\run-comparison.md"
+Get-Content -Raw -Encoding utf8 "$runComparisonTmp\run-comparison.md"
+```
+
+命令在终端显示报告，并通过 `--markdown-output` 保存 Markdown。此示例中 `code_scout` 的工具调用由 4 次变为 3 次，耗时从 2.5 秒变为 1.25 秒；报告中的耗时差值按当前减基线计算，为 -1.25 秒。
+
+输入格式和可复用的脱敏记录见[运行记录比较示例](examples/run_comparison/README.md)。换成自己的记录时，只需替换 `--before` 和 `--after` 的 JSON 路径；不要在记录中写入密钥或其他敏感信息。
+
+阅读报告时注意：
+
+- 工具调用按记录中的次序逐次保留；同名工具的重复调用不会被去重、合并成一次或覆盖，因此应结合调用次序查看差异。
+- 只有双方都提供同口径、有效的 `elapsed_seconds` 时才比较耗时；任一侧缺失或口径不一致时均不可比较，不将缺失值当作 `0`，也不拿整次运行耗时替代单次工具耗时。
+- 耗时差异只描述这两份记录；运行环境、输入、缓存等条件可能不同，更快或更慢不代表结果质量更好或更差，也不自动选出优胜代理。
+
+可在同一虚拟环境中运行[离线冒烟检查](scripts/smoke_agent_run_comparison.py)，验证正式 CLI 与样例报告；该检查同样不重新执行代理或请求模型：
+
+```bash
+"$RUN_COMPARISON_TMP/venv/bin/python" scripts/smoke_agent_run_comparison.py
+```
+
+Windows PowerShell 使用 `& "$runComparisonTmp\venv\Scripts\python.exe" scripts/smoke_agent_run_comparison.py`。
+
 ### 运行八个离线原型
 
 核心实验使用 Python 标准库。Ubuntu 运行统一的离线冒烟检查，无需安装第三方包或配置 API 密钥：
@@ -334,6 +382,7 @@ python -m workflow_studio serve --directory "C:\path\to\my-project"
 | 离线交互式 Agent 架构图 | [导出命令与离线打开步骤](#导出离线交互式-agent-架构图)、[JSON 配置](examples/offline_architecture/architecture.json) | 分支、循环、孤立角色和简体中文标签 |
 | 查询 Agent 角色交接路径 | [复制即跑](#查询-agent-角色交接路径)、[JSON 配置](examples/handoff_path/architecture.json)、[示例说明](examples/handoff_path/README.md) | 稳定展示一条最短路径、报告等长路径数量，并区分不可达方向 |
 | 比较 Agent 架构配置 | [比较命令](#比较-agent-架构配置)、[基线 JSON](examples/architecture_compare/baseline.json)、[当前 JSON](examples/architecture_compare/current.json)、[预期报告](examples/architecture_compare/expected-report.md) | 分类列出角色与显式单向交接的配置差异 |
+| 比较 Agent 工具调用记录 | [安装与比较命令](#比较两次-agent-工具调用记录)、[脱敏记录与说明](examples/run_comparison/)、[冒烟检查](scripts/smoke_agent_run_comparison.py) | 离线比较已有记录，保留重复调用，只比较双方同口径的已知耗时 |
 | 并排比较架构方案 | [浏览器比较页](#并排比较架构方案) | 浏览器中查看两个方案的组件、控制流程、记忆机制和工具能力 |
 | 同一任务比较两种架构 | [文件整理示例](#同一任务比较两种架构) | 两套真实架构的整理产物、正确性与调用统计 |
 | 查看架构运行趋势 | [运行历史趋势](#运行历史趋势) | 汇总历史比较中的完成率、正确率和运行指标 |

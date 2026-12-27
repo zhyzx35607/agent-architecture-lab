@@ -1,8 +1,10 @@
 """Comparison orchestration for configured, local agent adapters."""
 
 import concurrent.futures
+from collections import Counter
 import fnmatch
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -288,6 +290,222 @@ def run_comparison(task, persona_names, context=None, timeout=30, max_tool_calls
         "winner_note": "",
         "agents": agents,
         "module_map": analyze_modules(root),
+    }
+
+
+def _read_saved_run(path, label):
+    try:
+        path = Path(path)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"{label}运行记录的文件路径无效。") from exc
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeError, ValueError) as exc:
+        raise ValueError(f"无法读取{label}运行记录：{path}") from exc
+    try:
+        report = json.loads(text)
+    except (ValueError, RecursionError) as exc:
+        raise ValueError(f"{label}运行记录不是有效的 JSON：{path}") from exc
+    if not isinstance(report, dict):
+        raise ValueError(f"{label}运行记录必须是 JSON 对象。")
+    if not isinstance(report.get("task"), str) or not report["task"].strip():
+        raise ValueError(f"{label}运行记录缺少非空的 task 文本。")
+    if not isinstance(report.get("agents"), list):
+        raise ValueError(f"{label}运行记录的 agents 必须是列表。")
+    for field in ("id", "created_at"):
+        if report.get(field) is not None and not isinstance(report[field], str):
+            raise ValueError(f"{label}运行记录的 {field} 必须是文本。")
+    agents = {}
+    for agent in report["agents"]:
+        name = agent.get("name") if isinstance(agent, dict) else None
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError(f"{label}运行记录中的 Agent 必须有非空的 name 文本。")
+        if name in agents:
+            raise ValueError(f"{label}运行记录包含重复的 Agent 名称：{name}")
+        agents[name] = agent
+    metadata = {
+        "path": str(path),
+        "id": report.get("id"),
+        "task": report["task"],
+        "created_at": report.get("created_at"),
+    }
+    return metadata, agents, report.get("version")
+
+
+def _saved_tool_sequence(agent, label):
+    if agent is None:
+        return [], []
+    if "events" not in agent:
+        return None, None
+    events = agent["events"]
+    if not isinstance(events, list):
+        raise ValueError(f"{label}运行中 Agent {agent['name']} 的 events 必须是列表。")
+    sequence = []
+    calls = []
+    for event in events:
+        if not isinstance(event, dict):
+            raise ValueError(f"{label}运行中 Agent {agent['name']} 的事件必须是对象。")
+        if event.get("kind") != "tool_call":
+            continue
+        data = event.get("data")
+        if not isinstance(data, dict):
+            raise ValueError(f"{label}运行中 Agent {agent['name']} 的工具调用数据必须是对象。")
+        name = data.get("name")
+        sequence.append(name if isinstance(name, str) and name.strip() else None)
+        calls.append(data)
+    return sequence, calls
+
+
+def _tool_occurrences(sequence):
+    counts = Counter()
+    occurrences = {}
+    for position, name in enumerate(sequence, 1):
+        counts[name] += 1
+        occurrences[name, counts[name]] = position
+    return occurrences
+
+
+def _compare_saved_tools(before, after, before_calls, after_calls):
+    comparable = before is not None and after is not None
+    missing = [label for label, sequence in (("基线", before), ("当前", after))
+               if sequence is None]
+    before_occurrences = _tool_occurrences(before or [])
+    after_occurrences = _tool_occurrences(after or [])
+    before_counts = Counter(before or [])
+    after_counts = Counter(after or [])
+    names = dict.fromkeys([*(before or []), *(after or [])])
+    shared_before = [key for key in before_occurrences if key in after_occurrences]
+    shared_after = [key for key in after_occurrences if key in before_occurrences]
+    return {
+        "before_sequence": before,
+        "after_sequence": after,
+        "before_calls": before_calls,
+        "after_calls": after_calls,
+        "before_count": len(before) if before is not None else None,
+        "after_count": len(after) if after is not None else None,
+        "count_delta": len(after) - len(before) if comparable else None,
+        "comparable": comparable,
+        "status": "可比较" if comparable else "不可比较",
+        "reason": f"{'、'.join(missing)}运行未记录 events，不能视为零次工具调用。" if missing else "",
+        "counts": [
+            {"name": name,
+             "before": before_counts[name] if before is not None else None,
+             "after": after_counts[name] if after is not None else None,
+             "delta": after_counts[name] - before_counts[name] if comparable else None}
+            for name in names
+        ],
+        "added": [
+            {"name": name, "occurrence": occurrence, "after_position": position}
+            for (name, occurrence), position in after_occurrences.items()
+            if (name, occurrence) not in before_occurrences
+        ] if comparable else [],
+        "removed": [
+            {"name": name, "occurrence": occurrence, "before_position": position}
+            for (name, occurrence), position in before_occurrences.items()
+            if (name, occurrence) not in after_occurrences
+        ] if comparable else [],
+        "position_changes": [
+            {"name": name, "occurrence": occurrence,
+             "before_position": before_occurrences[name, occurrence],
+             "after_position": after_occurrences[name, occurrence]}
+            for name, occurrence in shared_before
+            if before_occurrences[name, occurrence] != after_occurrences[name, occurrence]
+        ] if comparable else [],
+        "sequence_changed": before != after if comparable else None,
+        "order_changed": shared_before != shared_after if comparable else None,
+    }
+
+
+def _saved_elapsed(agent):
+    value = agent.get("elapsed_seconds") if agent is not None else None
+    if not isinstance(value, (int, float)) or isinstance(value, bool) or value < 0:
+        return None
+    try:
+        if not math.isfinite(value):
+            return None
+    except OverflowError:
+        return None
+    return value
+
+
+def _compare_saved_agent(name, before, after, before_version, after_version):
+    presence = "added" if before is None else "removed" if after is None else "matched"
+    before_answer = before.get("answer") if before is not None else None
+    after_answer = after.get("answer") if after is not None else None
+    before_answer = before_answer if isinstance(before_answer, str) else None
+    after_answer = after_answer if isinstance(after_answer, str) else None
+    answers_comparable = before_answer is not None and after_answer is not None
+    answer_changed = before_answer != after_answer if answers_comparable else None
+    before_elapsed = _saved_elapsed(before)
+    after_elapsed = _saved_elapsed(after)
+    elapsed_versions_match = (type(before_version) is int and before_version == 1
+                              and type(after_version) is int and after_version == 1)
+    elapsed_comparable = (before_elapsed is not None and after_elapsed is not None
+                          and elapsed_versions_match)
+    elapsed_reason = ""
+    if presence != "matched":
+        elapsed_reason = "该 Agent 仅存在于一个运行中。"
+    elif not elapsed_versions_match:
+        elapsed_reason = "只有两份记录的 version 均为整数 1 时，才能确认 elapsed_seconds 的耗时口径一致。"
+    elif not elapsed_comparable:
+        invalid = []
+        if before_elapsed is None:
+            invalid.append("基线")
+        if after_elapsed is None:
+            invalid.append("当前")
+        elapsed_reason = f"{'、'.join(invalid)}运行的耗时缺失或不是有限非负数。"
+    before_tools, before_calls = _saved_tool_sequence(before, "基线")
+    after_tools, after_calls = _saved_tool_sequence(after, "当前")
+    return {
+        "name": name,
+        "presence": presence,
+        "status": {"matched": "共有", "added": "新增", "removed": "移除"}[presence],
+        "answer": {
+            "before": before_answer,
+            "after": after_answer,
+            "comparable": answers_comparable,
+            "changed": answer_changed,
+            "status": ("不同" if answer_changed else "相同") if answers_comparable else "不可比较",
+        },
+        "elapsed": {
+            "before_seconds": before_elapsed,
+            "after_seconds": after_elapsed,
+            "comparable": elapsed_comparable,
+            "delta_seconds": after_elapsed - before_elapsed if elapsed_comparable else None,
+            "status": "可比较" if elapsed_comparable else "不可比较",
+            "reason": elapsed_reason,
+        },
+        "tools": _compare_saved_tools(before_tools, after_tools, before_calls, after_calls),
+    }
+
+
+def compare_saved_runs(before_path, after_path):
+    """Compare saved reports without executing agents or writing any files.
+
+    The result contains before/after metadata (path, id, task, created_at) and
+    agents matched by exact name, in baseline order followed by added agents.
+    Each agent has presence/status, answer, elapsed and tools comparisons.
+    Tool occurrence numbers and positions are one-based; order_changed compares
+    only the relative order of shared occurrences, unlike position_changes.
+    Missing events yield unknown sequences/counts and no inferred tool changes.
+    Tool call data is retained in tools.before_calls/tools.after_calls; missing
+    or invalid names are represented as None in the compared sequences.
+    Elapsed deltas require integer version 1 in both reports and are after minus
+    before, or None when not comparable. No other timing fields are inferred.
+    """
+    before_metadata, before_agents, before_version = _read_saved_run(before_path, "基线")
+    after_metadata, after_agents, after_version = _read_saved_run(after_path, "当前")
+    if before_metadata["task"] != after_metadata["task"]:
+        raise ValueError("两个运行记录的 task 必须完全相同，不能比较不同任务。")
+    names = dict.fromkeys([*before_agents, *after_agents])
+    return {
+        "before": before_metadata,
+        "after": after_metadata,
+        "agents": [
+            _compare_saved_agent(name, before_agents.get(name), after_agents.get(name),
+                                 before_version, after_version)
+            for name in names
+        ],
     }
 
 
